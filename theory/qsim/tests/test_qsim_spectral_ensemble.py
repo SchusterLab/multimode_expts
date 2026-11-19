@@ -129,3 +129,16 @@ def test_zero_disorder_lines_keep_the_sum_rule():
         values = probe_values(model.fock_basis, 0 if mode is None else mode, kind) if mode is not None else \
             probe_values(model.fock_basis, 1, kind)
         assert lines[name]["dc"] + 2 * lines[name]["w"].sum() == pytest.approx(np.mean(values**2), abs=1e-12)
+
+
+def test_fixed_pattern_spectrum_cross_weights_sum_to_the_connected_variance():
+    from theory.qsim.spectral_ensemble import fixed_pattern_spectrum
+    setup = StarSetup(photon_number=4)
+    unit = disorder_pattern(np.random.default_rng(2), setup.storage_modes, 1.0)
+    s = fixed_pattern_spectrum(setup, unit, RMS, KERR, degenerate_tolerance=None)
+    model = setup.model(RMS * unit, KERR)
+    window = np.arange((len(s.energies) - s.count) // 2, (len(s.energies) - s.count) // 2 + s.count)
+    for a, values in enumerate((probe_values(model.fock_basis, 0, "kerr"), disorder_values(model.fock_basis, unit))):
+        M = model.states.T @ np.diag(values) @ model.states
+        expected = (M @ M).diagonal()[window] - M.diagonal()[window]**2
+        np.testing.assert_allclose(s.cross[a, a].sum(axis=0), expected, atol=1e-12)

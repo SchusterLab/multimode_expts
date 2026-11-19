@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from theory.qsim.agp import binned_density, positive_sticks, probe_values, spectral_weights
+from theory.qsim.agp import binned_density, central_state_spectrum, positive_sticks, probe_values, spectral_weights
 from theory.qsim.central_boson import disorder_pattern, disorder_values, fixed_n_hamiltonian
 
 DEFAULT_PROBES = {
@@ -165,3 +165,16 @@ def disorder_proxy_comparison(setup, kerr_mhz, rms_mhz, samples, edges_MHz, seed
     diff = exact - proxy
     return dict(exact=(exact.mean(0), sem(exact)), proxy=(proxy.mean(0), sem(proxy)),
                 difference=(diff.mean(0), sem(diff)), dc=dc.mean())
+
+
+def fixed_pattern_spectrum(setup, unit_pattern, rms_mhz, kerr_mhz, fraction=0.5, degenerate_tolerance=1e-9):
+    """-> ``theory.qsim.agp.central_state_spectrum`` of H(K, W e) for the operators (dH/dK, dH/dW).
+
+    One fixed pattern direction e (unit RMS), no ensemble: the protocol of Kim and Polkovnikov
+    (arXiv:2308.09745). dH/dK = n_0 (n_0 - 1) / 2 and dH/dW = V = sum_s e_s n_s, both diagonal in the
+    Fock basis. Exactly degenerate pairs (the dark modes at W = 0) are dropped.
+    """
+    model = setup.model(rms_mhz * np.asarray(unit_pattern, dtype=float), kerr_mhz)
+    operators = [np.diag(probe_values(model.fock_basis, 0, "kerr")),
+                 np.diag(disorder_values(model.fock_basis, unit_pattern))]
+    return central_state_spectrum(model.hamiltonian_MHz, operators, fraction, degenerate_tolerance)
