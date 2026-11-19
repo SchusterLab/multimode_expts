@@ -4,7 +4,8 @@ from functools import reduce
 import numpy as np
 import pytest
 
-from theory.qsim.spin_chains import cxxz_operators, cxxz_sectors, cxxz_spectrum, pooled_sticks, qgt
+from theory.qsim.agp import pooled_qgt as qgt, pooled_sticks
+from theory.qsim.spin_chains import cxxz_operators, cxxz_sectors, cxxz_spectrum
 
 X = np.array([[0, 1], [1, 0]], dtype=complex)
 Y = np.array([[0, -1j], [1j, 0]])

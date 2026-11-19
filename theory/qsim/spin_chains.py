@@ -10,8 +10,8 @@ dH/dh = Z_1 (the integrability-preserving direction at g = 1), dH/dg = the bound
 (breaking). H conserves m = sum_i Z_i; a sector is given by the number of up spins.
 
 Spin i is bit i - 1 of the basis integer; bit 1 is up (Z = +1). Dimensionless energies, as in the
-paper. Spectral sums follow the paper: only the central ``fraction`` of the eigenstates of a sector
-are used as the state |n>, all eigenstates as |m>, and pairs m = n are left out.
+paper. The spectral sums (``theory.qsim.agp.central_state_spectrum``, ``pooled_sticks``,
+``pooled_qgt``) follow the paper.
 """
 from itertools import combinations
 from math import comb
@@ -19,6 +19,7 @@ from math import comb
 import numpy as np
 
 from slab import AttrDict
+from theory.qsim.agp import central_state_spectrum
 
 
 def sector_basis(length, ups):
@@ -62,61 +63,13 @@ def largest_sector_dimension(length):
     return comb(length, length // 2)
 
 
-def sector_spectrum(hamiltonian, operators, fraction=0.5):
-    """-> AttrDict for one sector: ``omega`` (D, n) = E_m - E_n for the central states n,
-    ``cross`` (k, k, D, n) = Re[<m|O_a|n><n|O_b|m>] with the pairs m = n set to 0,
-    ``spacings`` of the central states, ``count`` n.
-    """
-    energies, states = np.linalg.eigh(hamiltonian)
-    dim = len(energies)
-    keep = int(round(fraction * dim))
-    start = (dim - keep) // 2
-    window = np.arange(start, start + keep)
-    matrices = [states.T @ op @ states[:, window] for op in operators]
-    cross = np.empty((len(operators), len(operators), dim, keep))
-    for a, A in enumerate(matrices):
-        for b, B in enumerate(matrices):
-            cross[a, b] = np.real(A * B.conj())
-    cross[:, :, window, np.arange(keep)] = 0.0   # m = n
-    return AttrDict(dict(omega=energies[:, None] - energies[window][None, :], cross=cross,
-                         spacings=np.diff(energies[window]), count=keep))
-
-
 def cxxz_spectrum(length, h, g, delta=1.2, fraction=0.5, operators=None):
-    """-> list of :func:`sector_spectrum` results over the paper's sectors, for the operators
+    """-> list of :func:`theory.qsim.agp.central_state_spectrum` results over the paper's sectors, for the operators
     (field, boundary) = (dH/dh, dH/dg). ``operators`` caches :func:`cxxz_operators` per sector.
     """
     out = []
     for ups in cxxz_sectors(length):
         ops = operators[ups] if operators is not None else cxxz_operators(length, ups, delta)
         H = ops.bulk + g * ops.boundary + h * ops.field
-        out.append(sector_spectrum(H, [ops.field, ops.boundary], fraction))
+        out.append(central_state_spectrum(H, [ops.field, ops.boundary], fraction))
     return out
-
-
-def pooled_sticks(sectors, direction):
-    """-> (omega, weights): all sticks of all sectors for the direction n = (n_h, n_g), weights / (central states).
-
-    Phi_n(omega) is these sticks broadened; sum over both signs of omega.
-    """
-    n = np.asarray(direction, dtype=float)
-    total = sum(s.count for s in sectors)
-    omega = np.concatenate([s.omega.ravel() for s in sectors])
-    weights = np.concatenate([np.einsum("a,b,abij->ij", n, n, s.cross).ravel() for s in sectors]) / total
-    return omega, weights
-
-
-def qgt(sectors, cutoff):
-    """-> (2, 2) regularized QGT g_ab = (1/N) sum_n sum_m omega^2 / (omega^2 + mu^2)^2 Re[...] (paper Eq. 4)."""
-    total = sum(s.count for s in sectors)
-    out = np.zeros((2, 2))
-    for s in sectors:
-        kernel = s.omega**2 / (s.omega**2 + cutoff**2)**2
-        out += np.einsum("abij,ij->ab", s.cross, kernel)
-    return out / total
-
-
-def typical_spacing(sectors):
-    """-> (typical, minimum) level spacing of the central states: the median and the smallest spacing."""
-    spacings = np.concatenate([s.spacings for s in sectors])
-    return float(np.median(spacings)), float(spacings.min())

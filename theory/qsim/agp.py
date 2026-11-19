@@ -21,6 +21,8 @@ generalized to any probe mode, on 2026-10-24.
 """
 import numpy as np
 
+from slab import AttrDict
+
 PROBES = ("number", "number_squared", "kerr")
 
 
@@ -213,3 +215,61 @@ def broadened_spectral_function(frequencies_MHz, weights, omega_MHz, width_MHz, 
     out = np.array([norm * np.exp(-0.5 * ((x - f[a:b]) / width_MHz)**2) @ w[a:b]
                     for x, a, b in zip(omega, lo, hi)])
     return out.reshape(np.shape(omega_MHz))
+
+
+# Spectral sums over symmetry sectors with the central eigenstates only (2026-11-19).
+
+def central_state_spectrum(hamiltonian, operators, fraction=0.5, degenerate_tolerance=None):
+    """-> AttrDict for one symmetry sector, in the convention of Kim and Polkovnikov (arXiv:2308.09745):
+    only the central ``fraction`` of the eigenstates are the states |n>, all eigenstates are |m>.
+
+    ``omega`` (D, n) = E_m - E_n; ``cross`` (k, k, D, n) = Re[<m|O_a|n><n|O_b|m>] for the operators
+    O_a, with the pairs m = n set to 0, and also the pairs with |omega| <= ``degenerate_tolerance``
+    if it is given (exact degeneracies, whose eigenbasis is arbitrary); ``spacings`` of the central
+    states; ``count`` n; ``energies``.
+    """
+    energies, states = np.linalg.eigh(hamiltonian)
+    dim = len(energies)
+    keep = int(round(fraction * dim))
+    start = (dim - keep) // 2
+    window = np.arange(start, start + keep)
+    matrices = [states.T @ op @ states[:, window] for op in operators]
+    cross = np.empty((len(operators), len(operators), dim, keep))
+    for a, A in enumerate(matrices):
+        for b, B in enumerate(matrices):
+            cross[a, b] = np.real(A * B.conj())
+    cross[:, :, window, np.arange(keep)] = 0.0   # m = n
+    omega = energies[:, None] - energies[window][None, :]
+    if degenerate_tolerance is not None:
+        cross[:, :, np.abs(omega) <= degenerate_tolerance] = 0.0
+    return AttrDict(dict(omega=omega, cross=cross, spacings=np.diff(energies[window]), count=keep,
+                         energies=energies))
+
+
+def pooled_sticks(sectors, direction):
+    """-> (omega, weights): all sticks of all sectors for the direction n (one entry per operator), weights / (central states).
+
+    Phi_n(omega) is these sticks broadened; sum over both signs of omega.
+    """
+    n = np.asarray(direction, dtype=float)
+    total = sum(s.count for s in sectors)
+    omega = np.concatenate([s.omega.ravel() for s in sectors])
+    weights = np.concatenate([np.einsum("a,b,abij->ij", n, n, s.cross).ravel() for s in sectors]) / total
+    return omega, weights
+
+
+def pooled_qgt(sectors, cutoff):
+    """-> (k, k) regularized QGT g_ab = (1/N) sum_n sum_m omega^2 / (omega^2 + mu^2)^2 Re[...] (paper Eq. 4)."""
+    total = sum(s.count for s in sectors)
+    k = sectors[0].cross.shape[0]
+    out = np.zeros((k, k))
+    for s in sectors:
+        kernel = s.omega**2 / (s.omega**2 + cutoff**2)**2
+        out += np.einsum("abij,ij->ab", s.cross, kernel)
+    return out / total
+
+
+def typical_spacing(sectors):
+    """-> (typical, minimum) level spacing of the central states: the median and the smallest spacing."""
+    spacings = np.concatenate([s.spacings for s in sectors])
+    return float(np.median(spacings)), float(spacings.min())

@@ -37,9 +37,8 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
-from theory.qsim.agp import broadened_spectral_function, qgt_directions
-from theory.qsim.spin_chains import (cxxz_operators, cxxz_sectors, cxxz_spectrum, largest_sector_dimension,
-                                     pooled_sticks, qgt, typical_spacing)
+from theory.qsim.agp import broadened_spectral_function, pooled_qgt, pooled_sticks, qgt_directions, typical_spacing
+from theory.qsim.spin_chains import cxxz_operators, cxxz_sectors, cxxz_spectrum, largest_sector_dimension
 
 LENGTH = 12
 DELTA, H0 = 1.2, 1.6
@@ -126,9 +125,9 @@ ALPHAS = [2, 4, 8, 16]
 DG_SCAN = np.geomspace(3e-3, 0.5, 14)
 spectra = {dg: [cxxz_spectrum(LENGTH, h, 1 + dg, DELTA, operators=OPERATORS) for h in h3] for dg in DG_SCAN}
 mus = [a * LENGTH / D_S for a in ALPHAS]
-tensors = {mu: np.array([np.mean([qgt(s, mu) for s in spectra[dg]], axis=0) for dg in DG_SCAN]) for mu in mus}
+tensors = {mu: np.array([np.mean([pooled_qgt(s, mu) for s in spectra[dg]], axis=0) for dg in DG_SCAN]) for mu in mus}
 on_line = [cxxz_spectrum(LENGTH, h, 1.0, DELTA, operators=OPERATORS) for h in h3]
-baseline = {mu: np.mean([qgt(s, mu) for s in on_line], axis=0) for mu in mus}
+baseline = {mu: np.mean([pooled_qgt(s, mu) for s in on_line], axis=0) for mu in mus}
 
 fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(15, 4))
 for mu, color in zip(mus, ("C0", "C1", "C2", "C3")):
