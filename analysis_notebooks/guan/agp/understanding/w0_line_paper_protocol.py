@@ -18,7 +18,7 @@
 #
 # Same checks as `kim_polkovnikov_cxxz.py` (R1 to R3), on the line $W = 0$ where the dark modes decouple. The
 # preserving direction is $K$ ($\partial H/\partial K = n_0(n_0-1)/2$), the breaking one is $W$
-# ($\partial H/\partial W = V = \sum_s \epsilon_s n_s$).
+# ($\partial H/\partial W = V = -\sum_s \epsilon_s n_s$).
 #
 # Protocol, as close to the paper as we can:
 #

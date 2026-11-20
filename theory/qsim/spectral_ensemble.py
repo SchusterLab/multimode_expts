@@ -10,7 +10,7 @@ Probes are given as {name: (mode, kind)}:
 - ``(m, "number")``, ``(m, "kerr")``: n or n (n - 1) / 2 of mode m (0 is the hub M1);
 - ``(None, "number")``: the single-mode storage number, its sticks pooled over all storage modes
   with weight 1 / (number of modes), so the result is the mean over modes;
-- ``(None, "disorder")``: V = sum_s e_s n_s with the pattern e that also sets H (the direction W
+- ``(None, "disorder")``: V = dH/dW = -sum_s e_s n_s with the pattern e that also sets H (the direction W
   moves along).
 
 Moved from ``analysis_notebooks/guan/agp/understanding/spectral_function.py`` on 2026-11-19.
@@ -172,7 +172,7 @@ def fixed_pattern_spectrum(setup, unit_pattern, rms_mhz, kerr_mhz, fraction=0.5,
     """-> ``theory.qsim.agp.central_state_spectrum`` of H(K, W e) for the operators (dH/dK, dH/dW).
 
     One fixed pattern direction e (unit RMS), no ensemble: the protocol of Kim and Polkovnikov
-    (arXiv:2308.09745). dH/dK = n_0 (n_0 - 1) / 2 and dH/dW = V = sum_s e_s n_s, both diagonal in the
+    (arXiv:2308.09745). dH/dK = n_0 (n_0 - 1) / 2 and dH/dW = V = -sum_s e_s n_s, both diagonal in the
     Fock basis. Exactly degenerate pairs (the dark modes at W = 0) are dropped.
     """
     model = setup.model(rms_mhz * np.asarray(unit_pattern, dtype=float), kerr_mhz, diagonalize=False)

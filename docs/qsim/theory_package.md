@@ -54,7 +54,7 @@ Stated in `theory/qsim/central_boson.py` and kept by every module:
   `cross_weights`, `regularized_qgt`, `qgt_directions`), and spectral helpers (`positive_sticks`,
   `binned_density`, `broadened_spectral_function`, the Gaussian smoothing of arXiv:2308.09745).
 - `theory/qsim/central_boson.py`, 2026-11-19: `disorder_pattern` (iid normal, mean removed, fixed
-  RMS), `disorder_values` (the direction V = sum_s e_s n_s), `operator_form_hamiltonian` (an
+  RMS), `disorder_values` (the direction V = dH/dW = -sum_s e_s n_s), `operator_form_hamiltonian` (an
   independent build for checks).
 - `theory/qsim/spectral_ensemble.py` (2026-11-19): spectral functions averaged over disorder
   patterns (`StarSetup`, `ensemble_spectra`, `zero_disorder_lines`, `positive_totals`,

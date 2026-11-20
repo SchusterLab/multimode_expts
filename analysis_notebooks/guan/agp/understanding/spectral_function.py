@@ -27,7 +27,7 @@
 # zero-mean plane (C7).
 #
 # **Probes.** Hub Kerr $n_0(n_0-1)/2$, hub number $n_0$, storage number $n_s$ (one mode; the 4 modes are equivalent
-# after averaging, Q2), and the disorder direction $V = \sum_s \epsilon_s n_s$. In a fixed-$N$ sector
+# after averaging, Q2), and the disorder direction $V = -\sum_s \epsilon_s n_s$. In a fixed-$N$ sector
 # $n_0 = N - \sum_s n_s$, so the hub number is the sum of all storage numbers, not one of them.
 #
 # **Which operators preserve integrability** (for discussion; my reading of the integrable lines).
@@ -143,7 +143,7 @@ fig.tight_layout()
 # ## Q3. One point in the (Kerr, disorder) plane, four probes: how to show it
 #
 # Probes: hub Kerr $n_0(n_0-1)/2$, hub number $n_0$, storage number $n_s$ (mean of the 4 equivalent storage modes),
-# and the disorder direction $V = \sum_s \epsilon_s n_s$ with the unit-RMS pattern $\epsilon$ that also sets $H$
+# and the disorder direction $V = -\sum_s \epsilon_s n_s$ with the unit-RMS pattern $\epsilon$ that also sets $H$
 # (the perturbation that $W$ controls, see Q6).
 # Top row: ensemble-mean weight per MHz (the spectral function) on log-log axes, band is one standard error.
 # Bottom row: cumulative weight of the positive-frequency sticks, which needs no bin choice.
@@ -419,7 +419,7 @@ fig, corner_results = plot_corners(CORNERS, POINTERS, CORNER_SAMPLES, CORNER_EDG
 # 4. $K = 0$, hub number: almost no weight below about 10 kHz. **open**: I think the hub weight sits in the bright single-particle levels only.
 # 5. $K = 0$, hub Kerr: a plateau already at $K = 0$. Hub Kerr is a two-body operator, so its frequencies are sums and differences of two single-particle energies. **open**, consistent with the operator form.
 # 6. $K = 0$, storage number: weight down to about 1 kHz, from pairs of single-particle levels that are close. **open**.
-# 7. Small $W$, storage number: a cluster of weight at $0.4\,W$ to $2\,W$ (5 to 95 percent), median $1.0\,W$, see the cell after Q5. The hub probes have almost none of it. This is a property of the single-mode probe $n_s$, not of the perturbation $V = \sum_s \epsilon_s n_s$: Q6 shows that $V$ has almost no weight there (about $10^{-2}$ against $10^{2}$ per MHz for the proxy), because the eigenstates of the degenerate manifold diagonalize $V$ at first order. **checked** (the cluster) and **checked** in Q6 (it is absent for $V$).
+# 7. Small $W$, storage number: a cluster of weight at $0.4\,W$ to $2\,W$ (5 to 95 percent), median $1.0\,W$, see the cell after Q5. The hub probes have almost none of it. This is a property of the single-mode probe $n_s$, not of the perturbation $V = -\sum_s \epsilon_s n_s$: Q6 shows that $V$ has almost no weight there (about $10^{-2}$ against $10^{2}$ per MHz for the proxy), because the eigenstates of the degenerate manifold diagonalize $V$ at first order. **checked** (the cluster) and **checked** in Q6 (it is absent for $V$).
 # 8. Small $W$: the main lump is the single-particle band, as at $W = 0$. **checked** by comparison with row 4.
 # 9. $W = 0$, storage number: the strongest line is at 40 kHz $= 2g$, the bright-to-dark single-particle difference $g\sqrt{4} = 2g$. **checked** (strongest lines printed in the cell after Q5).
 # 10. $W = 0$: the line at 80 kHz $= 4g$ is the difference of the two bright levels, $\pm g\sqrt{4}$. Hub number has only these lines (75 to 95 kHz after the Kerr splitting), because the dark modes have no hub weight. **checked**.
@@ -505,7 +505,7 @@ print("g = %.0f kHz: 2 g = %.0f kHz, 4 g = %.0f kHz" % (COUPLING_MHZ * 1e3, 2e3 
 # %% [markdown]
 # ## Q6. What does the single-mode storage probe measure?
 #
-# The perturbation that $W$ controls is $V = \sum_s \epsilon_s n_s$, with the unit-RMS pattern $\epsilon$ that also sets $H$.
+# The perturbation that $W$ controls is $V = -\sum_s \epsilon_s n_s$, with the unit-RMS pattern $\epsilon$ that also sets $H$.
 # Exact: the spectrum of $V$ for each pattern, averaged over patterns ("exact").
 # Proxy: if the pattern and $H$ were independent, the pattern covariance $\tfrac{4}{3}(I - J/4)$ would give
 # $\tfrac{4}{3}\left(4 S_\mathrm{storage} - S_\mathrm{hub}/4\right)$, with $S_\mathrm{storage}$ the single-mode spectrum and

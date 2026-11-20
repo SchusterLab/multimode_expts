@@ -27,7 +27,7 @@
 # can be compared directly:
 #
 # - $\partial H/\partial K = n_0(n_0-1)/2$ (hub Kerr),
-# - $\partial H/\partial W = V = \sum_s \epsilon_s n_s$ (the disorder direction, with the unit-RMS pattern that sets $H$).
+# - $\partial H/\partial W = V = -\sum_s \epsilon_s n_s$ (the disorder direction, with the unit-RMS pattern that sets $H$).
 #
 # On the line $K = 0$ (free bosons) $V$ preserves and Kerr breaks. On the line $W = 0$ (dark modes decoupled) Kerr
 # preserves and $V$ breaks. Spectra: weight per MHz on log bins, mean over disorder patterns.

@@ -109,8 +109,11 @@ def disorder_pattern(rng, count, rms_mhz):
 
 
 def disorder_values(fock_basis, unit_pattern):
-    """-> the diagonal of V = sum_s e_s n_s (the direction of the disorder) in ``fock_basis``."""
-    return np.asarray(fock_basis, dtype=float)[:, 1:] @ np.asarray(unit_pattern, dtype=float)
+    """-> the diagonal of V = dH/dW = -sum_s e_s n_s in ``fock_basis``, for detunings W e.
+
+    The minus sign: the detunings are pulse detunings, and the onsite energy is minus the detuning.
+    """
+    return -(np.asarray(fock_basis, dtype=float)[:, 1:] @ np.asarray(unit_pattern, dtype=float))
 
 
 def operator_form_hamiltonian(photon_number, mode_count, detunings, couplings_MHz, physical_kerr_MHz):

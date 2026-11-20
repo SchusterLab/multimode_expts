@@ -161,3 +161,11 @@ def test_fixed_pattern_norms_at_large_cutoff_give_the_commutator_norm():
             commutator = H @ np.diag(values) - np.diag(values) @ H
             expected[a] += np.sum((commutator @ central)**2) / keep / len(kerrs)
     np.testing.assert_allclose(np.diag(norms) * mu**4, expected, rtol=1e-6)
+
+
+def test_disorder_direction_is_the_derivative_of_h_in_w():
+    # H is linear in W along a fixed pattern, so the difference quotient is exact
+    unit = disorder_pattern(np.random.default_rng(7), SETUP.storage_modes, 1.0)
+    h1, h0 = (SETUP.model(w * unit, KERR, diagonalize=False) for w in (RMS, 0.0))
+    np.testing.assert_allclose((h1.hamiltonian_MHz - h0.hamiltonian_MHz) / RMS,
+                               np.diag(disorder_values(h0.fock_basis, unit)), atol=1e-12)
