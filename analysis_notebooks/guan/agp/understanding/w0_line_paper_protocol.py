@@ -51,7 +51,7 @@ def spectra(pattern, w):
 
 def phi(sector_list, direction, width):
     f, wts = pooled_sticks(sector_list, direction)
-    return broadened_spectral_function(f, wts / 1.0, OMEGA, width)
+    return broadened_spectral_function(f, wts, OMEGA, width)
 
 
 on_line = spectra(PATTERNS[0], 0.0)
@@ -64,13 +64,13 @@ print(f"{SETUP.photon_number} photons, {SETUP.storage_modes} storage modes: D = 
 # %% [markdown]
 # ## P1. On the line $W = 0$: does $\Phi_K \to 0$ at low frequency, while $\Phi_V$ stays finite?
 #
-# $\Gamma = 0.5\,\omega_H$ (Fig. 3a of the paper). The dotted line marks $\omega_H$. Weights are pooled over the 3 values of
-# $K$, so each curve is divided by 3.
+# $\Gamma = 0.5\,\omega_H$ (Fig. 3a of the paper). The dotted line marks $\omega_H$. Sticks pooled over the 3 values of $K$
+# (`pooled_sticks` divides by all their central states).
 
 # %%
 fig, ax = plt.subplots(figsize=(6, 4))
 for name, n in (("K (preserving)", (1, 0)), ("V (breaking)", (0, 1))):
-    ax.loglog(OMEGA, phi(on_line, n, 0.5 * OMEGA_H) / len(K_JITTER), label=name)
+    ax.loglog(OMEGA, phi(on_line, n, 0.5 * OMEGA_H), label=name)
 ax.axvline(OMEGA_H, color="gray", ls=":", lw=0.8)
 ax.set_xlabel(r"$\omega$ (MHz)")
 ax.set_ylabel(r"$\Phi_n(\omega)$")
@@ -89,7 +89,7 @@ P2_W = np.array([0.3, 1, 3, 10]) * OMEGA_H
 fig, axes = plt.subplots(len(PATTERNS), 2, figsize=(11, 3.3 * len(PATTERNS)), squeeze=False)
 for row, pattern in enumerate(PATTERNS):
     for w in P2_W:
-        y = phi(spectra(pattern, w), (1, 0), 0.1 * OMEGA_H) / len(K_JITTER)
+        y = phi(spectra(pattern, w), (1, 0), 0.1 * OMEGA_H)
         axes[row, 0].loglog(OMEGA, y, label=f"W = {w / OMEGA_H:g} omega_H")
         axes[row, 1].loglog(OMEGA / w, y)
     x = np.geomspace(1, 1e3, 5)

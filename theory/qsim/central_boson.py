@@ -25,7 +25,7 @@ from slab import AttrDict
 
 
 def fixed_n_hamiltonian(photon_number, mode_count, detunings, couplings_MHz,
-                        physical_kerr_MHz):
+                        physical_kerr_MHz, diagonalize=True):
     """Build and diagonalize H in the Fock basis of ``photon_number`` photons.
 
     ``mode_count`` counts M1 and the storage modes; ``detunings`` (MHz) and
@@ -35,7 +35,8 @@ def fixed_n_hamiltonian(photon_number, mode_count, detunings, couplings_MHz,
     Returns AttrDict with ``fock_basis`` (list of occupation lists),
     ``fock_index`` ({tuple: row}), ``hamiltonian_MHz``, ``energies_MHz``
     (ascending), ``states`` (columns are eigenstates in the Fock basis) and
-    ``basis_eigenstate_weights`` (|states|**2).
+    ``basis_eigenstate_weights`` (|states|**2). With ``diagonalize=False``, only the
+    basis and ``hamiltonian_MHz`` (for callers that diagonalize themselves).
     """
     detunings = np.asarray(detunings)
     #Here, the Hamiltonian is directly calculated as a matrix in a Fock basis
@@ -82,6 +83,8 @@ def fixed_n_hamiltonian(photon_number, mode_count, detunings, couplings_MHz,
     #Returns matrix with the index of (f, k), where k being eigenstate index
     #And f being fock state index.
     #So each column is an eigen state in a fock basis
+    if not diagonalize:
+        return AttrDict(dict(fock_basis=fock_basis, fock_index=fock_index, hamiltonian_MHz=H_MHz))
     energies_MHz, states = np.linalg.eigh(H_MHz)
 
     return AttrDict(dict(

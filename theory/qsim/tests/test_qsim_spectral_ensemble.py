@@ -142,3 +142,22 @@ def test_fixed_pattern_spectrum_cross_weights_sum_to_the_connected_variance():
         M = model.states.T @ np.diag(values) @ model.states
         expected = (M @ M).diagonal()[window] - M.diagonal()[window]**2
         np.testing.assert_allclose(s.cross[a, a].sum(axis=0), expected, atol=1e-12)
+
+
+def test_fixed_pattern_norms_at_large_cutoff_give_the_commutator_norm():
+    # mu^4 chi_aa -> (1/N) sum_n sum_m omega_mn^2 |<m|O_a|n>|^2 = (1/N) sum_n ||[H, O_a] |n>||^2 over the central n
+    from theory.qsim.spectral_ensemble import fixed_pattern_norms
+    unit = disorder_pattern(np.random.default_rng(5), SETUP.storage_modes, 1.0)
+    kerrs, mu = [KERR, 1.1 * KERR], 1e3
+    norms = fixed_pattern_norms(SETUP, [unit], [RMS], kerrs, [mu], degenerate_tolerance=None)[0, 0, 0]
+    expected = np.zeros(2)
+    for k in kerrs:
+        model = SETUP.model(RMS * unit, k)
+        H = model.hamiltonian_MHz
+        dim = len(H)
+        keep = int(round(0.5 * dim))
+        central = model.states[:, (dim - keep) // 2:(dim - keep) // 2 + keep]
+        for a, values in enumerate((probe_values(model.fock_basis, 0, "kerr"), disorder_values(model.fock_basis, unit))):
+            commutator = H @ np.diag(values) - np.diag(values) @ H
+            expected[a] += np.sum((commutator @ central)**2) / keep / len(kerrs)
+    np.testing.assert_allclose(np.diag(norms) * mu**4, expected, rtol=1e-6)

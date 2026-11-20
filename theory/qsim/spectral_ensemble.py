@@ -20,7 +20,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from theory.qsim.agp import binned_density, central_state_spectrum, positive_sticks, probe_values, spectral_weights
+from theory.qsim.agp import (binned_density, central_state_spectrum, pooled_qgt, positive_sticks, probe_values,
+                             spectral_weights)
 from theory.qsim.central_boson import disorder_pattern, disorder_values, fixed_n_hamiltonian
 
 DEFAULT_PROBES = {
@@ -38,10 +39,10 @@ class StarSetup:
     storage_modes: int = 4
     coupling_mhz: float = 0.02
 
-    def model(self, detunings, kerr_mhz):
+    def model(self, detunings, kerr_mhz, diagonalize=True):
         """-> the ``fixed_n_hamiltonian`` result for these storage detunings and Kerr."""
         return fixed_n_hamiltonian(self.photon_number, self.storage_modes + 1, detunings,
-                                   [self.coupling_mhz] * self.storage_modes, kerr_mhz)
+                                   [self.coupling_mhz] * self.storage_modes, kerr_mhz, diagonalize)
 
     @property
     def covariance_factor(self):
@@ -174,7 +175,21 @@ def fixed_pattern_spectrum(setup, unit_pattern, rms_mhz, kerr_mhz, fraction=0.5,
     (arXiv:2308.09745). dH/dK = n_0 (n_0 - 1) / 2 and dH/dW = V = sum_s e_s n_s, both diagonal in the
     Fock basis. Exactly degenerate pairs (the dark modes at W = 0) are dropped.
     """
-    model = setup.model(rms_mhz * np.asarray(unit_pattern, dtype=float), kerr_mhz)
+    model = setup.model(rms_mhz * np.asarray(unit_pattern, dtype=float), kerr_mhz, diagonalize=False)
     operators = [np.diag(probe_values(model.fock_basis, 0, "kerr")),
                  np.diag(disorder_values(model.fock_basis, unit_pattern))]
     return central_state_spectrum(model.hamiltonian_MHz, operators, fraction, degenerate_tolerance)
+
+
+def fixed_pattern_norms(setup, unit_patterns, rms_values, kerr_values, cutoffs, fraction=0.5,
+                        degenerate_tolerance=1e-9):
+    """-> array (patterns, rms, cutoffs, 2, 2): the regularized QGT (``theory.qsim.agp.pooled_qgt``) in the
+    (K, W) plane for each pattern direction and each W, the mean over ``kerr_values`` (the paper's
+    average over nearby values of the preserving parameter). Index 0 is K, 1 is W.
+    """
+    out = np.empty((len(unit_patterns), len(rms_values), len(cutoffs), 2, 2))
+    for p, unit in enumerate(unit_patterns):
+        for r, rms in enumerate(rms_values):
+            sectors = [fixed_pattern_spectrum(setup, unit, rms, k, fraction, degenerate_tolerance) for k in kerr_values]
+            out[p, r] = [np.mean([pooled_qgt([s], mu) for s in sectors], axis=0) for mu in cutoffs]
+    return out
