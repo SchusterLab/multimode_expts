@@ -1,6 +1,6 @@
 # Where things stand: qsim measurement
 
-**Last updated: 2026-11-16** (heralded sequential disorder ensembles and AGP metric; `FStateHoldExperiment` and Floquet timing check as of 11-13; sequential readout as of 11-05; single-shot g/e/f and `readout_cfg` as of 10-29; M1 Fock prep as of 10-28; AGP analysis and `theory/` as of
+**Last updated: 2026-11-23** (MBR encoder pad for off-diagonal elements; heralded sequential disorder ensembles and AGP metric as of 11-16; `FStateHoldExperiment` and Floquet timing check as of 11-13; sequential readout as of 11-05; single-shot g/e/f and `readout_cfg` as of 10-29; M1 Fock prep as of 10-28; AGP analysis and `theory/` as of
 2026-10-24; the others as of 2026-10-06 and not re-checked). Theme: measurement code
 (`experiments/`, `measurement_notebooks/`, calibration). Branch `guan`, worktree
 `C:\python\multimode_expts_guan`; it goes to `main` when it passes validation. This file is
@@ -9,6 +9,15 @@ Cross-theme items and the branch rules are in `docs/STATUS.md`.
 
 ## What is next
 
+- **MBR off-diagonal elements need `encoder_pad_us` (2026-11-22, branch `hamtomo-pad`).**
+  Jobs with initial != final occupation (`MBROrthoColumnExperiment`, off-diagonal
+  `MBRTimeTraceExperiment`) had a timing phase omega_j L_i that broke Hamiltonian tomography.
+  `MBRRamseyProgram` now takes `encoder_pad_us` (default 0: unchanged), planned by
+  `mbr_campaign.encoder_pads_us`; test `tests/test_mbr_encoder_pad.py`. **Next:** let
+  `MBROrthogonalityExperiment` and the TimeTrace sets set the pads themselves (now the scripts add
+  them per job: `measurement_notebooks/guan/20261122_ham_tomo_dimer_0p25mA.py` cell 12). Record:
+  `docs/log/2026-11-22_mbr-encoder-pad.md`; physics: vault note
+  `Lab/guan/HamTomo/HamTomo - off-diagonal phase and the encoder pad.md`.
 - **Heralded sequential disorder ensemble (2026-11-16, local implementation).**
   `experiments/qsim/fock_population_sequential_ensemble.py` composes the existing
   preparation and DMEM Program chains with readout-only mixins. Diamond
