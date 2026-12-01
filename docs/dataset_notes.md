@@ -1,6 +1,7 @@
 # Spec: data set notes in the vault
 
-Status: draft, 2026-12-01 (guan + Claude). When it is implemented, it replaces
+Status: draft, 2026-12-01 (guan + Claude); guan answered the open questions the same day. Not
+built. Item 5 of "Questions, answered" waits for jonginn. When it is implemented, it replaces
 `analysis_notebooks/datasets/agp_scans.yaml` and `analysis_notebooks/guan/agp/dataset_inventory.md`.
 Record: `docs/log/2026-12-01_dataset-notes-spec.md`.
 
@@ -206,8 +207,9 @@ item, because those classes are only on `main`.
 - Only classes with `vault_dataset = True` write a note: the scan classes, not the per-W
   children. Without this rule, there would be one note for each of the 326
   `CentralBosonAGPExperiment` files in one folder.
-- The key is the save `name`, unless `save(..., key=...)` gives a shorter one. In that case,
-  `name` goes into `aliases`.
+- The key is the save `name`. A person may rename the note in Obsidian to a short key later; then
+  the save name must go into `aliases`. The refresh tool (below) adds it if it is missing, so
+  the manifest's save name always finds the note.
 - If a note with that key or alias already exists: no write; print one line that names the note.
 - If no vault root is set: no write; print one line, as `log_measurement` does.
 - The file is written to a temp file and moved with `os.replace`, as `vault.add_note` does.
@@ -215,6 +217,20 @@ item, because those classes are only on `main`.
   `(code) saved as data set [[<key>]]`. So the day file links to the data set too.
 - A failure in the note writing must not fail the save: the manifest and the HDF5 are the data.
   The writer prints the error.
+
+### Tool: `tools/dataset_notes.py`
+
+The writer and this tool use the same function, which makes the properties from a manifest.
+
+- `make <manifest>`: makes the stub note for an existing manifest, with the same rules as
+  `save()` (no write if the note exists). The migration uses it.
+- `refresh <key>`: writes the machine properties again from the manifest, the job files and the
+  configs. It keeps the body and the properties that people fill in (`status`, `superseded_by`,
+  `part_of`, `kerr_khz`, and any property that the writer does not make). It adds the save name
+  to `aliases` if the note was renamed.
+- `check`: lists the notes with `status: new` or with the placeholder in the body, notes whose
+  manifest is missing, and manifests of scan classes that have no note. This finds a backlog
+  such as the one of 2026-12-01.
 
 ### Tests
 
@@ -229,8 +245,9 @@ item, because those classes are only on `main`.
 
 1. Reader and the `agp.py` switch, on `theory`. The 11 keys in `agp_scans.yaml` become notes, with
    the old keys unchanged so the notebooks keep working.
-2. 23 more notes from `analysis_notebooks/guan/agp/dataset_inventory.md`, with the keys in its
-   last table. Bias, Kerr and caveats come from that file. The two `highW` addenda at 0.25 mA
+2. 23 more notes, made with `tools/dataset_notes.py make` and renamed to the keys in the last
+   table of `analysis_notebooks/guan/agp/dataset_inventory.md`. Kerr, status and caveats come
+   from that file. The two `highW` addenda at 0.25 mA
    and the parts of the ensemble scans get `status: part`. The joined scans for the `highW`
    addenda are saved first (decision "one key is one manifest").
 3. Delete `agp_scans.yaml` and `dataset_inventory.md`. Change the line on
@@ -241,17 +258,20 @@ item, because those classes are only on `main`.
    `pole_registry.yaml`. `fock_population_datasets.yaml` stays in the repo; it records the
    conversion of old jobs.
 
-## Open questions
+## Questions, answered (guan, 2026-12-01)
 
-1. Keys: short keys chosen by people (`seq_ens_k28`) with the save name as an alias, or the save
-   name as the key? A short key is easier to read in a table; the save name needs no step.
-2. One folder per project (`Lab/datasets/AGP/`), or one flat folder with a `project` property?
-3. Kerr: the person fills in `kerr_khz`, or the self-Kerr measurement writes the value into the
-   hardware config, so the writer can read it as it reads the bias.
-4. Refresh: is a tool to write the machine properties again (not the body) needed, for example
-   after a change to `vault_properties()`?
-5. Does jonginn want the `(code) saved as data set` note in his day files?
-6. Who fills in the stubs: the person who saved the data set, on the same day?
+1. Keys: the save name is the key of the stub. A person may rename the note to a short key in
+   Obsidian; the save name stays as an alias.
+2. Folders: one folder per project (`Lab/datasets/AGP/`).
+3. Kerr: for now a person writes `kerr_khz`. Later, the self-Kerr measurement writes the value into
+   the hardware config, and the writer reads it as it reads the bias. That later step changes the
+   calibration code, so it is a separate item.
+4. Refresh: yes. `tools/dataset_notes.py` makes notes from existing manifests (also for the
+   migration), refreshes the machine properties and checks for a backlog.
+5. The `(code) saved as data set [[key]]` note in the day file: yes, but ask jonginn first,
+   because it writes into his day files. Until he agrees, build the writer with this step off.
+6. The person who saved the data set fills in Purpose and Caveats, on the same day. The "To fill
+   in" view shows what is left.
 
 ## Not in scope
 
