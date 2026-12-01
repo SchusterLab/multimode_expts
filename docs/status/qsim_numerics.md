@@ -16,8 +16,8 @@ the branch rules are in `docs/STATUS.md`.
   `<vault>/Lab/datasets/AGP/`; `registered_scans()` lists the current notes of
   `CentralBosonAGPDisorderScan` (23); `load_scan(key)` finds a key through the notes (any status).
   `agp_scans.yaml` is deleted. Needs `MULTIMODE_VAULT_ROOT` in `.env` on every machine that loads
-  by key, pippin too (`G:/Shared drives/SLab/Multimode`). Next: the `.base` table; the writer in
-  `save()` on `main` after jonginn agrees; a `load_scan` path for the ensemble classes (on `main`).
+  by key, pippin too (`G:/Shared drives/SLab/Multimode`). Tables: `Lab/datasets/datasets.base`, index
+  `Lab/datasets/AGP.md`. Next: the writer in `save()` on `main` after jonginn agrees; a `load_scan` path for the ensemble classes (on `main`).
 - **Data roots; a scan analyzes from its one HDF5 (2026-11-10, guan with Claude; branch `theory`,
   not committed).** Record: `docs/log/2026-11-10_data-roots-and-scan-h5.md`. All file lookup is
   `experiments/data_paths.py` (`locate`, `resolve_job_paths`; `MULTIMODE_DATA_ROOTS` in `.env`,

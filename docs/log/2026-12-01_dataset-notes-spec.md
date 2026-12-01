@@ -81,3 +81,11 @@ pass. Real vault: `registered_scans()` 0.1 s, `load_scan("s7_fine")` 2.7 s.
 
 To know: every machine that loads by key needs `MULTIMODE_VAULT_ROOT` in `.env`; on pippin it is
 not set (it is commented out in `.env.example`).
+
+## The Bases table (later the same day)
+
+guan said to make it. `Lab/datasets/datasets.base` (views AGP current, To fill in, Not for use,
+This day, All) and `Lab/datasets/AGP.md` (a short guide and three embedded views) are in the
+vault. The syntax is from obsidian.md/help/bases (syntax, functions, views). The YAML parses and
+every column is a property of the notes; the views are not yet checked in Obsidian. Bases cannot
+filter on the note body, and the docs name no YAML key for sorting (see the spec).

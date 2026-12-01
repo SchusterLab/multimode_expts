@@ -4,8 +4,7 @@ Status: draft, 2026-12-01 (guan + Claude); guan answered the open questions the 
 Built on `theory` (2026-12-01): the reader, the properties, `make_note`, `refresh_note`, `check`
 (`experiments/vault_datasets.py`), the AGP hook and `tools/dataset_notes.py`. The 34 AGP notes are in
 the vault (`tools/migrate_agp_dataset_notes_20261201.py`). `load_scan` and `registered_scans` read the notes, and
-`agp_scans.yaml` and the inventory are deleted. Not built: the writer in `save()` (on `main`),
-the `.base` file. Item 5 of "Questions, answered" waits for jonginn. When it is implemented, it replaces
+`agp_scans.yaml` and the inventory are deleted. The `.base` file and `AGP.md` are in the vault. Not built: the writer in `save()` (on `main`). Item 5 of "Questions, answered" waits for jonginn. When it is implemented, it replaces
 `analysis_notebooks/datasets/agp_scans.yaml` and `analysis_notebooks/guan/agp/dataset_inventory.md`.
 Record: `docs/log/2026-12-01_dataset-notes-spec.md`.
 
@@ -177,18 +176,24 @@ Joins the two `pilot_detuning` scans of 11-19 and 11-20 ([[...pilot_detuning_her
 
 ## Bases
 
-`Lab/datasets/datasets.base` has these views. The exact filter syntax must be tried in Obsidian
-when this is built; the lines below give the intent.
+`Lab/datasets/datasets.base` (written 2026-12-01; syntax from obsidian.md/help/bases). Global
+filter: `file.inFolder("datasets")` and `type == "dataset"`. Views:
 
-| View | Filter | Columns, order |
-|---|---|---|
-| To fill in | `type = dataset` and (`status = new` or the body has the placeholder) | key, project, user, created |
-| Current | `status = current`; one view per project, or a project filter | key, bias_mA, kerr_khz, directions, W_max_khz, patterns, herald, dates; group or sort by `kerr_khz` |
-| Not for use | `status` in `part`, `superseded`, `test`, `bad` | key, status, part_of, superseded_by |
-| This day | the data sets whose `day_notes` contain the note that embeds the view (`this`) | key, status, class |
+| View | Filter | Grouped by | Columns |
+|---|---|---|---|
+| AGP current | `project == "AGP"` and `status == "current"` | `kerr_khz` | name, bias, Kerr, herald, patterns, directions, W max, cycles max, jobs, saved, user |
+| To fill in | `status == "new"` | | name, project, user, saved, jobs |
+| Not for use | `status` is `part`, `superseded`, `test` or `bad` | `status` | name, project, part of, superseded by, saved |
+| This day | `file.hasLink(this.file)`: the notes that link to the note that embeds the view (their `day_notes`) | | name, status, directions, W max, Kerr |
+| All | | `project` | name, status, bias, Kerr, herald, patterns, directions, W max, saved |
 
-`AGP.md` embeds the "Current" and "To fill in" views. A day note can embed "This day" to show the
-data sets taken that day. Backlinks also show this without a base.
+A Bases filter cannot read the note body, so "To fill in" shows only `status: new`; `check()`
+also finds notes whose body still has the placeholder. The docs give no YAML key for the sort
+order, so the file sets none; a sort chosen in Obsidian is saved into the file.
+
+`Lab/datasets/AGP.md` (outside `AGP/`, so it is not a data set note) explains the notes in a few
+lines and embeds "AGP current", "To fill in" and "Not for use". A day note can embed
+`![[datasets.base#This day]]`.
 
 ## Code
 

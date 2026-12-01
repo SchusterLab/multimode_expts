@@ -39,8 +39,8 @@ Rules:
   `<vault>/Lab/datasets/AGP/`; `load_scan(key)` and `registered_scans()` read them, and
   `analysis_notebooks/datasets/agp_scans.yaml` is deleted. Every machine that loads AGP data by key
   needs `MULTIMODE_VAULT_ROOT` in `.env`. `tools/dataset_notes.py` makes, refreshes and checks
-  notes. Not built: the `.base` table; the writer in `save()`, which changes `main`, so jonginn
-  must agree first. Record: `docs/log/2026-12-01_dataset-notes-spec.md`.
+  notes; `Lab/datasets/datasets.base` and `AGP.md` give the tables. Not built: the writer in
+  `save()`, which changes `main`, so jonginn must agree first. Record: `docs/log/2026-12-01_dataset-notes-spec.md`.
 - **Data roots (2026-11-10, guan with Claude; branch `theory`):** old experiment folders are moved
   from pippin's `C:\experiments` to the slabnas copy (`BF5_expts_autosync`); new data lands on
   pippin. One module finds files in all roots: `experiments/data_paths.py` (`locate`,
