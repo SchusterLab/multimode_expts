@@ -87,5 +87,5 @@ not set (it is commented out in `.env.example`).
 guan said to make it. `Lab/datasets/datasets.base` (views AGP current, To fill in, Not for use,
 This day, All) and `Lab/datasets/AGP.md` (a short guide and three embedded views) are in the
 vault. The syntax is from obsidian.md/help/bases (syntax, functions, views). The YAML parses and
-every column is a property of the notes; the views are not yet checked in Obsidian. Bases cannot
+every column is a property of the notes. guan checked that the three embedded views render in Obsidian; Obsidian then rewrote the file in its own form (no comment, filters without quotes, `groupBy` without the `note.` prefix). Bases cannot
 filter on the note body, and the docs name no YAML key for sorting (see the spec).
