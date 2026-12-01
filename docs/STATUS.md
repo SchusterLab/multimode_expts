@@ -34,13 +34,13 @@ Rules:
 
 ## Cross-theme items
 
-- **Data set notes in the vault (2026-12-01, guan with Claude; branch `theory`; reader and
-  `tools/dataset_notes.py` built; the 34 AGP notes are in the vault since 12-01):** `docs/dataset_notes.md`. The data set registries move from
-  `analysis_notebooks/datasets/` to one Obsidian note per data set under `<vault>/Lab/datasets/`,
-  with a Bases table; `save()` writes a stub note. The writer changes `save()` on `main`, so
-  jonginn must agree first. Until then, `agp_scans.yaml` stays; the 23 unregistered AGP scans are
-  in `analysis_notebooks/guan/agp/dataset_inventory.md`. Record:
-  `docs/log/2026-12-01_dataset-notes-spec.md`.
+- **Data set notes in the vault (2026-12-01, guan with Claude; branch `theory`):**
+  `docs/dataset_notes.md`. The AGP data sets are 34 Obsidian notes in
+  `<vault>/Lab/datasets/AGP/`; `load_scan(key)` and `registered_scans()` read them, and
+  `analysis_notebooks/datasets/agp_scans.yaml` is deleted. Every machine that loads AGP data by key
+  needs `MULTIMODE_VAULT_ROOT` in `.env`. `tools/dataset_notes.py` makes, refreshes and checks
+  notes. Not built: the `.base` table; the writer in `save()`, which changes `main`, so jonginn
+  must agree first. Record: `docs/log/2026-12-01_dataset-notes-spec.md`.
 - **Data roots (2026-11-10, guan with Claude; branch `theory`):** old experiment folders are moved
   from pippin's `C:\experiments` to the slabnas copy (`BF5_expts_autosync`); new data lands on
   pippin. One module finds files in all roots: `experiments/data_paths.py` (`locate`,

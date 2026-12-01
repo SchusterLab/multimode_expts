@@ -50,6 +50,7 @@ from experiments.assembled_data import (
     read_manifest,
     write_assembled_h5,
 )
+from experiments import vault_datasets
 from experiments.data_paths import JOB_ID_RE, DataPathError, locate
 from experiments.qsim.agp_display import (
     AGP_LABEL,
@@ -961,7 +962,9 @@ class CentralBosonAGPDisorderScan(AGPDisplayMixin, AssembledExperiment):
 # Data sets: find, load and compare disorder scans.
 ########################################################################
 
-SCAN_REGISTRY = Path(__file__).resolve().parents[2] / "analysis_notebooks" / "datasets" / "agp_scans.yaml"
+# The data sets are notes in the vault, <vault>/Lab/datasets/AGP/ (experiments.vault_datasets,
+# docs/dataset_notes.md). Before 2026-12-01 they were analysis_notebooks/datasets/agp_scans.yaml.
+SCAN_PROJECT = "AGP"
 SCAN_CLASS = "CentralBosonAGPDisorderScan"
 
 
@@ -982,10 +985,23 @@ def scan_stem(path):
     return stem.replace("_" + SCAN_CLASS, "")
 
 
-def registered_scans():
-    """-> {key: entry} of ``analysis_notebooks/datasets/agp_scans.yaml``."""
-    with open(SCAN_REGISTRY, encoding="utf-8") as handle:
-        return yaml.safe_load(handle)["scans"]
+def registered_scans(statuses=("current",), classes=(SCAN_CLASS,)):
+    """-> {key: entry} of the AGP data set notes in the vault, sorted by key.
+
+    Only notes with a ``status`` in ``statuses`` and a ``class`` in ``classes`` (None:
+    all). The default is the data sets ``load_scan`` can load on this branch that are
+    in use. ``entry`` is the note's properties, with ``key``, ``path`` and ``label``
+    (the first paragraph of its Purpose).
+    """
+    table = vault_datasets.dataset_notes(SCAN_PROJECT)
+    entries = {}
+    for row in table.to_dict("records") if len(table) else []:
+        if statuses is not None and row.get("status") not in statuses:
+            continue
+        if classes is not None and row.get("class") not in classes:
+            continue
+        entries[row["key"]] = dict(row, label=row.get("purpose", ""))
+    return dict(sorted(entries.items()))
 
 
 def _job_range(ids):
@@ -1028,15 +1044,15 @@ def list_scans(folder):
 
 
 def scan_manifest(source):
-    """-> the manifest of a registry key, or of a manifest path from any machine, on this one."""
-    entries = registered_scans()
-    if isinstance(source, str) and source in entries:
-        return locate(entries[source]["manifest"])
+    """-> the manifest, on this machine, of a data set key (a note name or alias in the vault,
+    any status) or of a manifest path from any machine."""
+    if isinstance(source, str) and "/" not in source and "\\" not in source and not source.endswith(".yaml"):
+        return vault_datasets.manifest_path(source, SCAN_PROJECT)
     return locate(source)
 
 
 def load_scan(source, jobs=False):
-    """-> a ``CentralBosonAGPDisorderScan`` from a registry key or a manifest path.
+    """-> a ``CentralBosonAGPDisorderScan`` from a data set key (``scan_manifest``) or a manifest path.
 
     From the scan HDF5 alone when it holds the analysis inputs (one small file;
     ``analyze()`` works): ``data`` has the saved analysis. Else, or with
@@ -1056,7 +1072,7 @@ def load_scan(source, jobs=False):
 
 
 def load_scans(*keys, jobs=False):
-    """-> {key: scan} for registry keys (all of them when none is given); see ``load_scan``."""
+    """-> {key: scan} for data set keys (``registered_scans()`` when none is given); see ``load_scan``."""
     return {key: load_scan(key, jobs=jobs) for key in (keys or registered_scans())}
 
 

@@ -16,8 +16,9 @@
 # %% [markdown]
 # # AGP disorder scans: look at new data, analyze it, compare with the older scans
 #
-# The daily entry point. The data sets are in `analysis_notebooks/datasets/agp_scans.yaml`, one entry per
-# scan; a new data set is one new entry. All logic is in `experiments/qsim/agp.py`.
+# The daily entry point. The data sets are notes in `<vault>/Lab/datasets/AGP/`, one note per scan
+# (`docs/dataset_notes.md`); a new data set is one new note (`tools/dataset_notes.py make`). All logic
+# is in `experiments/qsim/agp.py`.
 #
 # Estimator: `agp_connected` integrates C_1 minus a fitted decaying background
 # A e^{-t/tau} (fit from `BACKGROUND_US`; lab book Q5). Its error bars are shot and

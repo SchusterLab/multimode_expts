@@ -1,6 +1,6 @@
 # Where things stand: qsim analysis and numerics
 
-**Last updated: 2026-11-10** (data roots and scan HDF5s that analyze alone; AGP re-analysis of all scans and the slow load; AGP display stages; 11-03: AGP data sets under names, jonginn's remeasure to-dos, branch `theory`; 10-26: AGP spectral function display; level-statistics verdict; AGP overnight lab book; `theory/` package and
+**Last updated: 2026-12-01** (AGP data sets are vault notes; 11-10: data roots and scan HDF5s that analyze alone; AGP re-analysis of all scans and the slow load; AGP display stages; 11-03: AGP data sets under names, jonginn's remeasure to-dos, branch `theory`; 10-26: AGP spectral function display; level-statistics verdict; AGP overnight lab book; `theory/` package and
 the AGP analysis of 10-24, on `main` after the `theory` branch merges; the rest as of 2026-10-06: all 25 data sets converted, the "D72" sets
 regrouped; issue 5: the library reads only the files; on `guan`).
 Theme: analysis, numerics, fitting (`fitting/`, `analysis_notebooks/`, offline tools). Branch
@@ -11,6 +11,13 @@ the branch rules are in `docs/STATUS.md`.
 
 ## What is next
 
+- **AGP data sets are notes in the vault (2026-12-01, guan with Claude; branch `theory`).**
+  Spec `docs/dataset_notes.md`, record `docs/log/2026-12-01_dataset-notes-spec.md`. 34 notes in
+  `<vault>/Lab/datasets/AGP/`; `registered_scans()` lists the current notes of
+  `CentralBosonAGPDisorderScan` (23); `load_scan(key)` finds a key through the notes (any status).
+  `agp_scans.yaml` is deleted. Needs `MULTIMODE_VAULT_ROOT` in `.env` on every machine that loads
+  by key, pippin too (`G:/Shared drives/SLab/Multimode`). Next: the `.base` table; the writer in
+  `save()` on `main` after jonginn agrees; a `load_scan` path for the ensemble classes (on `main`).
 - **Data roots; a scan analyzes from its one HDF5 (2026-11-10, guan with Claude; branch `theory`,
   not committed).** Record: `docs/log/2026-11-10_data-roots-and-scan-h5.md`. All file lookup is
   `experiments/data_paths.py` (`locate`, `resolve_job_paths`; `MULTIMODE_DATA_ROOTS` in `.env`,
@@ -42,7 +49,7 @@ the branch rules are in `docs/STATUS.md`.
 - **AGP data sets have names; jonginn's 10-29 remeasure to-dos A1-A5 done (2026-11-03, guan with
   Claude; branch `theory`).** Record: `docs/log/2026-11-03_agp-remeasure-names.md`; notebook
   `analysis_notebooks/guan/agp/agp_remeasure_20261029.py`. Load data sets by key: `load_scan("s7_fine")`
-  (`analysis_notebooks/datasets/agp_scans.yaml`). Each W keeps AGP(mu) on `DEFAULT_MU_KHZ` and S(f);
+  (`analysis_notebooks/datasets/agp_scans.yaml`, replaced by vault notes on 12-01). Each W keeps AGP(mu) on `DEFAULT_MU_KHZ` and S(f);
   `scan.acquire(runner, name)` saves W by W. Open: W = 160 kHz (3 of 15 jobs, no measurement for now);
   jonginn's answer on the 7 S6 jobs of 10-23; 43 tests fail until `tools/migrate_mbr_jobs.py` and
   `tools/convert_fock_population_catalog.py` give

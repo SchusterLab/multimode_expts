@@ -41,8 +41,8 @@ from experiments.qsim.agp import (
     list_scans,
     load_scan,
     load_scans,
-    registered_scans,
     rms_khz,
+    scan_manifest,
 )
 from experiments.qsim.fock_population import FockPopulationExperiment, FockPopulationSetExperiment
 
@@ -56,6 +56,11 @@ NOTE = Path(r"G:\Shared drives\SLab\Multimode\Lab\Jonginn\000000 Separate Lab No
             r"\20261001 AGP\20261029 AGP remeasure.md")
 VAULT_IMAGES = NOTE.parent / "images"
 warnings.filterwarnings("ignore", message="Calibration file not found")
+# The data sets of this notebook: the registry of 2026-11-10 (since 12-01 the data sets are
+# vault notes, and registered_scans() lists all current ones).
+KEYS = ("261105_S5_direction5", "261105_coarse_dir5", "261106_Storage_directions0",
+        "261106_Storage_directions5", "261106_Storage_directions7", "kerr", "kerr_w0",
+        "s7_coarse", "s7_fine", "s7_high_w", "s7_ultrafine")
 
 
 def manifest_jobs(path):
@@ -120,7 +125,7 @@ pd.DataFrame(rows).sort_values("job")
 # and above Nyquist (that part folds back into the measured spectrum).
 
 # %%
-scans = load_scans()
+scans = load_scans(*KEYS)
 for scan in scans.values():
     scan.analyze(background_start_us=BACKGROUND_US)
 
@@ -191,12 +196,12 @@ walk_fig = walk.display()
 # ## Audit: is every data set assembled, registered and in the vault table?
 #
 # Step 1: every scan manifest in the two `assembled_data` folders. `registry`: its key in
-# `agp_scans.yaml`. `vault`: named in the table of jonginn's note. `h5_ok`: its assembled HDF5
+# `KEYS` (the registry of 11-10). `vault`: named in the table of jonginn's note. `h5_ok`: its assembled HDF5
 # and those of its parts exist.
 
 # %%
 note_table = NOTE.read_text(encoding="utf-8").split("### Comparing with previous round")[-1]
-registry = {(locate(entry["manifest"])).resolve(): key for key, entry in registered_scans().items()}
+registry = {scan_manifest(key).resolve(): key for key in KEYS}
 
 
 def h5_ok(path):
@@ -292,7 +297,7 @@ print(f"{seconds:.1f} s, {log.file.nunique()} files, {log.nbytes.sum() / 1e6:.1f
 
 # %%
 calibration_rows = []
-for key in registered_scans():
+for key in KEYS:
     scan = load_scan(key)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -389,7 +394,7 @@ pd.DataFrame(checks)
 
 # %%
 exported = {}
-for key, scan in load_scans().items():
+for key, scan in load_scans(*KEYS).items():
     scan.analyze(background_start_us=BACKGROUND_US)
     figures = dict(agp=scan.display_agp(mu=[10., 20.]),
                    agp_mu=scan.display_agp_mu(estimator="agp_connected"),

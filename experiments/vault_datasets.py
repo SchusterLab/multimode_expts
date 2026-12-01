@@ -107,6 +107,15 @@ def link_key(text):
     return match.group(1).strip().split("/")[-1]
 
 
+def section(body, heading):
+    """-> the first paragraph under ``## <heading>`` in a note body, or ``""``."""
+    match = re.search(rf"^## {re.escape(heading)}\s*\n(.*?)(?=^## |\Z)", body, re.M | re.S)
+    if not match:
+        return ""
+    text = match.group(1).strip()
+    return text.split("\n\n")[0].strip() if text else ""
+
+
 def _note_paths(project=None, root=None):
     base = datasets_dir(root)
     pattern = f"{project}/*.md" if project else "*/*.md"
@@ -121,7 +130,8 @@ def dataset_notes(project=None, root=None):
     """-> a table (pandas DataFrame) of the data set notes: one row per note.
 
     Columns: ``key`` (the file name), ``path``, ``filled`` (the body has no
-    placeholder) and the frontmatter properties. Only notes with ``type: dataset``.
+    placeholder), ``purpose`` (its first paragraph) and the frontmatter properties.
+    Only notes with ``type: dataset``.
     """
     import pandas as pd
 
@@ -130,7 +140,8 @@ def dataset_notes(project=None, root=None):
         properties, body = read_note(path)
         if properties.get("type") != NOTE_TYPE:
             continue
-        rows.append(dict(key=path.stem, path=str(path), filled=PLACEHOLDER not in body, **properties))
+        rows.append(dict(key=path.stem, path=str(path), filled=PLACEHOLDER not in body,
+                         purpose=section(body, "Purpose"), **properties))
     return pd.DataFrame(rows)
 
 

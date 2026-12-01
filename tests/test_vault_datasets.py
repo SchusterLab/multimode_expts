@@ -146,3 +146,32 @@ def test_agp_properties_of_an_ensemble_manifest():
     assert props["patterns"] == 500 and props["herald"] and props["directions"] == ["M1"]
     assert agp.vault_properties(pilot, {})["patterns"] == 1
     assert "CentralBosonAGPSequentialEnsembleDisorderScan" in agp.VAULT_PROPERTY_CLASSES
+
+
+def test_section_gives_the_first_paragraph():
+    body = "# k\n\n## Purpose\n\nFirst line\nsame paragraph.\n\nSecond.\n\n## Caveats\n\nNone.\n"
+    assert vd.section(body, "Purpose") == "First line\nsame paragraph."
+    assert vd.section(body, "Caveats") == "None."
+    assert vd.section(body, "Results") == ""
+
+
+def test_registered_scans_and_load_scan_read_the_notes(saved, monkeypatch):
+    manifest, vault = saved
+    monkeypatch.setenv(vd.VAULT_ROOT_ENV, str(vault))
+    note, _ = vd.make_note(manifest, USER, PROJECT)
+    props, body = vd.read_note(note)
+    vd._write(note, vd.note_text(note.stem, dict(props, status="current"),
+                                 body.replace(PLACEHOLDER, "A fake scan.", 1)))
+    # A part, and a current note of a class this branch cannot load: not registered.
+    for key, status, cls in (("a_part", "part", agp.SCAN_CLASS),
+                             ("an_ensemble", "current", "CentralBosonAGPSequentialEnsembleDisorderScan")):
+        vd._write(note.with_name(f"{key}.md"), vd.note_text(key, dict(props, status=status, **{"class": cls})))
+    entries = agp.registered_scans()
+    assert list(entries) == ["fake_scan"] and entries["fake_scan"]["label"] == "A fake scan."
+    assert set(agp.registered_scans(statuses=None, classes=None)) == {"fake_scan", "a_part", "an_ensemble"}
+    assert agp.scan_manifest("fake_scan") == manifest
+    assert agp.scan_manifest(str(manifest)) == manifest
+    assert [part.disorder_khz for part in agp.load_scan("fake_scan").children] == [0, 30]
+    assert list(agp.load_scans()) == ["fake_scan"]
+    with pytest.raises(vd.DatasetNoteError, match="no data set note"):
+        agp.load_scan("not_a_key")

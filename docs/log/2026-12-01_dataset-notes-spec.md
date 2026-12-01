@@ -64,3 +64,20 @@ names). Status: 26 current, 6 part, 1 superseded (`agp_flow_reanalysis_20261118_
 test (the ensemble pilot). `kerr_khz` is 28 or 3 for the scans from 11-12 on, and empty for the
 older ones, which have no Kerr record in the registry. Checked: all links resolve, all keys
 unique, `check` finds no scan without a note in the five AGP folders.
+
+## `load_scan` reads the notes (later the same day)
+
+guan said to switch. In `experiments/qsim/agp.py`: `SCAN_REGISTRY` is gone;
+`registered_scans(statuses=("current",), classes=(SCAN_CLASS,))` reads the notes (23 on
+12-01; `label` is the first paragraph of Purpose, from the new `vault_datasets.section`);
+`scan_manifest(key)` finds a key or alias through the notes, with any status, and a path as
+before. `analysis_notebooks/datasets/agp_scans.yaml` and `dataset_inventory.md` are deleted;
+`tools/migrate_agp_dataset_notes_20261201.py` says to check out `8b2ff7d` to run it again.
+`agp_remeasure_20261029.py` is pinned to the 11 keys of the registry of 11-10 (`KEYS`), so it
+does not load the 23 current scans. The `labbook/q*.py` scripts have their own fixed keys and are
+unchanged. The registry test in `tests/test_agp_scans.py` is replaced by a temp-vault test in
+`tests/test_vault_datasets.py` (mutation check: without the status filter it fails). 72 AGP tests
+pass. Real vault: `registered_scans()` 0.1 s, `load_scan("s7_fine")` 2.7 s.
+
+To know: every machine that loads by key needs `MULTIMODE_VAULT_ROOT` in `.env`; on pippin it is
+not set (it is commented out in `.env.example`).

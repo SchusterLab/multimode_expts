@@ -6,7 +6,7 @@ from experiments.qsim.agp import list_scans, load_scan, registered_scans
 # %% every disorder scan manifest: name, direction, W (kHz), cycles, notes
 list_scans(locate("agp_k44_first_scan"))
 
-# %% the registered data sets (analysis_notebooks/datasets/agp_scans.yaml): s7_fine, s7_coarse, kerr, kerr_w0, ...
+# %% the current data sets (notes in <vault>/Lab/datasets/AGP/): key -> purpose
 {key: entry["label"] for key, entry in registered_scans().items()}
 
 # %%

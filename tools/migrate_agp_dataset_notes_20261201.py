@@ -4,6 +4,8 @@ From analysis_notebooks/datasets/agp_scans.yaml (11 scans) and
 analysis_notebooks/guan/agp/dataset_inventory.md (23 scans): status, Kerr, part_of,
 superseded_by, Purpose and Caveats. Run from the repo root. A second run writes nothing
 (make_note never changes a note that exists). Kept as the record of the migration.
+agp_scans.yaml and dataset_inventory.md were deleted after the run; to run it again, check
+out commit 8b2ff7d.
 """
 import time
 import yaml

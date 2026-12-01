@@ -2,7 +2,6 @@
 import matplotlib
 import numpy as np
 import pytest
-import yaml
 
 matplotlib.use("Agg")
 
@@ -167,16 +166,6 @@ def test_display_scans_needs_each_cutoff_and_the_estimator(tmp_path):
     scan.analyze(mu=[5., 10.], background_start_us=0.)
     fig, axes = display_scans({"a": scan, "b": scan}, mu=[5., 10.])
     assert len(axes) == 2 and len(axes[0].get_legend().get_texts()) == 2
-
-
-def test_every_registered_scan_names_a_manifest_and_a_label():
-    with open(agp.SCAN_REGISTRY, encoding="utf-8") as handle:
-        entries = yaml.safe_load(handle)["scans"]
-    assert entries
-    for key, entry in entries.items():
-        assert agp.SCAN_CLASS in entry["manifest"], key
-        assert entry["label"], key
-        assert entry.get("superseded", next(iter(entries))) in entries, key
 
 
 def _nyquist_khz(scan):

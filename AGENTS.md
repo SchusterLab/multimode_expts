@@ -43,7 +43,7 @@ the start of every session.
 | `job_server/` | FastAPI job queue, worker, client, config versioning, dashboard. See `job_server/README.md` |
 | `slab/` | Vendored legacy `slab` code, kept in its original state. |
 | `configs/` | YAML hardware/experiment configs, calibration CSVs, `versions/` snapshots managed by a versioning system |
-| `analysis_notebooks/`, `measurement_notebooks/` | Notebooks with per-user sandboxing. Not a library — do not import code from outside. Exception for data: `analysis_notebooks/datasets/` holds the shared data-set registries (YAML), which modules and tests may read |
+| `analysis_notebooks/`, `measurement_notebooks/` | Notebooks with per-user sandboxing. Not a library — do not import code from outside. Exception for data: `analysis_notebooks/datasets/` holds the shared data-set registries (YAML), which modules and tests may read. The AGP data sets are notes in the vault instead (`<vault>/Lab/datasets/AGP/`, `docs/dataset_notes.md`) |
 | `tests/` | pytest. |
 | `docs/` | `STATUS.md` (current state, start here), `log/` (dated session records), design specs, architecture notes, history |
 | `tools/` | One-off maintenance scripts |
