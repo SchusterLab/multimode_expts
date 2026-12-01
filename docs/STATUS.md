@@ -1,6 +1,6 @@
 # Where things stand
 
-**Last updated: 2026-11-10** (data roots; 11-03: required names for assembled data sets; 10-28: M1 Fock prep item; 10-24: `theory/` package and the jonginn AGP item; AGP layers as of
+**Last updated: 2026-12-01** (data set notes spec; 11-10: data roots; 11-03: required names for assembled data sets; 10-28: M1 Fock prep item; 10-24: `theory/` package and the jonginn AGP item; AGP layers as of
 2026-10-23; the rest as of 2026-10-15). This file holds only what is
 shared across themes: the branch rules and the cross-theme items. Each theme has its own status
 file under `docs/status/`; read the one for your work. What happened, and why, is in `docs/log/`.
@@ -34,6 +34,13 @@ Rules:
 
 ## Cross-theme items
 
+- **Data set notes in the vault (2026-12-01, guan with Claude; draft spec, branch `theory`,
+  nothing built):** `docs/dataset_notes.md`. The data set registries move from
+  `analysis_notebooks/datasets/` to one Obsidian note per data set under `<vault>/Lab/datasets/`,
+  with a Bases table; `save()` writes a stub note. The writer changes `save()` on `main`, so
+  jonginn must agree first. Until then, `agp_scans.yaml` stays; the 23 unregistered AGP scans are
+  in `analysis_notebooks/guan/agp/dataset_inventory.md`. Record:
+  `docs/log/2026-12-01_dataset-notes-spec.md`.
 - **Data roots (2026-11-10, guan with Claude; branch `theory`):** old experiment folders are moved
   from pippin's `C:\experiments` to the slabnas copy (`BF5_expts_autosync`); new data lands on
   pippin. One module finds files in all roots: `experiments/data_paths.py` (`locate`,
