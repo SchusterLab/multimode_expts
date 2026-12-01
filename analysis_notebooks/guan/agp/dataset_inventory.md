@@ -55,7 +55,7 @@ The disorder patterns are a table in FPGA memory (at most about 1000 per program
 |---|---|---|---|---|---|---|---|
 | `n3_direction0_seed20261116` | 0.45 | M1 | 0, 10, 20, 30 | 0-796 (200) | 20 | 1116-00249 .. 00268 | 1116-00030 |
 
-The 11-16 pilot of the pattern table, not heralded, one direction. It is a test of the method.
+The 11-16 pilot of the pattern table: heralded (its jobs have `herald_keep` and `kept_fraction`), 500 patterns (in the job files, not in the manifest), one direction. It is a test of the method.
 
 `agp_sequential_disorder_ensemble` (class `CentralBosonAGPSequentialEnsembleDisorderScan`): heralded sequential readout; all directions share the same 500 patterns (seed 20261116). The readout calibration for the 3 kHz series is JOB-20261116-00270; the three-photon diagonal falls from about 0.73 at M1 to 0.58 at S5. `...` is `agp_sequential_disorder_ensemble`.
 

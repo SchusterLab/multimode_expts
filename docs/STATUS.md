@@ -34,8 +34,8 @@ Rules:
 
 ## Cross-theme items
 
-- **Data set notes in the vault (2026-12-01, guan with Claude; draft spec, branch `theory`,
-  nothing built):** `docs/dataset_notes.md`. The data set registries move from
+- **Data set notes in the vault (2026-12-01, guan with Claude; branch `theory`; reader and
+  `tools/dataset_notes.py` built, no notes in the vault yet):** `docs/dataset_notes.md`. The data set registries move from
   `analysis_notebooks/datasets/` to one Obsidian note per data set under `<vault>/Lab/datasets/`,
   with a Bases table; `save()` writes a stub note. The writer changes `save()` on `main`, so
   jonginn must agree first. Until then, `agp_scans.yaml` stays; the 23 unregistered AGP scans are

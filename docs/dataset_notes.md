@@ -1,7 +1,10 @@
 # Spec: data set notes in the vault
 
-Status: draft, 2026-12-01 (guan + Claude); guan answered the open questions the same day. Not
-built. Item 5 of "Questions, answered" waits for jonginn. When it is implemented, it replaces
+Status: draft, 2026-12-01 (guan + Claude); guan answered the open questions the same day.
+Built on `theory` (2026-12-01): the reader, the properties, `make_note`, `refresh_note`, `check`
+(`experiments/vault_datasets.py`), the AGP hook and `tools/dataset_notes.py`. Not built: the
+notes in the real vault, the `load_scan` switch, the writer in `save()` (on `main`), the `.base`
+file. Item 5 of "Questions, answered" waits for jonginn. When it is implemented, it replaces
 `analysis_notebooks/datasets/agp_scans.yaml` and `analysis_notebooks/guan/agp/dataset_inventory.md`.
 Record: `docs/log/2026-12-01_dataset-notes-spec.md`.
 
@@ -78,11 +81,14 @@ Common properties. The writer fills them from the manifest, the job files and th
 | `job_first`, `job_last` | text | `JOB-20261114-00379` | job IDs |
 | `day_notes` | list of links | `"[[Jonginn/AGP/2026/11/2026-11-14]]"` | one per day in `dates` |
 | `hw_configs` | list | `[CFG-HW-20261114-00007]` | config versions of the first and last job |
-| `bias_mA` | number | `0.45` | `yoko_coupler.current` in that hardware config, in mA |
+| `bias_mA` | number | `0.45` | `hw.yoko_coupler.current` in the first job's `config` attribute, in mA |
 | `aliases` | list | `[261114_..._herald5]` | writer: the save name, if the key is different |
 
-Project properties. Each assembled class gives these through a new hook `vault_properties()`,
-in the same way that it gives `manifest_parameters()`. For the AGP classes:
+Project properties. Each assembled class gives these through a new classmethod
+`vault_properties(parameters, first_job)`: the manifest parameters, and the first job's
+`config`, `config_versions`, `derived_params` and dataset shapes. The tool reads manifests
+only, so it needs no class instance. For the AGP classes (`experiments.qsim.agp.vault_properties`;
+`VAULT_PROPERTY_CLASSES` names the AGP classes that are only on `main`):
 
 | Property | Type | Example |
 |---|---|---|
@@ -91,9 +97,10 @@ in the same way that it gives `manifest_parameters()`. For the AGP classes:
 | `W_khz` | list | `[0, 20, 30, 40, 55, 65, 80, 100, 120]` |
 | `W_max_khz` | number | `120` |
 | `cycles_max` | number | `796` |
-| `patterns` | number | `1` for one fixed pattern, else the number of patterns |
-| `herald` | boolean | `true` |
-| `kerr_khz` | number | `28`. The person fills it in (see open question 3) |
+| `patterns` | number | `1` for one fixed pattern, else the number of patterns (manifest, else the first job's `disorder_detunings_mhz`) |
+| `herald` | boolean | `true` when the first job has a `herald*` or `kept_fraction` dataset |
+| `g_khz` | number | `20.36`, the median of the first job's `couplings_MHz` |
+| `kerr_khz` | number | `28`. The person fills it in (see answer 3) |
 
 `status` values:
 

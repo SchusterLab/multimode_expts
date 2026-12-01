@@ -29,3 +29,28 @@ guan with Claude, branch `theory`.
 
 - guan: the registry should be in the vault (data, not code), with Obsidian Bases. The details
   are open questions in the spec.
+
+## Built (later the same day)
+
+guan answered the six open questions of the spec (recorded in it). Then, on `theory`:
+
+- `experiments/vault_datasets.py`: `vault_root()` (`MULTIMODE_VAULT_ROOT`), `dataset_notes`,
+  `find_note`, `dataset`, `manifest_path`, `link_key`; `manifest_properties` (manifest, child
+  manifests, first and last job files); `make_note` (never changes a note that exists, also not
+  one found by an alias), `refresh_note` (keeps the body and `HUMAN_PROPERTIES`; adds the save
+  name to `aliases` after a rename), `check`.
+- `experiments/qsim/agp.py`: `vault_properties(parameters, first_job)`,
+  `VAULT_PROPERTY_CLASSES` (so the ensemble classes on `main` get their properties here too),
+  and `CentralBosonAGPDisorderScan.vault_dataset` and `.vault_properties`.
+- `tools/dataset_notes.py`: `make`, `refresh`, `check`.
+- `tests/test_vault_datasets.py`: 15 synthetic tests on a saved fake scan and a temp vault.
+  Mutation check: with the "exists" test in `make_note` removed, 2 tests fail.
+- Dry run on 8 real manifests (slab and pippin), notes written to a temp folder only: bias,
+  configs, day notes, directions, patterns and herald are right. About 2-7 s per note over SMB.
+
+Found: the ensemble pilot `n3_direction0_seed20261116` is heralded and has 500 patterns; the
+inventory said it was not heralded (fixed). The October scans (`s7_fine` etc.) have no day
+notes: the vault logging started on 10-21.
+
+Not done: the notes in the real vault, the switch of `load_scan` to the notes, the `.base`
+file, and the writer in `save()` (on `main`, after jonginn agrees).

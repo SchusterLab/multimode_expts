@@ -934,6 +934,14 @@ class CentralBosonAGPDisorderScan(AGPDisplayMixin, AssembledExperiment):
         return dict(disorder_khz=[part.disorder_khz for part in self.children],
                     **{name: getattr(first, name) for name in self.SHARED})
 
+    # A saved scan is a data set with a vault note (docs/dataset_notes.md).
+    vault_dataset = True
+
+    @classmethod
+    def vault_properties(cls, parameters, first_job):
+        """-> the AGP properties of a data set note (``vault_properties``)."""
+        return vault_properties(parameters, first_job)
+
     def assembled_arrays(self):
         """The stacked curves, and each W's analysis inputs as ``inputs_<key>`` (W, ...)."""
         arrays = dict(self.data)
@@ -1153,3 +1161,61 @@ def display_scans(scans, mu, estimator="agp_connected", theory=True, yscale="lin
     axes[0, 0].set_ylabel(r"$g^2\|A_\mu\|^2$" + f" ({estimator})")
     axes[0, 0].legend(fontsize=7, title="dashed: closed system", title_fontsize=7)
     return fig, axes[0]
+
+
+########################################################################
+# Vault data set notes (docs/dataset_notes.md)
+########################################################################
+
+# The AGP scan classes whose manifests ``vault_properties`` reads. The ensemble
+# classes are on ``main`` only; with this list, ``experiments.vault_datasets`` can
+# make their notes on a branch that does not have them.
+VAULT_PROPERTY_CLASSES = (
+    "CentralBosonAGPDisorderScan",
+    "CentralBosonAGPSequentialDisorderScan",
+    "CentralBosonAGPEnsembleDisorderScan",
+    "CentralBosonAGPSequentialEnsembleDisorderScan",
+)
+
+
+def _number(value):
+    value = float(value)
+    return int(value) if value.is_integer() else value
+
+
+def vault_properties(parameters, first_job):
+    """-> the AGP properties of a data set note, from the manifest ``parameters`` and the
+    ``job_record`` of the first job (``experiments.vault_datasets``).
+
+    ``patterns``: the disorder patterns in the manifest, else the rows of the first job's
+    ``disorder_detunings_mhz``, else 1 (one fixed pattern). ``herald``: the first job has
+    a ``herald*`` or ``kept_fraction`` dataset.
+
+    ``kerr_khz`` is None: a person writes it (the configs do not hold the Kerr yet).
+    """
+    directions = parameters.get("directions")
+    if directions is None:
+        directions = [parameters["direction"]] if "direction" in parameters else []
+    disorder = [_number(w) for w in parameters.get("disorder_khz") or []]
+    cycles = parameters.get("cycles") or []
+    datasets = first_job.get("datasets") or {}
+    patterns = parameters.get("disorder_patterns")
+    if patterns is not None:
+        patterns = len(patterns)
+    elif len(datasets.get("disorder_detunings_mhz", ())) > 0:
+        patterns = datasets["disorder_detunings_mhz"][0]
+    else:
+        patterns = 1
+    derived = first_job.get("derived_params") or {}
+    couplings = derived.get("couplings_MHz") or []
+    return {
+        "N": parameters.get("photon_sector_number"),
+        "directions": [mode_name(d) for d in directions],
+        "W_khz": disorder,
+        "W_max_khz": max(disorder) if disorder else None,
+        "cycles_max": int(max(cycles)) if len(cycles) else None,
+        "patterns": int(patterns),
+        "herald": any(name.startswith("herald") or name == "kept_fraction" for name in datasets),
+        "g_khz": round(float(np.median(couplings)) * 1e3, 2) if couplings else None,
+        "kerr_khz": None,
+    }
