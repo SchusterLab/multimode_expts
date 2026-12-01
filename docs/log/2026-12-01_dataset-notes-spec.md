@@ -54,3 +54,13 @@ notes: the first AGP day file in the vault is from 10-21.
 
 Not done: the notes in the real vault, the switch of `load_scan` to the notes, the `.base`
 file, and the writer in `save()` (on `main`, after jonginn agrees).
+
+## The AGP notes in the vault (later the same day)
+
+guan said to write them. `tools/migrate_agp_dataset_notes_20261201.py` made 34 notes in
+`<vault>/Lab/datasets/AGP/` (the folder did not exist before): the 11 keys of `agp_scans.yaml`
+(keys unchanged, Purpose = the registry label) and the 23 scans of the inventory (keys = save
+names). Status: 26 current, 6 part, 1 superseded (`agp_flow_reanalysis_20261118_series1`), 1
+test (the ensemble pilot). `kerr_khz` is 28 or 3 for the scans from 11-12 on, and empty for the
+older ones, which have no Kerr record in the registry. Checked: all links resolve, all keys
+unique, `check` finds no scan without a note in the five AGP folders.

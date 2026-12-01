@@ -1,6 +1,6 @@
 # AGP data set inventory (2026-12-01)
 
-A list of the AGP scan manifests on pippin (`C:\experiments`) and slab that `analysis_notebooks/datasets/agp_scans.yaml` does not list yet. When an entry is in the registry, remove it here.
+A list of the AGP scan manifests on pippin (`C:\experiments`) and slab that `analysis_notebooks/datasets/agp_scans.yaml` does not list. Since 2026-12-01 all of them, and the 11 registered scans, have a data set note in `<vault>/Lab/datasets/AGP/` (`docs/dataset_notes.md`; written by `tools/migrate_agp_dataset_notes_20261201.py`). The notes are now the record; this file goes when `load_scan` reads the notes.
 
 Sources: the manifests (`list_scans` and a YAML read); the hardware config version in the first and last job file of each scan, and the coupler bias (`yoko_coupler.current`) in that version; jonginn's notes in the vault: `Jonginn/000000 Separate Lab Notebook/20261001 AGP/` (`20261112 AGP 0.25mA.md`, `20261111 AGP 0.45 mA.md`, `20261111 AaRecalibration and CONFIG VAULT.md`, `20261123 Second Manipulate Calibration.md`) and `Jonginn/0000002 weekely summary/2026/11/`. The day files `Jonginn/AGP/2026/11/*.md` are automatic job logs only.
 

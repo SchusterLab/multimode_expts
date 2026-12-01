@@ -2,8 +2,8 @@
 
 Status: draft, 2026-12-01 (guan + Claude); guan answered the open questions the same day.
 Built on `theory` (2026-12-01): the reader, the properties, `make_note`, `refresh_note`, `check`
-(`experiments/vault_datasets.py`), the AGP hook and `tools/dataset_notes.py`. Not built: the
-notes in the real vault, the `load_scan` switch, the writer in `save()` (on `main`), the `.base`
+(`experiments/vault_datasets.py`), the AGP hook and `tools/dataset_notes.py`. The 34 AGP notes are in
+the vault (`tools/migrate_agp_dataset_notes_20261201.py`). Not built: the `load_scan` switch, the writer in `save()` (on `main`), the `.base`
 file. Item 5 of "Questions, answered" waits for jonginn. When it is implemented, it replaces
 `analysis_notebooks/datasets/agp_scans.yaml` and `analysis_notebooks/guan/agp/dataset_inventory.md`.
 Record: `docs/log/2026-12-01_dataset-notes-spec.md`.
