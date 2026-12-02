@@ -1,44 +1,31 @@
 # Where things stand
 
-**Last updated: 2026-11-13** (M1 Fock prep follow-up; 11-10: `C:\experiments` emptied, test failures, branch clean-up; 11-03: required names for assembled data sets; 10-28: M1 Fock prep item; 10-24: `theory/` package and the jonginn AGP item; AGP layers as of
+**Last updated: 2026-12-01** (descriptions of branches and worktrees removed: use `git worktree list`
+and `git branch`; 11-13: M1 Fock prep follow-up; 11-10: `C:\experiments` emptied, test failures, branch clean-up; 11-03: required names for assembled data sets; 10-28: M1 Fock prep item; 10-24: `theory/` package and the jonginn AGP item; AGP layers as of
 2026-10-23; the rest as of 2026-10-15). This file holds only what is
 shared across themes: the branch rules and the cross-theme items. Each theme has its own status
 file under `docs/status/`; read the one for your work. What happened, and why, is in `docs/log/`.
 Read the log only if you need the history.
 
-## Themes, branch, worktree (guan, 2026-10-06)
+## Themes
 
-One branch, `guan`, worktree `C:\python\multimode_expts_guan`, for both themes. The themes keep
-their own status files:
+Each theme keeps its own status file. This file does not describe which branches and worktrees
+exist: `git worktree list` and `git branch -vv` show that, and a written copy goes out of date.
 
 | Theme | Status file |
 |---|---|
 | Measurement code (`experiments/`, `measurement_notebooks/`, calibration) | `docs/status/measurement.md` |
 | Analysis, numerics, fitting (`fitting/`, `analysis_notebooks/`, offline tools) | `docs/status/qsim_numerics.md` |
-| Transduction (`experiments/transduction/`, `measurement_notebooks/QEC/transduction_sandbox.ipynb`) | `docs/status/transduction.md` (works on `main`, worktree `C:\python\multimode_expts`) |
-| Automated calibration (`experiments/autocal/`) | `docs/status/autocal.md` (branch `autocal`, worktree `C:\python\multimode_expts_autocal`; since 2026-10-19) |
-
-The second branch, `qsim-analysis`, was retired on 2026-10-06 (guan): the merges between the
-two cost more than the separation gave.
-
-**Branches on 2026-11-10** (record: `docs/log/2026-11-10_housekeeping-merge.md`): the branches
-`guan`, `autocal`, `tests-cleanup` and `wigner-linear-fidelity` are deleted (each had nothing
-that `main` lacks), and so is the `tests-cleanup` worktree. `theory` (worktree
-`C:\python\multimode_expts_theory`) is at `main`. The `guan` worktree is on branch `v2` (tProc V2
-migration; its status file `docs/status/v2_migration.md` is in that worktree only). The
-`autocal` worktree is on `cavity-coherence`. The rules below still name `guan`; guan to say
-which branch they name now.
+| Transduction (`experiments/transduction/`, `measurement_notebooks/QEC/transduction_sandbox.ipynb`) | `docs/status/transduction.md` |
+| Automated calibration (`experiments/autocal/`) | `docs/status/autocal.md` |
 
 Rules:
-- Work on `guan`. For a parallel session, make a short-lived branch and worktree from `guan`,
-  and merge it back within a day or so.
-- Merge `guan` into `main` with a normal merge (no squash, no rebase).
+- For work that is not ready for `main`, make a short-lived branch and worktree, and merge it
+  back with a normal merge (no squash, no rebase).
 - At the end of a session, overwrite the status file of your theme. Change this file only for
   cross-theme items.
 - The worker runs only the code in `C:\python\multimode_expts` (`main`).
-- Other people's branches (seb: `transduction_refactor`; jonginn: `jonginn`,
-  `wip/ramsey-flux-excursion`) are theirs to keep or merge. `transduction_refactor` is fully in
-  `main` and can be deleted when seb agrees.
+- Other people's branches are theirs to keep or merge.
 
 ## Cross-theme items
 
@@ -68,8 +55,7 @@ Rules:
 - **Records (guan, 2026-10-29, being tried):** history and physics go to the Obsidian vault; the
   repo is for code. Draft: `docs/measurement_session_workflow.md`.
 
-- **Assembled data sets need a name (2026-11-03, guan's decision; branch `theory`, not yet on
-  `main`).** `AssembledExperiment.save(name)` (all MBR, Fock population and AGP classes) writes
+- **Assembled data sets need a name (2026-11-03, guan's decision).** `AssembledExperiment.save(name)` (all MBR, Fock population and AGP classes) writes
   `<Class>_<name>.yaml/.h5` and never overwrites; there is no time-stamp fallback. AGP:
   `CentralBosonAGPDisorderScan.acquire(runner, name)` saves W by W. Old notebooks and migration
   scripts are not changed: they ask for a name when they run again (jonginn's

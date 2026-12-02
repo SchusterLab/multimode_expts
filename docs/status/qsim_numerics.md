@@ -1,11 +1,9 @@
 # Where things stand: qsim analysis and numerics
 
 **Last updated: 2026-11-17** (sequential ensemble spectrum display; AGP ensemble display appearance; sequential disorder-ensemble metric; named AGP data sets as of 11-03; spectral display as of 10-26; level-statistics verdict and lab book as of 10-25; `theory/` package and
-the AGP analysis of 10-24, on `main` after the `theory` branch merges; the rest as of 2026-10-06: all 25 data sets converted, the "D72" sets
-regrouped; issue 5: the library reads only the files; on `guan`).
-Theme: analysis, numerics, fitting (`fitting/`, `analysis_notebooks/`, offline tools). Branch
-`guan` (the one branch since 2026-10-06; `qsim-analysis` is retired), worktree
-`C:\python\multimode_expts_guan`. This file is overwritten at
+the AGP analysis of 10-24; the rest as of 2026-10-06: all 25 data sets converted, the "D72" sets
+regrouped; issue 5: the library reads only the files).
+Theme: analysis, numerics, fitting (`fitting/`, `analysis_notebooks/`, offline tools). This file is overwritten at
 the end of each work session on this theme; git keeps the old versions. Cross-theme items and
 the branch rules are in `docs/STATUS.md`.
 
@@ -73,7 +71,7 @@ the branch rules are in `docs/STATUS.md`.
   `docs/log/2026-11-16_agp-disorder-ensemble.md`.
 
 - **AGP data sets have names; jonginn's 10-29 remeasure to-dos A1-A5 done (2026-11-03, guan with
-  Claude; branch `theory`).** Record: `docs/log/2026-11-03_agp-remeasure-names.md`; notebook
+  Claude).** Record: `docs/log/2026-11-03_agp-remeasure-names.md`; notebook
   `analysis_notebooks/guan/agp/agp_remeasure_20261029.py`. Load data sets by key: `load_scan("s7_fine")`
   (`analysis_notebooks/datasets/agp_scans.yaml`). Each W keeps AGP(mu) on `DEFAULT_MU_KHZ` and S(f);
   `scan.acquire(runner, name)` saves W by W. Open: W = 160 kHz (3 of 15 jobs, no measurement for now);
@@ -82,7 +80,7 @@ the branch rules are in `docs/STATUS.md`.
   names (guan, separate fix); the old files in `assembled_data_old_20261103` can go when guan agrees.
 
 - **Level statistics: can MBR spectra show level repulsion turn on? Verdict (2026-10-25 evening, Claude,
-  full rein; branch `theory`).** Read the vault page first:
+  full rein).** Read the vault page first:
   `G:\Shared drives\SLab\Multimode\Lab\guan\LevelStatistics\LevelStatistics - overview.md`; short record
   `docs/log/2026-10-25_level-statistics-verdict.md`; scripts `analysis_notebooks/guan/level_stats/labbook/`.
   Yes from the linear limit, not from the dark-mode limit, not tonight: complete N = 3 basis at W/g 2-2.4,
@@ -95,7 +93,7 @@ the branch rules are in `docs/STATUS.md`.
   one-body Hamiltonian fits (device check, 10-25). **Next (user to decide):** a campaign, at a new coupler
   set point with |K| ~ 35-40 kHz (measure M1 T2 there, rerun `q10_fitter_check.py` at its hardware first).
 
-- **AGP from the time traces: overnight lab book (2026-10-25, Claude; branch `theory`).** Read the
+- **AGP from the time traces: overnight lab book (2026-10-25, Claude).** Read the
   vault page first: `G:\Shared drives\SLab\Multimode\Lab\guan\AGP\2026-10-25 lab book - AGP from time traces.md`
   (12 questions, figures, comments as `> [!question]`); short record
   `docs/log/2026-10-25_agp-labbook-night.md`. New: `theory.qsim.open_system` (Lindblad central

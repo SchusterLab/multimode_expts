@@ -2,14 +2,13 @@
 
 **Last updated: 2026-11-23** (MBR encoder pad for off-diagonal elements; heralded sequential disorder ensembles and AGP metric as of 11-16; `FStateHoldExperiment` and Floquet timing check as of 11-13; sequential readout as of 11-05; single-shot g/e/f and `readout_cfg` as of 10-29; M1 Fock prep as of 10-28; AGP analysis and `theory/` as of
 2026-10-24; the others as of 2026-10-06 and not re-checked). Theme: measurement code
-(`experiments/`, `measurement_notebooks/`, calibration). Branch `guan`, worktree
-`C:\python\multimode_expts_guan`; it goes to `main` when it passes validation. This file is
+(`experiments/`, `measurement_notebooks/`, calibration). This file is
 overwritten at the end of each work session on this theme; git keeps the old versions.
 Cross-theme items and the branch rules are in `docs/STATUS.md`.
 
 ## What is next
 
-- **MBR off-diagonal elements need `encoder_pad_us` (2026-11-22, branch `hamtomo-pad`).**
+- **MBR off-diagonal elements need `encoder_pad_us` (2026-11-22).**
   Jobs with initial != final occupation (`MBROrthoColumnExperiment`, off-diagonal
   `MBRTimeTraceExperiment`) had a timing phase omega_j L_i that broke Hamiltonian tomography.
   `MBRRamseyProgram` now takes `encoder_pad_us` (default 0: unchanged), planned by
@@ -182,7 +181,7 @@ Cross-theme items and the branch rules are in `docs/STATUS.md`.
   closed-system theory (jonginn's Julia-repo notebook, moved in). The job layer is unchanged.
   **Next (jonginn):** check it against his notebook and work from
   `analysis_notebooks/guan/agp/agp_disorder_scan.py` (see `docs/STATUS.md`).
-- **Issue 5 changes on `guan`, not on `main` yet** (`docs/log/2026-10-06_issue5-d72-and-loaders.md`).
+- **Issue 5 changes** (`docs/log/2026-10-06_issue5-d72-and-loaders.md`).
   For acquisition code: `floquet_dark_mode_readout.py` (the compatibility shim) is deleted;
   import from the owning modules. Renamed modules: `dark_mode_scramble.py` (was
   `mbr_spectroscopy_program.py`), `broadband_ge_validation.py`, `man_stor_multiparity_chevron.py`.

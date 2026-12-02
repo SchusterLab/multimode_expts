@@ -1,7 +1,6 @@
 # Where things stand: automated calibration
 
 **Last updated: 2026-10-20.** Theme: `experiments/autocal/` (automated replacement of the calibration notebooks).
-Branch `autocal`, worktree `C:\python\multimode_expts_autocal`; merged into `main` (fast-forward) after each fix.
 Design: `docs/autocal.md`. This file is overwritten at the end of each work session on this theme.
 
 ## State
