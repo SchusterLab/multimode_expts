@@ -177,18 +177,17 @@ def decoded_attrs(attrs):
 
 
 def contents(arrays):
-    """-> one row per array (pandas DataFrame): ``key``, ``shape``, ``dtype`` and, for a small
-    array, ``value``. To see what a loaded ``data`` holds."""
+    """-> one row per array (pandas DataFrame): ``key``, ``shape``, ``dtype`` and ``value``, the
+    values of an array of at most 8 elements (else None). To see what a loaded ``data`` holds."""
     import pandas as pd
 
     rows = []
     for key in sorted(arrays):
         value = np.asarray(arrays[key])
-        small = value.size <= 8
-        if value.dtype.kind in "SO" and small:
-            shown = [item.decode() if isinstance(item, bytes) else item for item in value.ravel()]
-        else:
-            shown = np.round(value, 4).ravel().tolist() if small and value.dtype.kind in "biuf" else ""
+        shown = None
+        if value.size <= 8:
+            flat = np.round(value, 4).ravel() if value.dtype.kind == "f" else value.ravel()
+            shown = [item.decode() if isinstance(item, bytes) else item for item in flat.tolist()]
         rows.append(dict(key=key, shape=value.shape, dtype=str(value.dtype), value=shown))
     return pd.DataFrame(rows)
 

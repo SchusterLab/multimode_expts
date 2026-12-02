@@ -215,7 +215,9 @@ def test_load_uses_the_class_of_the_manifest(saved, monkeypatch):
 
 
 def test_contents_and_decoded_attrs():
-    table = contents({"b": np.zeros((3, 400)), "a": np.array([1.23456, 2.]), "s": np.array([b"M1", b"S4"])})
-    assert list(table.key) == ["a", "b", "s"]
-    assert table.set_index("key").value.to_dict() == {"a": [1.2346, 2.0], "b": "", "s": ["M1", "S4"]}
+    table = contents({"b": np.zeros((3, 400)), "a": np.array([1.23456, 2.]), "s": np.array([b"M1", b"S4"]),
+                      "t": np.array([True, False]), "n": np.array(3)})
+    assert list(table.key) == ["a", "b", "n", "s", "t"]
+    assert table.set_index("key").value.to_dict() == {
+        "a": [1.2346, 2.0], "b": None, "n": [3], "s": ["M1", "S4"], "t": [True, False]}
     assert decoded_attrs({"p": '{"x": [1]}', "c": "name", "n": 3}) == {"p": {"x": [1]}, "c": "name", "n": 3}

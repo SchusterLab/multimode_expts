@@ -212,8 +212,9 @@ lines and embeds "AGP current", "To fill in" and "Not for use". A day note can e
 
 `experiments/qsim/agp.py`: `registered_scans()` and `scan_manifest(key)` read through
 `dataset_notes("AGP")`; `load_scan(key)` is unchanged for its callers. `SCAN_REGISTRY` and
-`agp_scans.yaml` are deleted. The ensemble classes need a `load_scan` path; this is a separate
-item, because those classes are only on `main`.
+`agp_scans.yaml` are deleted. Any data set, of any class: `vault_datasets.load(key)` (12-02)
+imports the class that the manifest names and loads the assembled HDF5 (`from_h5file`), or the
+job files with `jobs=True` (`from_manifest`).
 
 ### Writer: in `AssembledExperiment.save()`
 
