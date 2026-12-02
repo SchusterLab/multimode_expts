@@ -2,7 +2,7 @@
 type: spec
 date: 2026-07-16
 session_id: "e3dfcc03-f686-47a0-b129-29407ed941d0"
-status: draft
+status: "replaced 2026-10-29 by docs/v2/migration-plan.md (we use Strumento, not our own package); kept as a requirement list"
 priority: P2
 platform: bosonic
 tags: [spec, qicklab, bosonic, multimode, qick, tproc-v2, schuster-lab, multimode_expts, pulse-ir, device-model, fluent-builder, config-versioning, single-source-of-truth, active-reset, mock-testing, fitting, lmfit, job-server, data-lifecycle]

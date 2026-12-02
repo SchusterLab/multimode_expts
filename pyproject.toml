@@ -14,6 +14,7 @@ include = [
   "fitting",
   "slab",
   "job_server",
+  "multimode",
 ]
 exclude = [ ]
 
@@ -60,7 +61,6 @@ ruff = ">=0.16.8,<0.17"
 cvxpy = ">=1.6,<1.7"
 
 [tool.pixi.pypi-dependencies]
-qick = { path = "../qick", editable = true }
 # slab = { path = "../slab", editable = true }
 multimode_expts = { path = ".", editable = true }
 
@@ -85,3 +85,18 @@ quote-style = "preserve" # don't enforce single or double quotes
 
 [tool.pytest.ini_options]
 markers = ["slow: over about 5 s (the full 140-file N=3 sector, or a slow fit); skip with -m \"not slow\""]
+
+# qick is in a feature per environment: a path source in the default feature would be the only
+# qick that pixi sees, in every environment.
+[tool.pixi.feature.v1.pypi-dependencies]
+qick = { path = "../qick", editable = true }
+
+# tProc V2 + Strumento migration (branch v2): `pixi run -e v2 ...`. The default env (V1, worker)
+# is unchanged. qick pinned to the library version of the board's V2 firmware.
+[tool.pixi.feature.v2.pypi-dependencies]
+qick = "==0.2.418"
+strumento = { path = "../strumento", editable = true, extras = ["plot", "test"] }
+
+[tool.pixi.environments]
+default = { features = ["v1"] }
+v2 = { features = ["v2"] }

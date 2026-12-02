@@ -7,15 +7,17 @@ Read the log only if you need the history.
 
 ## Themes, branch, worktree (guan, 2026-10-06)
 
-One branch, `guan`, worktree `C:\python\multimode_expts_guan`, for both themes. The themes keep
-their own status files:
+One branch, `guan`, for both themes. The themes keep their own status files. Since 2026-10-29 the
+worktree `C:\python\multimode_expts_guan` holds branch `v2` (V2 migration), so `guan` has no
+worktree now:
 
 | Theme | Status file |
 |---|---|
 | Measurement code (`experiments/`, `measurement_notebooks/`, calibration) | `docs/status/measurement.md` |
 | Analysis, numerics, fitting (`fitting/`, `analysis_notebooks/`, offline tools) | `docs/status/qsim_numerics.md` |
 | Transduction (`experiments/transduction/`, `measurement_notebooks/QEC/transduction_sandbox.ipynb`) | `docs/status/transduction.md` (works on `main`, worktree `C:\python\multimode_expts`) |
-| Automated calibration (`experiments/autocal/`) | `docs/status/autocal.md` (branch `autocal`, worktree `C:\python\multimode_expts_autocal`; since 2026-10-19) |
+| Automated calibration (`experiments/autocal/`) | `docs/status/autocal.md` (since 2026-10-19; its worktree `C:\python\multimode_expts_autocal` was removed on 2026-12-01) |
+| tProc V2 / Strumento migration (`docs/v2/`) | `docs/status/v2_migration.md` (branch `v2`, worktree `C:\python\multimode_expts_guan`; since 2026-10-29) |
 
 The second branch, `qsim-analysis`, was retired on 2026-10-06 (guan): the merges between the
 two cost more than the separation gave.
