@@ -1,11 +1,9 @@
 # Where things stand: qsim analysis and numerics
 
-**Last updated: 2026-12-01** (AGP data sets are vault notes; 11-10: data roots and scan HDF5s that analyze alone; AGP re-analysis of all scans and the slow load; AGP display stages; 11-03: AGP data sets under names, jonginn's remeasure to-dos, branch `theory`; 10-26: AGP spectral function display; level-statistics verdict; AGP overnight lab book; `theory/` package and
-the AGP analysis of 10-24, on `main` after the `theory` branch merges; the rest as of 2026-10-06: all 25 data sets converted, the "D72" sets
-regrouped; issue 5: the library reads only the files; on `guan`).
-Theme: analysis, numerics, fitting (`fitting/`, `analysis_notebooks/`, offline tools). Branch
-`guan` (the one branch since 2026-10-06; `qsim-analysis` is retired), worktree
-`C:\python\multimode_expts_guan`. This file is overwritten at
+**Last updated: 2026-12-01** (12-01: AGP data sets are vault notes, merge of `main` into `theory`; 11-17: sequential ensemble spectrum display; AGP ensemble display appearance; sequential disorder-ensemble metric; named AGP data sets as of 11-03; spectral display as of 10-26; level-statistics verdict and lab book as of 10-25; `theory/` package and
+the AGP analysis of 10-24; the rest as of 2026-10-06: all 25 data sets converted, the "D72" sets
+regrouped; issue 5: the library reads only the files).
+Theme: analysis, numerics, fitting (`fitting/`, `analysis_notebooks/`, offline tools). This file is overwritten at
 the end of each work session on this theme; git keeps the old versions. Cross-theme items and
 the branch rules are in `docs/STATUS.md`.
 
@@ -17,7 +15,7 @@ the branch rules are in `docs/STATUS.md`.
   `CentralBosonAGPDisorderScan` (23); `load_scan(key)` finds a key through the notes (any status).
   `agp_scans.yaml` is deleted. Needs `MULTIMODE_VAULT_ROOT` in `.env` on every machine that loads
   by key, pippin too (`G:/Shared drives/SLab/Multimode`). Tables: `Lab/datasets/datasets.base`, index
-  `Lab/datasets/AGP.md`. Next: the writer in `save()` on `main` after jonginn agrees; a `load_scan` path for the ensemble classes (on `main`).
+  `Lab/datasets/AGP.md`. Next: the writer in `save()` on `main` after jonginn agrees; a `load_scan` path for the ensemble classes (they are on `theory` since the merge of 12-01).
 - **Data roots; a scan analyzes from its one HDF5 (2026-11-10, guan with Claude; branch `theory`,
   not committed).** Record: `docs/log/2026-11-10_data-roots-and-scan-h5.md`. All file lookup is
   `experiments/data_paths.py` (`locate`, `resolve_job_paths`; `MULTIMODE_DATA_ROOTS` in `.env`,
@@ -46,8 +44,69 @@ the branch rules are in `docs/STATUS.md`.
   runs the settings-free `analyze_correlations()` first. `analyze` is split into step methods;
   the sequential copy of it is gone.
 
+- **Sequential ensemble spectra (2026-11-17).** The joint scan now overrides
+  `display_spectrum()` for saved `C1(W, direction, time)` arrays. The inherited
+  scalar-probe display failed on the additional direction axis. The override
+  reuses the existing one-sided cosine-transform weights, with one panel per W
+  and selected direction, matching saved theory and optional normalized AGP
+  filters. The spectrum layout follows the legacy 9-inch columns and 2-inch
+  rows, compact W labels, hidden right-axis ticks and a single small legend.
+  Arrays-only HDF5 views need no raw JOB reload or reanalysis. Saved
+  pointwise errors are not treated as a time covariance, so no spectral error
+  band is inferred. Validation: all 10 joint assembly tests pass, including
+  known-frequency/amplitude regressions for corrected/raw saved correlators.
+  Record: `docs/log/2026-11-17_sequential-ensemble-spectrum.md`.
+
+- **AGP ensemble display appearance (2026-11-17).** At jonginn's request, ensemble
+  AGP scans use the original `CentralBosonAGPDisorderScan.display()` appearance:
+  white background, no grid, four black spines, 14-point base font, blue measured
+  points, gray `x:` same-window theory and black dashed infinite-time theory.
+  This is an explicit exception to the newer `fitting.plot_style` appearance.
+  KK/KW/WW metric panels are side by side for each cutoff; returned axes keep
+  their existing `(component, cutoff)` indexing. Estimation and acquisition are
+  unchanged. Validation: 28 existing tests pass and seven synthetic display
+  renders were checked. Record: `docs/log/2026-11-17_agp-display-appearance.md`.
+
+- **Sequential ensemble metric (2026-11-16, local implementation).**
+  `fitting/qsim/agp_metric.py` constructs symmetric cross correlators from saved
+  per-realization labels, applies the original disorder patterns before averaging,
+  and integrates every component with the same existing time kernel. The local
+  axes are K and pulse detunings (derivatives q_M1 and -n_s); the projected axes
+  are K and W. Physical metrics use kHz^-2; scaled metrics and diagonal AGP keep
+  the existing coupling-squared convention. Original labels, preparation-herald
+  masks and patterns survive W=0 and raw-HDF5 replay. Joint realization and
+  shared-calibration bootstrap errors record requested/valid draw counts.
+  Missing metric entries remain NaN, and no positivity projection is applied.
+  `theory.qsim.agp_ensemble.ensemble_metric_prediction` supplies independent
+  infinite-time and analytic finite-window comparisons, never corrections.
+  Assembly and notebook: `experiments/qsim/agp_sequential_ensemble.py` and
+  `measurement_notebooks/jonginn/agp_sequential_ensemble_measurement.py`.
+  Both joint assembly classes now have a single ensemble parent, without
+  diamond inheritance. The small sequential occupation-union setup is adapted
+  with source/reason docstrings; plotting is explicitly delegated.
+  Validation after removing assembly diamonds: 94 tests pass, with two old
+  missing-firmware mock tests deselected. All implementation functions are at most 71 lines; the bootstrap
+  shares exact label-linear sufficient statistics rather than full score tensors.
+  Record: `docs/log/2026-11-16_sequential-ensemble-agp-metric.md`.
+
+- **Disorder-ensemble AGP (2026-11-16).** New
+  `experiments/qsim/agp_ensemble.py` assembles one population JOB per Fock
+  state and one part per W; all JOBs share the same explicit realization table.
+  `fitting/qsim/agp_ensemble.py` uses the existing kernel with joint-realization
+  bootstrap covariance and shared readout-calibration uncertainty. Single-shot
+  noise and finite-ensemble variation are not separated. The new path defaults
+  to mu = g L/D in kHz; saved AGP is dimensionless g^2 ||A_mu||^2.
+  `theory/qsim/agp_ensemble.py` averages predictions over the original saved detunings,
+  separately saving analytic finite-window and infinite-time values; the
+  Experiment also saves the sampled-window comparison. No theory correction,
+  decay fit, background subtraction, clipping, or tail completion enters the
+  measurement estimator. All implementation is in new modules; old paths remain.
+  Validation: 80 targeted tests pass, including named HDF5/manifest round trips.
+  **Next:** device validation of acquisition. Record:
+  `docs/log/2026-11-16_agp-disorder-ensemble.md`.
+
 - **AGP data sets have names; jonginn's 10-29 remeasure to-dos A1-A5 done (2026-11-03, guan with
-  Claude; branch `theory`).** Record: `docs/log/2026-11-03_agp-remeasure-names.md`; notebook
+  Claude).** Record: `docs/log/2026-11-03_agp-remeasure-names.md`; notebook
   `analysis_notebooks/guan/agp/agp_remeasure_20261029.py`. Load data sets by key: `load_scan("s7_fine")`
   (`analysis_notebooks/datasets/agp_scans.yaml`, replaced by vault notes on 12-01). Each W keeps AGP(mu) on `DEFAULT_MU_KHZ` and S(f);
   `scan.acquire(runner, name)` saves W by W. Open: W = 160 kHz (3 of 15 jobs, no measurement for now);
@@ -56,7 +115,7 @@ the branch rules are in `docs/STATUS.md`.
   names (guan, separate fix); the old files in `assembled_data_old_20261103` can go when guan agrees.
 
 - **Level statistics: can MBR spectra show level repulsion turn on? Verdict (2026-10-25 evening, Claude,
-  full rein; branch `theory`).** Read the vault page first:
+  full rein).** Read the vault page first:
   `G:\Shared drives\SLab\Multimode\Lab\guan\LevelStatistics\LevelStatistics - overview.md`; short record
   `docs/log/2026-10-25_level-statistics-verdict.md`; scripts `analysis_notebooks/guan/level_stats/labbook/`.
   Yes from the linear limit, not from the dark-mode limit, not tonight: complete N = 3 basis at W/g 2-2.4,
@@ -69,7 +128,7 @@ the branch rules are in `docs/STATUS.md`.
   one-body Hamiltonian fits (device check, 10-25). **Next (user to decide):** a campaign, at a new coupler
   set point with |K| ~ 35-40 kHz (measure M1 T2 there, rerun `q10_fitter_check.py` at its hardware first).
 
-- **AGP from the time traces: overnight lab book (2026-10-25, Claude; branch `theory`).** Read the
+- **AGP from the time traces: overnight lab book (2026-10-25, Claude).** Read the
   vault page first: `G:\Shared drives\SLab\Multimode\Lab\guan\AGP\2026-10-25 lab book - AGP from time traces.md`
   (12 questions, figures, comments as `> [!question]`); short record
   `docs/log/2026-10-25_agp-labbook-night.md`. New: `theory.qsim.open_system` (Lindblad central

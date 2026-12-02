@@ -1,14 +1,110 @@
 # Where things stand: qsim measurement
 
-**Last updated: 2026-11-05** (sequential readout, calibration Experiment and native multi-direction AGP; single-shot g/e/f and `readout_cfg` as of 2026-10-29; M1 Fock prep and the |f,n> decay as of 2026-10-28; error amplification readout state, AGP analysis and `theory/` as of
+**Last updated: 2026-11-23** (MBR encoder pad for off-diagonal elements; heralded sequential disorder ensembles and AGP metric as of 11-16; `FStateHoldExperiment` and Floquet timing check as of 11-13; sequential readout as of 11-05; single-shot g/e/f and `readout_cfg` as of 10-29; M1 Fock prep as of 10-28; AGP analysis and `theory/` as of
 2026-10-24; the others as of 2026-10-06 and not re-checked). Theme: measurement code
-(`experiments/`, `measurement_notebooks/`, calibration). Branch `guan`, worktree
-`C:\python\multimode_expts_guan`; it goes to `main` when it passes validation. This file is
+(`experiments/`, `measurement_notebooks/`, calibration). This file is
 overwritten at the end of each work session on this theme; git keeps the old versions.
 Cross-theme items and the branch rules are in `docs/STATUS.md`.
 
 ## What is next
 
+- **MBR off-diagonal elements need `encoder_pad_us` (2026-11-22).**
+  Jobs with initial != final occupation (`MBROrthoColumnExperiment`, off-diagonal
+  `MBRTimeTraceExperiment`) had a timing phase omega_j L_i that broke Hamiltonian tomography.
+  `MBRRamseyProgram` now takes `encoder_pad_us` (default 0: unchanged), planned by
+  `mbr_campaign.encoder_pads_us`; test `tests/test_mbr_encoder_pad.py`. **Next:** let
+  `MBROrthogonalityExperiment` and the TimeTrace sets set the pads themselves (now the scripts add
+  them per job: `measurement_notebooks/guan/20261122_ham_tomo_dimer_0p25mA.py` cell 12). Record:
+  `docs/log/2026-11-22_mbr-encoder-pad.md`; physics: vault note
+  `Lab/guan/HamTomo/HamTomo - off-diagonal phase and the encoder pad.md`.
+- **Heralded sequential disorder ensemble (2026-11-16, local implementation).**
+  `experiments/qsim/fock_population_sequential_ensemble.py` composes the existing
+  preparation and DMEM Program chains with readout-only mixins. Diamond
+  inheritance was removed at jonginn's request: each concrete class has one
+  Program/Experiment family, and mixins have no Program parent. Original
+  labels retain (time, realization, mode), with a shared preparation-herald
+  mask and saved normalized patterns at W=0. Ordinary heralded sequential
+  classes provide the walk check without a DMEM table. The existing sequential
+  pulse bodies are extracted into `SequentialMultiparityProgramMixin`, alongside
+  full-shot decoding and virtual lane layout. The small ensemble acquisition/data
+  shaping methods are adapted in the sequential Experiment to avoid a second
+  Experiment parent; their docstrings name the copied source and reason.
+  `HeraldedMultiParityConfusionMatrixSequentialExperiment` adds matched heralds
+  and a vacuum dummy readout while inheriting the per-step calibration statistics.
+  `agp_sequential_ensemble.py` assembles one occupation union per W and saves
+  the local-control metric, K/W metric, eigenvectors, errors and separate theory.
+  Notebook: `measurement_notebooks/jonginn/agp_sequential_ensemble_measurement.py`,
+  with the familiar calibration/walk/acquisition/display/reload cell order.
+  The old acquisition paths and notebooks remain available. No remote files or
+  hardware were modified. Validation after removing diamonds: 94 tests pass
+  (two old missing-firmware mock tests deselected); base initialization occurs
+  once and the six extracted pulse methods have identical ASTs. Functions are
+  at most 71 lines. Record:
+  `docs/log/2026-11-16_sequential-ensemble-agp-metric.md`.
+
+- **Disorder-ensemble AGP (2026-11-16, local implementation).** New
+  `experiments/qsim/fock_population_ensemble.py` adds an inherited population
+  Program/Experiment: one DMEM frequency-table row per hardware repetition,
+  with the same ordered table reused across Fock states and time points.
+  Existing preparation, optional prep heralds, ordinary multiparity readout,
+  and Floquet modules are retained. Raw JOB HDF5s preserve the original
+  detuning vectors, frequency words, shot IDs, labels, rejection masks, and IQ.
+  Initial scope: preloaded hardware loop, one round, one table fitting DMEM.
+  Ensemble-specific checks are in validate_ensemble_config(); initialize()
+  calls it before parent setup using the attached calibration dataset and
+  board configuration. Backend resource checks remain delegated.
+  English comments trace MHz detunings through DDS words, DMEM, registers,
+  and pulse commands; DMA upload flattens the table in row order and delegates
+  buffer conversion to the existing driver.
+  Register-number selection is distinguished from runtime pointer increments.
+  Frequency-table rows call the existing _detuned_floquet_pulse_args() directly;
+  no separate frequency-addition or DDS-modulo formula is maintained here.
+  The extra frequency-to-integer-to-MHz metadata conversion was removed;
+  theory uses the original saved detuning vectors.
+  Notebook: `measurement_notebooks/jonginn/agp_ensemble_measurement.py`.
+  Core cells now follow agp_measurement.py's order, tags and variable names:
+  station/defaults/runners, confusion, ordinary walk/theory, AGP settings and
+  display, assemble and reload. Ensemble pattern/planning cells are the additions.
+  AGP_DIRECTIONS is a list; notebook planning, acquisition and reload iterate
+  directions separately, passing a scalar direction to each scan as before.
+  Before the AGP batch, separate cells display the confusion calibration and
+  acquire an ordinary M1/all-storage quantum walk with detunings zero, using
+  the existing population runner. The notebook's ordinary walk cells call the
+  existing theory functions with recorded timing/couplings and supplied Kerr.
+  Pattern generation matches occupation_chaos_mechanism: Gaussian draws,
+  storage-row mean subtraction and unit-RMS normalization; the hub is excluded.
+  Validation: 80 targeted ensemble/AGP/phase tests pass, including mock
+  acquisition and fixed-disorder pulse-parameter/scheduled-time equivalence.
+  **Next:** device pilot for runtime timing and data; no hardware jobs submitted.
+  Record: `docs/log/2026-11-16_agp-disorder-ensemble.md`.
+
+- **|f,n> hold scan in one job (2026-11-13, `docs/log/2026-11-13_f-state-hold-experiment.md`).**
+  New `experiments/qsim/f_state_hold.py` (`FStateHoldProgram`, `FStateHoldExperiment`) and
+  estimators `fitting/qsim/f_hold.py`: g/e/f reference clouds plus every (n, wait) hold point
+  in one job, nearest-cloud assignment with the 3x3 correction, one decay fit per n, and nu_n
+  from the config. It replaces the one-job-per-point holds of `yoko450ua_calibration.py`
+  (cells 8-11) and does part of that script's gap item 3 (corrected g/e/f populations after a
+  prepulse, for these points only). Tests: `tests/test_f_state_hold.py` (mock run included).
+  Notebook: `measurement_notebooks/guan/20261113_tls_recheck.py`. First device job ran
+  (JOB-20261113-00259). Same day: `fitting/qsim/f_postselect.py` (multiparity shots with the
+  qubit in f) and `experiments/qsim/fock_prep_herald.py` (`FockPrepHeraldExperiment`: heralds or
+  qubit resets in the M1 ladder); tests `tests/test_fock_prep_herald.py`; analysis notebook
+  `analysis_notebooks/guan/20261113_f_postselect.py`. Population jobs can play a herald after
+  the prep now (`ExptProgram=FockPrepHeraldProgram`, `prep_herald="end"`). **Done 2026-11-14**
+  (`docs/log/2026-11-14_herald-cut-in-analysis.md`): the herald cut is in the multiparity analysis
+  (`multiparity.herald_keep`; `FockPopulationExperiment` with `prep_herald` "end" or "each" keeps
+  only the shots whose heralds read g), and `HeraldedConfusionMatrixExperiment` is the confusion
+  matrix with the same herald, as one job. Switch `HERALD` in
+  `measurement_notebooks/jonginn/agp_measurement.py`. **Next:** the first device run at 0.25 mA;
+  the f cut as an option of the multiparity analysis (Q is in the files).
+- **tProc timing check for Floquet trains (2026-11-13, `docs/log/2026-11-13_floquet-instruction-timing.md`).**
+  New module `experiments/floquet_instruction_timing.py`: after a Floquet train is emitted, it
+  warns if the tProc needs more clocks to issue the pulses than the slots last, so that pulses
+  start late. The clock counts and the timed FIFO depth are read from the qick firmware source
+  (`../qick/firmware/ip/axis_tproc64x32_x8_v1/src/`). Called in
+  `_play_scramble_with_phase_offsets` and `_play_m1s_frac_train` (`floquet_train.py`). Not
+  checked: programs with their own Floquet loop (for example `SidebandScrambleProgram`), and
+  error amplification. Open: confirm the model on the device.
 - **Sequential Fock population readout (2026-11-05).** New module
   `experiments/qsim/fock_population_sequential.py`: an independent analysis mixin,
   `FockPopulationSequentialReadoutProgram` and `FockPopulationSequentialReadoutExperiment`.
@@ -85,7 +181,7 @@ Cross-theme items and the branch rules are in `docs/STATUS.md`.
   closed-system theory (jonginn's Julia-repo notebook, moved in). The job layer is unchanged.
   **Next (jonginn):** check it against his notebook and work from
   `analysis_notebooks/guan/agp/agp_disorder_scan.py` (see `docs/STATUS.md`).
-- **Issue 5 changes on `guan`, not on `main` yet** (`docs/log/2026-10-06_issue5-d72-and-loaders.md`).
+- **Issue 5 changes** (`docs/log/2026-10-06_issue5-d72-and-loaders.md`).
   For acquisition code: `floquet_dark_mode_readout.py` (the compatibility shim) is deleted;
   import from the owning modules. Renamed modules: `dark_mode_scramble.py` (was
   `mbr_spectroscopy_program.py`), `broadband_ge_validation.py`, `man_stor_multiparity_chevron.py`.

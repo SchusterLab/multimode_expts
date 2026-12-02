@@ -19,7 +19,8 @@ from experiments.qsim.utils import (
     post_select_raverager_data,
 )
 from fitting.fit_utils import guess_freq
-from experiments.MM_base import MMAveragerProgram, MMRAveragerProgram
+from experiments.MM_base import MMAveragerProgram, MMRAveragerProgram, multiphoton_prep
+from experiments.floquet_timing import floquet_row_names
 
 
 # The last step before the measurement, chosen by cfg.expt.readout
@@ -193,8 +194,24 @@ class QsimProgram(MMAveragerProgram):
     The qsim template (QsimBaseProgram until step 10F; DarkBaseProgram's copy
     of it merged in at step 10B).
 
-    First initialize a photon into man1 by qubit ge, qubit ef, f0g1 
-    Then (optionally) swap into init_stor
+    With ``prepulse=True``, the preparation depends on the experiment config.
+
+    - With ``init_fock=True`` and both photon counts omitted, apply GE, EF,
+      and the manipulate f0-g1 swap to load one photon. The default manipulate
+      is M1. A positive ``init_stor`` transfers the photon to that storage.
+    - With ``init_fock=False``, ``init_stor=0``, and
+      ``init_man_fock_state="2"``, use ``prep_man_fock_state()`` to load
+      two photons in one manipulate. This field takes a state string.
+    - With ``init_fock=True``, ``init_stor=0``, and explicit
+      ``initial_m1_photon_number`` and ``initial_m2_photon_number`` counts,
+      ``multiphoton_prep()`` fills M1 first and then M2. For example, counts
+      of 2 and 1 use the M2 swap at ``multiphoton_joint['M2']['pi']`` key
+      ``"2,0"`` to add the last photon. The M1 count selects this path and
+      the M2 count must also be supplied. Use zero for a mode left in vacuum.
+
+    Floquet v2 omits both counts when loading one photon into a single
+    manipulate so the original GE, EF, and f0-g1 pulse settings are used.
+
     Then do whatever in the core_pulses() that you override
     Finally swap ro_stor back into man and then man into qb and readout
     """
@@ -212,13 +229,14 @@ class QsimProgram(MMAveragerProgram):
 
     def retrieve_swap_parameters(self):
         """
-        retrieve pulse parameters for the M1-Sx swap
+        Read the selected M-S swap for each storage, defaulting to M1.
         """
         qTest = self.qubits[0]
 
         flux_high_threshold = 1800
 
-        stor_names = [f'M1-S{stor_no}' for stor_no in range(1,8)]
+        self.floquet_row_names = floquet_row_names(self.cfg.expt.get('storage_man_modes', {}))
+        stor_names = self.floquet_row_names
         self.m1s_pi_fracs = [self.swap_ds.get_pi_frac(stor_name) for stor_name in stor_names]
         self.m1s_freq_MHz = [self.swap_ds.get_freq(stor_name) for stor_name in stor_names]
         self.m1s_is_low_freq = [self.m1s_freq_MHz[i_stor] < flux_high_threshold for i_stor in range(7)]
@@ -294,8 +312,7 @@ class QsimProgram(MMAveragerProgram):
         """Register Floquet waveforms and build their pulse arguments."""
         # Register one complete arb envelope for gauss and preload_flattop modes.
         # Native flat_top modes keep reusing MM_base's pi_m1si_low/high ramps.
-        for i_stor in range(7):
-            stor_name = f"M1-S{i_stor+1}"
+        for i_stor, stor_name in enumerate(self.floquet_row_names):
             ch = self.m1s_ch[i_stor]
             waveform_mode = self.m1s_waveform_mode[i_stor]
             
@@ -366,6 +383,9 @@ class QsimProgram(MMAveragerProgram):
     def body(self):
         cfg=AttrDict(self.cfg)
         readout = readout_mode(cfg.expt)
+        # Older configs used M1 for the bare swaps even when another manipulate
+        # was selected for displacement or parity. Only routed Floquet jobs opt in.
+        bare_man_mode = cfg.expt.get('man_mode_no', 1) if 'storage_man_modes' in cfg.expt else 1
 
         # initializations as necessary
         self.reset_and_sync()
@@ -407,15 +427,23 @@ class QsimProgram(MMAveragerProgram):
 
             if cfg.expt.init_fock:
 
-                prepulse_cfg = []
-                for each_init_stor in init_stor:
-                    prepulse_cfg += [
-                        ['qubit', 'ge', 'pi', 0,],
-                        ['qubit', 'ef', 'pi', 0,], # qubit in f
-                        ['man', 'M1', 'pi', 0,], # f0-g1 --> man in 1
-                    ]
-                    if each_init_stor > 0:
-                        prepulse_cfg.append(['storage', f'M1-S{each_init_stor}', 'pi', 0,])
+                if 'initial_m1_photon_number' in cfg.expt:
+                    prepulse_cfg = multiphoton_prep(cfg, cfg.expt.initial_m1_photon_number,
+                                                   cfg.expt.initial_m2_photon_number)
+                else:
+                    prepulse_cfg = []
+                    for each_init_stor in init_stor:
+                        man = f'M{bare_man_mode}'
+                        if each_init_stor > 0:
+                            storage = self.floquet_row_names[each_init_stor - 1]
+                            man = storage.split('-')[0]
+                        prepulse_cfg += [
+                            ['qubit', 'ge', 'pi', 0],
+                            ['qubit', 'ef', 'pi', 0],
+                            ['man', man, 'pi', 0],
+                        ]
+                        if each_init_stor > 0:
+                            prepulse_cfg.append(['storage', storage, 'pi', 0])
 
                 pulse_creator = self.get_prepulse_creator(prepulse_cfg)
                 self.sync_all()
@@ -529,11 +557,16 @@ class QsimProgram(MMAveragerProgram):
         if cfg.expt.postpulse:
 
             # Move ro_stor to man
-            postpulse_cfg = [ ['storage', f'M1-S{ro_stor}', 'pi', 0,] ] if ro_stor > 0 else []
+            readout_man = f"M{cfg.expt.get('readout_man_mode', bare_man_mode)}"
+            postpulse_cfg = []
+            if ro_stor > 0:
+                storage = self.floquet_row_names[ro_stor - 1]
+                readout_man = storage.split('-')[0]
+                postpulse_cfg.append(['storage', storage, 'pi', 0])
 
             if readout == "qubit":
                 # Move man to qubit for population measurement
-                postpulse_cfg.append(['man', 'M1', 'pi', 0,])
+                postpulse_cfg.append(['man', readout_man, 'pi', 0])
                 if self.cfg.expt.get('map_to_qubit_ge', False):
                     postpulse_cfg.append(['qubit', 'ef', 'pi', 0,])
 
@@ -589,12 +622,13 @@ class QsimProgram(MMAveragerProgram):
         self.measure_wrapper()
 
     # ---------------------------------------------------------------------
-    # Manipulate-mode pulses. man_reset and prep_man_fock_state override
-    # MM_base's; multi_parity_readout is new. Until step 10B they were the
+    # Manipulate-mode pulses. prep_man_fock_state overrides MM_base's;
+    # multi_parity_readout is new. Until step 10B they were the
     # ManipulateModePulses mixin of the dark-mode base, so only the DarkBase
-    # and MBR programs had them. The differences from MM_base: man_reset
-    # repeats each dump pulse cfg.expt.dump_reset_iter_num times (default 1,
-    # the same pulses), and prep_man_fock_state accepts any photon number.
+    # and MBR programs had them. The difference from MM_base:
+    # prep_man_fock_state accepts any photon number. (The man_reset override,
+    # which repeated each dump pulse cfg.expt.dump_reset_iter_num times, went
+    # into MM_base.man_reset on 2026-11-05.)
     # ---------------------------------------------------------------------
 
     def multi_parity_readout(self, 
@@ -829,57 +863,6 @@ class QsimProgram(MMAveragerProgram):
             shelving += 1
 
         return pulse_seq
-        
-    def man_reset(self, man_idx=1, dump_mode_idx=2, chi_dressed=True):
-        '''
-        Reset manipulate mode by swapping it to lossy mode
-
-        chi_dressed: if man freq shifted due to pop in qubit e, f states.
-        using_qubit: if True, we do g1-f0/ef/qubit reset instead of using the dump, which is not indeal since it remove only the fock 1 population but can be usefull if dump cannot be found 
-        '''
-        if self.cfg.expt.get("debug", False):
-            print("overrided man reset is called")
-        qTest = 0
-        cfg=AttrDict(self.cfg)
-
-        MiDj_freq = self.dataset.get_freq(f'M{man_idx}-D{dump_mode_idx}')
-        MiDj_gain = self.dataset.get_gain(f'M{man_idx}-D{dump_mode_idx}')
-        MiDj_length = self.dataset.get_pi(f'M{man_idx}-D{dump_mode_idx}')
-        N = 2 if chi_dressed else 0
-        chi_ge = cfg.device.manipulate.chi_ge[qTest]
-        chi_ef = cfg.device.manipulate.chi_ef[qTest]
-
-        self.sideband_sigma_high = self.us2cycles(self.cfg.device.storage.ramp_sigma, gen_ch=self.flux_high_ch[qTest])
-        self.add_gauss(ch=self.flux_high_ch[qTest],
-                    name="ramp_high",# + str(man_idx),
-                    sigma=self.sideband_sigma_high,
-                    length=self.sideband_sigma_high*6) # M1-x flat tops use 6 sigma
-        # self.wait_all(self.us2cycles(0.1))
-        self.sync_all(self.us2cycles(0.1))
-
-        chis = [chi_ge, chi_ge+chi_ef] if chi_dressed else [0]
-        ch = self.flux_high_ch[qTest]
-        iter_num = self.cfg.expt.get("dump_reset_iter_num", 1)
-        for n in range(0, N+1): # works when MiDj freq goes down (chi<0, bare freq+chi*n)
-            for chi in chis:
-                for _ in range(iter_num):
-                    freq_chi_shifted = MiDj_freq + (n * chi)
-                    # if cfg.expt.get("man_reset_print", True):
-                    #     print(ch, freq_chi_shifted, MiDj_length, MiDj_gain)
-                    self.set_pulse_registers(
-                        ch=ch,
-                        freq=self.freq2reg(freq_chi_shifted, gen_ch=ch),
-                        style="flat_top",
-                        phase=self.deg2reg(0),
-                        length=self.us2cycles(MiDj_length, gen_ch=ch),
-                        gain=MiDj_gain,
-                        waveform="ramp_high"
-                        )
-                    self.pulse(ch=ch)
-                    self.sync_all()
-                # self.sync_all(self.us2cycles(0.025))
-        # self.wait_all(self.us2cycles(0.25))
-        self.sync_all(self.us2cycles(2))
 
 
 class QsimRProgram(MMRAveragerProgram):

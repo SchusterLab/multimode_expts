@@ -39,6 +39,7 @@ from slab import AttrDict
 from experiments import CharacterizationRunner, MultimodeStation
 from experiments.qsim.agp import CentralBosonAGPDisorderScan
 from experiments.qsim.fock_population import FockPopulationExperiment
+from experiments.qsim.fock_prep_herald import FockPrepHeraldProgram, HeraldedConfusionMatrixExperiment
 from experiments.qsim.multiparity_confusion_matrix import MultiParityConfusionMatrixExperiment
 from experiments.qsim.notebook_helpers.defaults import ACTIVE_RESET_DEFAULTS, FLOQUET_DEFAULTS
 from theory.qsim.central_boson import fixed_n_hamiltonian
@@ -52,11 +53,10 @@ from job_server import JobClient
 
 # %% tags=["station"]
 user = "jonginn"
-config_dict = {'hardware_config': 'CFG-HW-20261029-00069',
+config_dict = {'hardware_config': 'CFG-HW-20261113-00052',
  'multiphoton_config': 'CFG-MP-20260121-00001',
- 'man1_storage_swap': 'CFG-M1-20261029-00026',
- 'floquet_storage_swap': 'CFG-FL-20261029-00020'}
-
+ 'man1_storage_swap': 'CFG-M1-20261113-00028',
+ 'floquet_storage_swap': 'CFG-FL-20261113-00028'}
 
 client = JobClient()
 health = client.health_check()
@@ -65,7 +65,7 @@ client.print_queue()
 
 station = MultimodeStation(
     user=user,
-    experiment_name="261027AGPlowKerr",
+    experiment_name="261111AGPlowKerr",
     project="AGP",
     log_measurements=True,
     hardware_config=config_dict["hardware_config"],
@@ -74,8 +74,16 @@ station = MultimodeStation(
     floquet_file=config_dict["floquet_storage_swap"],
 )
 
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+FLOQUET_DEFAULTS['scramble_sync_cycles'] = 2
+
 # %% tags=["defaults"]
-STORAGE_MODES = [4, 5, 6, 7]
+# HERALD = True: one qubit readout after each Fock ladder (prep_herald="end"). The population
+# jobs and the confusion matrix then use only the shots where it reads g; all shots stay in
+# the files. HERALD = False: the measurement as before.
+HERALD = False
+
+STORAGE_MODES = [1, 2, 4, 5]
 common_defaults = AttrDict(dict(
     expts=1, reps=1, rounds=1, qubits=[0], f0g1_cavity=1,
     normalize=False, active_reset=True, man_reset=True,
@@ -95,11 +103,15 @@ population_defaults = AttrDict(dict(
     common_defaults, prepulse=False, occupations=[3, 0, 0, 0, 0],
     floquet_cycles=[0], swept_params=["floquet_cycle"],
 ))
+if HERALD:
+    # The heralded calibration prepares Fock 0..3 with the population ladder, not the prepulse.
+    calibration_defaults.update(prepulse=False, prep_herald="end")
+    population_defaults.prep_herald = "end"
 
 # %% tags=["runners"]
 confusion_matrix_runner = CharacterizationRunner(
     station=station,
-    ExptClass=MultiParityConfusionMatrixExperiment,
+    ExptClass=HeraldedConfusionMatrixExperiment if HERALD else MultiParityConfusionMatrixExperiment,
     default_expt_cfg=calibration_defaults,
     job_client=client,
     use_queue=True,
@@ -109,6 +121,7 @@ confusion_matrix_runner = CharacterizationRunner(
 population_runner = CharacterizationRunner(
     station=station,
     ExptClass=FockPopulationExperiment,
+    ExptProgram=FockPrepHeraldProgram if HERALD else None,  # None: FockPopulationProgram
     default_expt_cfg=population_defaults,
     job_client=client,
     use_queue=True,
@@ -120,7 +133,9 @@ population_runner = CharacterizationRunner(
 #
 # The Experiment owns the prepared-state sweep and stores C[prepared, measured]
 # in data["multiparity_confusion_matrix"]. No additional population JOBs or
-# manual matrix construction are needed.
+# manual matrix construction are needed. With HERALD, the job is
+# HeraldedConfusionMatrixExperiment: the same matrix from the shots whose herald reads g,
+# and the kept shots of each row in data["multiparity_confusion_matrix_shot_counts"].
 
 # %% tags=["calibration"]
 calibration_expt = confusion_matrix_runner.execute(reps=6000, postprocess=False)
@@ -148,13 +163,13 @@ swap_stors = list(STORAGE_MODES)
 meas_stors = [0] + swap_stors
 occupations = [3, 0, 0, 0, 0]
 detunings = [0.0, 0.0, 0.0, 0.0]  # MHz
-floquet_cycles = list(range(0, 100, 2))
+floquet_cycles = list(range(0, 100, 4))
 
 # %% tags=["walk_acquire"]
 walk_expts = []
 for meas_stor in meas_stors:
     walk_expt = population_runner.execute(
-        reps=300,
+        reps=1000,
         occupations=occupations,
         swap_stors=swap_stors,
         storage_reset=swap_stors,
@@ -166,6 +181,8 @@ for meas_stor in meas_stors:
     )
     walk_expts.append(walk_expt)
     print(walk_expt.fname)
+    if HERALD:
+        print(f"  kept fraction (herald reads g): {np.mean(walk_expt.data['kept_fraction']):.3f}")
 
 # %% tags=["walk_display"]
 walk_fig, walk_axes = plt.subplots(2, 1, figsize=(10, 7), sharex=True)
@@ -261,11 +278,22 @@ display(walk_fig)
 # time window. The stored agp is g^2 ||A_mu||^2, without a fit or decay correction.
 
 # %% tags=["agp_settings"]
+BASE_FILE_NAME = '261112_Storage_and_Kerr_directions_at_25e-3mA' + ('_herald' if HERALD else '')
+name_genrator = lambda string: BASE_FILE_NAME+str(string)
+
 TOTAL_PHOTONS = 3
-AGP_DIRECTIONS = [7]  # 0: M1 Kerr; storage number: e.g. 7. Both: [0, 7].
-DISORDER_RMS_KHZ = [120, 140, 160, 180, 200] #for kerr it was [20, 40, 60, 80, 100, 120, 140, 160, 180, 200]
-AGP_REPS = 300 #for Kerr it was 1000
-AGP_CYCLES = list(range(0, 800, 1)) #for Kerr it was (0, 800, 1)
+AGP_DIRECTIONS = [5, 7, 0]  # 0: M1 Kerr; storage number: e.g. 7. Both: [0, 7].
+# DISORDER_RMS_KHZ = np.arange(0, 41, 4)# [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200] #for kerr it was [20, 40, 60, 80, 100, 120, 140, 160, 180, 200]
+DISORDER_RMS_KHZ_DICT = {
+    
+    5 : [0, 4, 7, 9, 10, 11, 12, 13, 15, 17, 21, 26, 33, 40],
+    7: [0, 4, 8, 11, 13, 14, 15, 16, 17, 18, 20, 22, 25, 29, 35, 40],
+    0: [0, 10, 25, 38, 48, 54, 57, 59, 60, 61, 63, 66, 72, 82, 95, 110], #[10, 30, 47, 55, 59, 61, 65, 73, 90, 110]
+    # 4: [0, 4, 8, 11, 14, 18, 25, 35, 50],
+    # 6: [0, 4, 9, 15, 22, 29, 36, 46, 60],
+}
+AGP_REPS = 500 #for Kerr it was 1000
+AGP_CYCLES = list(range(0, 800, 4)) #for Kerr it was (0, 800, 1)
 AGP_BATCH_SIZE = 1
 AGP_MU_KHZ = 10  # None: g * L / D; set e.g. 5.915 to choose mu explicitly.
 
@@ -276,6 +304,7 @@ DISORDER_PATTERN -= np.mean(DISORDER_PATTERN)
 # %% tags=["agp_acquire"]
 disorder_scans = {}
 for direction in AGP_DIRECTIONS:
+    DISORDER_RMS_KHZ = DISORDER_RMS_KHZ_DICT[direction]
     scan = CentralBosonAGPDisorderScan.from_pattern(
         DISORDER_RMS_KHZ, DISORDER_PATTERN,
         photon_sector_number=TOTAL_PHOTONS,
@@ -287,14 +316,25 @@ for direction in AGP_DIRECTIONS:
         notes=f"Central-boson correlations, direction {direction}",
     )
     scan.acquire(
-        population_runner, batch_size=AGP_BATCH_SIZE, reps=AGP_REPS,
+        population_runner, 
+        name = name_genrator(direction),
+        batch_size=AGP_BATCH_SIZE, reps=AGP_REPS,
         storage_reset=STORAGE_MODES, postprocess=False, show=False, log=True,
     )
     scan.analyze(mu=AGP_MU_KHZ)
     disorder_scans[direction] = scan
     for part in scan.children:
+        kept = (f", kept fraction {np.mean(part.data['kept_fraction']):.3f}"
+                if "kept_fraction" in part.data else "")
         print(f"Direction {direction}, W={part.disorder_khz:g} kHz: "
-              f"{len(part.children)} population JOBs, {len(part.cycles)} cycles")
+              f"{len(part.children)} population JOBs, {len(part.cycles)} cycles{kept}")
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+# change mu and reanalyze if needed
+REANALYZE = False
+if REANALYZE:
+    AGP_MU_KHZ = 20
+    scan.analyze(mu=AGP_MU_KHZ)
 
 # %% tags=["agp_display"]
 raw = False  # True selects uncorrected correlations.
@@ -333,7 +373,7 @@ for scan in disorder_scans.values():
 
 # %% tags=["assemble"]
 for direction, scan in disorder_scans.items():
-    manifest_path = scan.save()
+    manifest_path = scan.save(name_genrator(direction))
     print(f"Direction {direction}: {manifest_path}")
 
 # %% tags=["disorder_display"]
@@ -341,3 +381,123 @@ for scan in disorder_scans.values():
     fig = scan.display_correlations()  # C_1 and C_2 maps against cycles and W
     plt.show()
     plt.close(fig)
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+disorder_scans[0].display_spectrum()
+
+# %% [markdown] jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+# ## 6. Addendum
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+# Second scan: higher W. It needs a new name, because the first scan's names are taken.
+# TOTAL_PHOTONS, AGP_DIRECTIONS, AGP_REPS, AGP_CYCLES, AGP_BATCH_SIZE, AGP_MU_KHZ and
+# DISORDER_PATTERN are the same as in the first scan.
+BASE_FILE_NAME_HIGH_W = '261113_Storage_and_Kerr_directions_highW_at_0p25mA' + ('_herald' if HERALD else '')
+name_generator_high_w = lambda direction: BASE_FILE_NAME_HIGH_W + str(direction)
+DISORDER_RMS_KHZ_DICT_HIGH_W = {
+    5: [60, 80, 100, 120, 140, 160, 180, 200],
+    7: [60, 80, 100, 120, 140, 160, 180, 200],
+    0: [120, 140, 150, 160, 180, 200],
+}
+
+
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+disorder_scans_high_w = {}
+for direction in AGP_DIRECTIONS:
+    scan = CentralBosonAGPDisorderScan.from_pattern(
+        DISORDER_RMS_KHZ_DICT_HIGH_W[direction], DISORDER_PATTERN,
+        photon_sector_number=TOTAL_PHOTONS,
+        direction=direction,
+        ro_stor=direction,
+        swap_stors=STORAGE_MODES,
+        cycles=AGP_CYCLES,
+        calibration=CONFUSION_MATRIX_FNAME,
+        notes=f"Central-boson correlations, direction {direction}, high W",
+    )
+    # acquire() saves each W when its jobs are done, then the whole scan.
+    scan.acquire(
+        population_runner,
+        name=name_generator_high_w(direction),
+        batch_size=AGP_BATCH_SIZE, reps=AGP_REPS,
+        storage_reset=STORAGE_MODES, postprocess=False, show=False, log=True,
+    )
+    scan.analyze(mu=AGP_MU_KHZ)
+    disorder_scans_high_w[direction] = scan
+
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+raw = False  # True selects uncorrected correlations.
+suffix = "" if raw else "_corrected"
+for direction, scan in disorder_scans_high_w.items():
+    moments = (1, 2) if "C2" in scan.data else (1,)
+    fig, axes = plt.subplots(1, len(moments), figsize=(6 * len(moments), 4),
+                             sharex=True, squeeze=False)
+    for axis, moment in zip(axes[0], moments):
+        key = f"C{moment}"
+        for part in scan.children:
+            axis.plot(part.data["cycles"], part.data[key + suffix],
+                      label=f"W={part.disorder_khz:g} kHz")
+        axis.set(xlabel="Floquet cycles", ylabel="Ensemble-averaged correlation",
+                 title=f"Direction {direction}, moment {moment} ({'raw' if raw else 'corrected'})")
+        axis.legend()
+    fig.tight_layout()
+    plt.show()
+    scan.display()
+    plt.show()
+
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+# acquire() already saved every W and each scan, and saved data is never overwritten.
+# So this cell saves only a scan that is not saved yet, and prints where each scan is.
+for direction, scan in disorder_scans_high_w.items():
+    if scan.manifest_path is None:
+        scan.save(name_generator_high_w(direction))
+    print(f"Direction {direction}: {scan.manifest_path}")
+
+
+# %% [markdown] jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+# # (Optional) Debuggings
+
+# %% [markdown] jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+# ## 1. Disorder Strength
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+from experiments.qsim.fock_population_2d import FockPopulation2DExperiment
+
+population_2d_runner = CharacterizationRunner(
+    station=station,
+    ExptClass=FockPopulation2DExperiment,
+    default_expt_cfg=population_defaults,
+    job_client=client,
+    use_queue=True,
+    show=False,
+)
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+# the below expt config over
+mode = [4, 5, 6, 7]
+detuningss = [[detuning]*4 for detuning in np.linspace(-0.008, 0.012, 41)] 
+cycles = list(range(0, 1200, 4))
+
+population_2d_expt = population_2d_runner.execute(
+    reps=300,
+    swap_stors=mode,
+    storage_reset=mode,
+    occupations=[1, 0, 0, 0, 0],
+    ro_stor=0,
+    detuningss=detuningss,
+    floquet_cycles=cycles,
+    multiparity_confusion_matrix=CONFUSION_MATRIX_FNAME,
+    postprocess=False,
+    show=False,
+    log=True,
+)
+
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+population_2d_expt.display()
+plt.show()
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+station.update_

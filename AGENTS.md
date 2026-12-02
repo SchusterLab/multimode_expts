@@ -7,8 +7,8 @@ the start of every session.
 
 ## Start here: current state and paper trail
 
-- **Read `docs/STATUS.md` first.** It lists the themes, their branches and worktrees, and
-  the cross-theme items. Then read the status file of your theme under `docs/status/`: where
+- **Read `docs/STATUS.md` first.** It lists the themes and the cross-theme items.
+  For branches and worktrees, use `git worktree list` and `git branch -vv`. Then read the status file of your theme under `docs/status/`: where
   things stand, what is next, which docs are current. Read `docs/log/` only when you need the
   history. These files record the code, not the device: the device state and physics results
   are in the Obsidian vault day files.
