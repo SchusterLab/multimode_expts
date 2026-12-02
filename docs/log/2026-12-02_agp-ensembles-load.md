@@ -33,3 +33,34 @@ guan with Claude, branch `theory`.
   metric axes are (K, W), unit kHz^-2; the local axes are the modes 0, 4, 5, 6, 7.
 - A load over SMB from the Mac takes 10-45 s for 1-2 MB; most of it is the HDF5 read
   (variable over Tailscale).
+
+## The by-hand workflow, and the ensembles analyze from the W files (later the same day)
+
+guan's intended use of the vault: browse, copy the path of the top-level HDF5,
+`Class.from_h5file(DATA_DIR / fname)`, `analyze()`, and go down through the manifest when needed.
+Walked by hand on real files from the Mac:
+
+- AGP disorder scans (`s7_fine`): load 1.5 s, `analyze()` works (the parts come from the saved
+  inputs).
+- MBR assembled classes: no `from_h5file` (`AssembledExperiment` has none; gap A).
+- Sequential ensembles: the top-level HDF5 holds results only (display only), with all AGP
+  errors NaN. They come from a re-integration of the saved correlations (`analyze_correlations`,
+  `bootstrap_samples` 0). The HDF5 of each W (22-47 MB) holds the single-shot labels
+  (`readout_labels`, `herald_keep`), the recorded values and the original analysis with 300
+  bootstrap samples (finite errors).
+- From the Mac, a W file copies at about 2-4 Mbit/s, and h5py on the SMB mount fails when it
+  closes a 47 MB file ("Bad file descriptor"); a local copy loads.
+
+Built: `CentralBosonAGPSequentialEnsembleExperiment.from_h5file` gives a W whose `analyze()`
+reads `frozen_inputs` (`POPULATION_KEYS`, `RECORDED_KEYS`) instead of the job files. A scan is
+`CentralBosonAGPSequentialEnsembleDisorderScan([W.from_h5file(f) for f in its W files])`. Test:
+the same analysis, errors too, with the job files deleted; mutation checks (no recorded values,
+no calibration counts) fail it.
+
+Real check: the 28 kHz W = 20 kHz file (`..._pilot_detuning_add_herald_seed20261116_W20kHz.h5`),
+analyzed again with its saved settings (300 samples, seed 0): 80 s on the Mac. Central values
+equal the saved ones to 1e-15; the bootstrap errors to 1e-4 relative (same seed; the cause of the
+small difference is not found; the file was saved with `bd587da+dirty`).
+
+Not done: the top-level scans with errors. That needs the W files analyzed again (80 s per W on
+the Mac, 25 W for the three scans) and a new saved scan, a batch job for pippin.
