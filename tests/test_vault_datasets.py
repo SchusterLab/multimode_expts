@@ -3,13 +3,16 @@
 Synthetic: a saved fake AGP scan and a temp vault. No test reads the real vault.
 """
 from datetime import date
+from pathlib import Path
 
 import matplotlib
+import numpy as np
 import pytest
 
 matplotlib.use("Agg")
 
 from experiments import vault_datasets as vd  # noqa: E402
+from experiments.assembled_data import contents, decoded_attrs  # noqa: E402
 from experiments.qsim import agp  # noqa: E402
 from experiments.vault import PLACEHOLDER  # noqa: E402
 from tests.test_agp_scans import acquired  # noqa: E402
@@ -175,3 +178,44 @@ def test_registered_scans_and_load_scan_read_the_notes(saved, monkeypatch):
     assert list(agp.load_scans()) == ["fake_scan"]
     with pytest.raises(vd.DatasetNoteError, match="no data set note"):
         agp.load_scan("not_a_key")
+
+
+class Saved:
+    """A stand-in data set class: records how ``load`` made it."""
+
+    @classmethod
+    def from_h5file(cls, path):
+        return ("h5", Path(path).name)
+
+    @classmethod
+    def from_manifest(cls, path):
+        return ("manifest", Path(path).name)
+
+
+def test_load_uses_the_class_of_the_manifest(saved, monkeypatch):
+    manifest, vault = saved
+    monkeypatch.setenv(vd.VAULT_ROOT_ENV, str(vault))
+    vd.make_note(manifest, USER, PROJECT)
+    scan = vd.load("fake_scan")
+    assert type(scan) is agp.CentralBosonAGPDisorderScan
+    assert [part.disorder_khz for part in scan.children] == [0, 30]
+    assert isinstance(scan.attrs["parameters"], dict) and "C1" in scan.data
+    # jobs=True re-assembles from the job files; data is empty until analyze().
+    from_jobs = vd.load("fake_scan", jobs=True)
+    assert len(from_jobs.children) == 2 and not from_jobs.data
+    # Another class: the one the manifest names, from the HDF5 it names.
+    other = manifest.with_name("Saved_other.yaml")
+    text = manifest.read_text(encoding="utf-8")
+    other.write_text(text.replace(f"class: {agp.SCAN_CLASS}", "class: Saved")
+                     .replace("module: experiments.qsim.agp", f"module: {__name__}"), encoding="utf-8")
+    vd.make_note(other, USER, PROJECT, key="other")
+    assert vd.load("other") == ("h5", manifest.with_suffix(".h5").name)
+    manifest.with_suffix(".h5").unlink()
+    assert vd.load("other") == ("manifest", other.name)
+
+
+def test_contents_and_decoded_attrs():
+    table = contents({"b": np.zeros((3, 400)), "a": np.array([1.23456, 2.]), "s": np.array([b"M1", b"S4"])})
+    assert list(table.key) == ["a", "b", "s"]
+    assert table.set_index("key").value.to_dict() == {"a": [1.2346, 2.0], "b": "", "s": ["M1", "S4"]}
+    assert decoded_attrs({"p": '{"x": [1]}', "c": "name", "n": 3}) == {"p": {"x": [1]}, "c": "name", "n": 3}

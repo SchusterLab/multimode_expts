@@ -161,6 +161,38 @@ def read_assembled_h5(path):
     return arrays, attrs
 
 
+def decoded_attrs(attrs):
+    """-> HDF5 attributes with the JSON ones (``write_assembled_h5`` writes lists and dicts so) read."""
+    decoded = {}
+    for key, value in attrs.items():
+        if isinstance(value, bytes):
+            value = value.decode()
+        if isinstance(value, str) and value[:1] in "[{":
+            try:
+                value = json.loads(value)
+            except ValueError:
+                pass
+        decoded[key] = value
+    return decoded
+
+
+def contents(arrays):
+    """-> one row per array (pandas DataFrame): ``key``, ``shape``, ``dtype`` and, for a small
+    array, ``value``. To see what a loaded ``data`` holds."""
+    import pandas as pd
+
+    rows = []
+    for key in sorted(arrays):
+        value = np.asarray(arrays[key])
+        small = value.size <= 8
+        if value.dtype.kind in "SO" and small:
+            shown = [item.decode() if isinstance(item, bytes) else item for item in value.ravel()]
+        else:
+            shown = np.round(value, 4).ravel().tolist() if small and value.dtype.kind in "biuf" else ""
+        rows.append(dict(key=key, shape=value.shape, dtype=str(value.dtype), value=shown))
+    return pd.DataFrame(rows)
+
+
 class AssembledExperiment:
     """Base of the assembled Experiments: holds job Experiments of one class.
 

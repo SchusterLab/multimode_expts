@@ -44,6 +44,7 @@ from experiments.assembled_data import (
     ASSEMBLED_DIR,
     AssembledExperiment,
     code_version,
+    decoded_attrs,
     experiment_root,
     named_stem,
     read_assembled_h5,
@@ -866,6 +867,7 @@ class CentralBosonAGPDisorderScan(AGPDisplayMixin, AssembledExperiment):
         scan.data = AttrDict({key: value for key, value in arrays.items()
                               if not key.startswith(cls.INPUT_PREFIX)})
         scan.analysis = json.loads(attrs["analysis"]) if "analysis" in attrs else {}
+        scan.attrs = decoded_attrs(attrs)
         scan.fname = str(path)
         scan.manifest_path = Path(path).with_name(attrs["manifest"]) if "manifest" in attrs else None
         return scan

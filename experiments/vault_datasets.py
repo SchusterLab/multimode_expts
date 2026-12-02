@@ -179,6 +179,27 @@ def manifest_path(key, project=None, root=None):
     return locate(entry["manifest"])
 
 
+def dataset_class(manifest):
+    """-> the class that saved a read manifest (its ``module`` and ``class``)."""
+    return getattr(importlib.import_module(manifest["module"]), manifest["class"])
+
+
+def load(key, project=None, jobs=False, root=None):
+    """-> the data set ``key`` (a note name or alias), as an object of the class that saved it.
+
+    By default from its assembled HDF5 alone (``from_h5file``): the top-level arrays in
+    ``data``, in seconds. With ``jobs=True``, or when there is no HDF5, from the manifest
+    (``from_manifest``: every job file, minutes over SMB).
+    """
+    path = manifest_path(key, project, root)
+    manifest = read_manifest(path)
+    cls = dataset_class(manifest)
+    h5_path = path.with_name(manifest.get("assembled_h5") or path.with_suffix(".h5").name)
+    if not jobs and h5_path.is_file():
+        return cls.from_h5file(h5_path)
+    return cls.from_manifest(path)
+
+
 ########################################################################
 # Properties from a manifest
 ########################################################################
@@ -269,8 +290,7 @@ def _class_hook(manifest):
     (for example, only on another branch) can be named in a module's
     ``VAULT_PROPERTY_CLASSES`` with that module's ``vault_properties``."""
     try:
-        cls = getattr(importlib.import_module(manifest["module"]), manifest["class"])
-        return getattr(cls, "vault_properties", None)
+        return getattr(dataset_class(manifest), "vault_properties", None)
     except (ImportError, AttributeError, KeyError):
         pass
     from experiments.qsim import agp

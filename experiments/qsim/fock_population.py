@@ -24,7 +24,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from slab import AttrDict
 
-from experiments.assembled_data import AssembledExperiment
+from experiments.assembled_data import AssembledExperiment, decoded_attrs
 # from experiments.dataset import StorageManSwapDataset  # For the paused builder below.
 from experiments.qsim.floquet_train import FloquetProgram
 from experiments.qsim.multiparity import (
@@ -322,6 +322,7 @@ def assembled_from_h5file(cls, path):
     self = cls.__new__(cls)
     AssembledExperiment.__init__(self, notes="")
     self.data = AttrDict(arrays)
+    self.attrs = decoded_attrs(attrs)
     self.fname = str(path)
     self.manifest_path = Path(path).with_name(attrs["manifest"]) if "manifest" in attrs else None
     return self
