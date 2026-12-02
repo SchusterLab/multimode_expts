@@ -15,6 +15,7 @@ import numpy as np
 from slab import AttrDict
 
 from experiments.characterization_runner import json_plain
+from experiments.assembled_data import decoded_attrs, read_assembled_h5
 from experiments.data_paths import DataPathError, locate
 from experiments.qsim.agp import direction_sector, rms_khz
 from experiments.qsim.agp_ensemble import (
@@ -29,7 +30,7 @@ from experiments.qsim.agp_ensemble_display import (
 from experiments.qsim.fock_population_sequential_ensemble import (
     FockPopulationSequentialEnsembleExperiment,
 )
-from experiments.qsim.fock_population import FockPopulationSetExperiment
+from experiments.qsim.fock_population import FockPopulationSetExperiment, assembled_from_h5file
 from fitting import plot_style
 from fitting.qsim.agp import agp_kernel_weights, cosine_transform_weights, spectrum_frequencies_khz
 from fitting.qsim.agp_metric import (
@@ -101,6 +102,20 @@ class CentralBosonAGPSequentialEnsembleExperiment(CentralBosonAGPEnsembleExperim
     """
 
     child_class = FockPopulationSequentialEnsembleExperiment
+    # What ``analyze()`` reads from the jobs (``_population_data``), and the recorded values;
+    # the HDF5 of a W holds them all, so a W analyzes from that one file (``from_h5file``).
+    POPULATION_KEYS = ("occupations", "ro_stor", "swap_stors", "cycles", "direction",
+                       "disorder_khz", "photon_sector_number", "sector_dimension", "time_us",
+                       "disorder_detunings_mhz", "disorder_frequency_words", "realization_indices",
+                       "readout_labels", "herald_keep", "n_err", "n2_err", "shot_counts",
+                       "n_mean", "n2_mean", "n_mean_corrected", "n2_mean_corrected",
+                       "shot_realization_indices", "disorder_seed", "directions", "ro_stors",
+                       "disorder_patterns")
+    # saved key -> the key of ``frozen_inputs`` (``CentralBosonAGPExperiment._frozen``).
+    RECORDED_KEYS = dict(couplings_mhz="recorded_couplings_mhz",
+                         recorded_kerr_mhz="recorded_kerr_mhz",
+                         multiparity_confusion_matrices="multiparity_confusion_matrices",
+                         calibration_shot_counts="calibration_shot_counts")
 
     def __init__(self, photon_sector_number, direction, swap_stors, cycles,
                  disorder_detunings_mhz, calibration=None, disorder_khz=None,
@@ -162,6 +177,9 @@ class CentralBosonAGPSequentialEnsembleExperiment(CentralBosonAGPEnsembleExperim
         return part
 
     def _population_data(self):
+        if not self.children and self.frozen_inputs is not None:
+            return {key: np.array(value) for key, value in self.frozen_inputs.items()
+                    if key in self.POPULATION_KEYS}
         for child in self.children:
             if "n_err" not in child.data:
                 child.analyze()
@@ -187,8 +205,7 @@ class CentralBosonAGPSequentialEnsembleExperiment(CentralBosonAGPEnsembleExperim
         coupling_mhz = float(np.mean(np.abs(couplings_mhz)))
         default_mu = 1000 * coupling_mhz * (1 + len(self.swap_stors)) / data["sector_dimension"]
         cutoffs_khz = np.atleast_1d(np.asarray(default_mu if mu is None else mu, dtype=float))
-        confusion_matrices = self.children[0].data.get("multiparity_confusion_matrices")
-        counts = sequential_calibration_counts(self.children[0]) if confusion_matrices is not None else None
+        confusion_matrices, counts = self._readout_calibration()
         data.update(ensemble_agp_metric(
             data["time_us"], data["readout_labels"], data["herald_keep"], data["occupations"],
             self.swap_stors, self.ro_stors, self.directions, data["disorder_patterns"],
@@ -225,6 +242,47 @@ class CentralBosonAGPSequentialEnsembleExperiment(CentralBosonAGPEnsembleExperim
         if "agp_metric_representative_storage" in data:
             self.analysis["representative_storage"] = int(data["agp_metric_representative_storage"])
         return self.data
+
+    def _readout_calibration(self):
+        """-> (confusion matrices or None, calibration shot counts or None) of the jobs."""
+        if not self.children:
+            frozen = self.frozen_inputs or {}
+            matrices = frozen.get("multiparity_confusion_matrices")
+            counts = frozen.get("calibration_shot_counts") if matrices is not None else None
+            return matrices, counts
+        matrices = self.children[0].data.get("multiparity_confusion_matrices")
+        counts = sequential_calibration_counts(self.children[0]) if matrices is not None else None
+        return matrices, counts
+
+    @classmethod
+    def from_h5file(cls, path):
+        """-> this W from its HDF5 alone, no job files.
+
+        The HDF5 of a W holds the single-shot labels and the recorded values
+        (``POPULATION_KEYS``, ``RECORDED_KEYS``), so ``analyze()`` works with any
+        settings, bootstrap errors too. ``data`` holds the saved analysis. A file
+        without the labels gives the saved arrays only. Not set from the file: the
+        readout calibration record of the plan (``job_overrides``, ``save``).
+        """
+        arrays, attrs = read_assembled_h5(path)
+        if "readout_labels" not in arrays:
+            return assembled_from_h5file(cls, path)
+        seed = arrays.get("disorder_seed")
+        part = cls(int(arrays["photon_sector_number"]), np.asarray(arrays["directions"]).tolist(),
+                   np.asarray(arrays["swap_stors"]).tolist(), np.asarray(arrays["cycles"]).tolist(),
+                   arrays["disorder_detunings_mhz"], disorder_khz=float(arrays["disorder_khz"]),
+                   disorder_seed=None if seed is None else int(seed),
+                   ro_stors=np.asarray(arrays["ro_stors"]).tolist(),
+                   disorder_patterns=arrays["disorder_patterns"])
+        part.frozen_inputs = {key: arrays[key] for key in cls.POPULATION_KEYS if key in arrays}
+        part.frozen_inputs.update({name: arrays[key] for key, name in cls.RECORDED_KEYS.items()
+                                   if key in arrays})
+        part.data = AttrDict(arrays)
+        part.attrs = decoded_attrs(attrs)
+        part.analysis = part.attrs.get("analysis", {})
+        part.fname = str(path)
+        part.manifest_path = Path(path).with_name(attrs["manifest"]) if "manifest" in attrs else None
+        return part
 
     def analyze_correlations(self, mu=None, background_start_us=None, theory=True, kerr_mhz=None):
         """Re-integrate saved correlations without raw children or bootstrap.

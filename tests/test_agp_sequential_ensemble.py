@@ -206,3 +206,30 @@ def test_notebook_plans_one_joint_scan_with_original_patterns():
     assert len(scan.children) == 2
     for override in scan.children[0].job_overrides():
         np.testing.assert_array_equal(override["disorder_patterns"], PATTERNS)
+
+
+def test_a_w_analyzes_from_its_hdf5_alone(tmp_path):
+    """The HDF5 of a W holds the labels: the same analysis, errors too, without the job files."""
+    scan = planned_scan()
+    runner = SequentialEnsembleRunner(tmp_path / "data")
+    manifest = scan.acquire(runner, "joint_metric", analyze_kwargs=dict(
+        mu=[3., 10.], bootstrap_samples=20, seed=8, background_start_us=0.))
+    for job in (tmp_path / "data").glob("JOB-*.h5"):
+        job.unlink()
+    for part in scan.children:
+        loaded = CentralBosonAGPSequentialEnsembleExperiment.from_h5file(
+            part.manifest_path.with_suffix(".h5"))
+        assert not loaded.children
+        assert loaded.analysis["bootstrap_samples"] == 20
+        loaded.analyze(mu=[3., 10.], bootstrap_samples=20, seed=8, background_start_us=0.)
+        for key in ("agp", "agp_err", "agp_metric", "agp_metric_err", "agp_metric_local",
+                    "agp_metric_local_err", "C_metric", "C1_err", "agp_metric_theory",
+                    "agp_metric_background_subtracted", "calibration_uncertainty_included"):
+            np.testing.assert_allclose(loaded.data[key], part.data[key], atol=1e-14, err_msg=key)
+        assert np.isfinite(loaded.data["agp_err"]).all()
+    # Every W from its file, joined into the scan again: the scan analyzes too.
+    parts = [CentralBosonAGPSequentialEnsembleExperiment.from_h5file(part.manifest_path.with_suffix(".h5"))
+             for part in scan.children]
+    joined = CentralBosonAGPSequentialEnsembleDisorderScan(parts)
+    joined.analyze(mu=[3., 10.], bootstrap_samples=20, seed=8)
+    np.testing.assert_allclose(joined.data["agp_err"], scan.data["agp_err"], atol=1e-14)
