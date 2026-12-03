@@ -68,6 +68,8 @@ One special machine is the measurement PC (`pippin-meas`) that has real hardware
 connections and holds the live runtime files (data, job queue, config versions etc).
 We can refer to this as prod or pippin. Pippin is a Windows machine. As of 2026, python code including this repo lives under `C:\python\` on this machine.
 Data (HDF5 files, logs, etc) live under `C:\experiments\`.
+A nightly task copies the data, the config-version archive and the job DB to the Synology NAS:
+see `docs/data_backup.md` for what has a backup, how to check a run and how to restore.
 There is further an Obsidian vault under Google Drive (`G:\Shared drives\SLab\Multimode\Lab\`) that stores automatically logged measurement summaries and plots.
 
 On prod, we typically use a job server and worker for multi-user job submission. The worker monopolizes hardware connections and executes jobs in sequence.

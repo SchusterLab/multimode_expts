@@ -46,7 +46,8 @@ Rules:
   on the NAS. The data written from 11-09 to 12-02 (101 GiB) was copied on 12-01/02. Check the
   summary line in `C:\experiments\backup_daily.log`: the Task Scheduler result is 0 even when a
   run fails. The old NAS pull (`~/bin/pippin_backup.sh` on slabnas) stays off
-  (`~/bin/pippin_backup.disabled`): the SLAC jump host does not accept its key.
+  (`~/bin/pippin_backup.disabled`): the SLAC jump host does not accept its key. Explainer:
+  `docs/data_backup.md`.
 - **M1 Fock N >= 2 prep (2026-10-28, all users):** with photons in M1 the qubit f state decays
   to g and loses one photon (|f,n> -> |g,n-1>; ~6 us for n=1 at 0.45 mA, ~20x slower at 0.25 mA).
   Physics: vault `Lab/guan/AGP/2026/10/2026-10-28.md`; record: `docs/log/2026-10-28_fock-prep-f-decay.md`.
