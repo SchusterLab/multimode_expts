@@ -68,3 +68,22 @@ def test_window_agp_is_the_exact_finite_window_integral():
     mu = 2 * np.pi * .008
     np.testing.assert_allclose(window_agp([[0.]], [[1.]], .008, .02, 50.),
                                (2 * np.pi * .02)**2 * 50 * np.exp(-mu * 50) / (2 * mu))
+
+
+def test_ensemble_dc_is_the_long_time_average_of_c1():
+    from theory.qsim.agp_ensemble import ensemble_dc, ensemble_metric_prediction
+
+    rng = np.random.default_rng(3)
+    detunings = rng.normal(0, .03, (3, 2))
+    couplings, kerr, directions, swap = [.02, .025], -.01, [0, 4, 7], [4, 7]
+    dc = ensemble_dc(2, detunings, couplings, kerr, directions, swap)
+    times = np.concatenate([[0.], np.sort(rng.uniform(0, 1e7, 40000))])
+    trace = ensemble_metric_prediction(2, detunings, couplings, kerr, directions, swap,
+                                       np.ones((3, 2)), times, [10.])["C1_theory"]
+    np.testing.assert_allclose(trace[:, 1:].mean(axis=1), dc, atol=3e-3)
+    assert (dc < trace[:, 0]).all()
+    # With no couplings every probe is conserved: C1 is all DC.
+    still = ensemble_dc(2, detunings, [0., 0.], kerr, directions, swap)
+    static = ensemble_metric_prediction(2, detunings, [0., 0.], kerr, directions, swap,
+                                        np.ones((3, 2)), [0., 50.], [10.])["C1_theory"]
+    np.testing.assert_allclose(still, static[:, 0], atol=1e-12)

@@ -1,7 +1,7 @@
 """Closed-system predictions for the exact disorder table used in a scan."""
 import numpy as np
 
-from theory.qsim.agp import (probe_values, spectral_agp, spectral_weights,
+from theory.qsim.agp import (probe_values, spectral_agp, spectral_weights, split_dc,
                              two_time_correlation, window_agp)
 from theory.qsim.central_boson import fixed_n_hamiltonian
 
@@ -38,6 +38,28 @@ def ensemble_prediction(photon_number, detunings_mhz, couplings_mhz, kerr_mhz,
                 agp_theory_window=finite_window / realization_count,
                 agp_theory=spectral / realization_count,
                 theory_kerr_mhz=np.asarray(kerr_mhz))
+
+
+def ensemble_dc(photon_number, detunings_mhz, couplings_mhz, kerr_mhz, directions, swap_stors):
+    """-> (directions,) the DC part of the local C1 of each direction, averaged over realizations.
+
+    The DC part is the infinite-time average of the closed-system C1(t): the weight of its
+    zero-frequency terms (``split_dc``). The same probes as ``ensemble_metric_prediction``
+    (direction 0: n_M1 (n_M1 - 1) / 2; a storage: n), so ``C1_theory`` minus this value is
+    the part of the theory with f > 0.
+    """
+    directions, swap_stors = list(directions), list(swap_stors)
+    mode_order = [0, *swap_stors]
+    detunings_mhz = np.asarray(detunings_mhz, dtype=float)
+    total = np.zeros(len(directions))
+    for detunings in detunings_mhz:
+        model = fixed_n_hamiltonian(photon_number, len(swap_stors) + 1, detunings,
+                                    couplings_mhz, kerr_mhz)
+        for index, direction in enumerate(directions):
+            values = probe_values(model.fock_basis, mode_order.index(direction),
+                                  "kerr" if direction == 0 else "number")
+            total[index] += split_dc(*spectral_weights(model, values))[0]
+    return total / len(detunings_mhz)
 
 
 def metric_probe_values(occupations, swap_stors, directions):

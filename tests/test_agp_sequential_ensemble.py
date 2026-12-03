@@ -242,3 +242,38 @@ def test_a_w_analyzes_from_its_hdf5_alone(tmp_path):
     joined = CentralBosonAGPSequentialEnsembleDisorderScan(parts)
     joined.analyze(mu=[3., 10.], bootstrap_samples=20, seed=8)
     np.testing.assert_allclose(joined.data["agp_err"], scan.data["agp_err"], atol=1e-14)
+
+
+def test_subtract_dc_removes_the_fitted_decay_and_the_theory_average(tmp_path):
+    from theory.qsim.agp_ensemble import ensemble_dc, ensemble_metric_prediction
+
+    times = np.linspace(0, 400, 401)
+    oscillation = .05 * np.cos(2 * np.pi * 30 * times / 1000)
+    measured = np.stack([.6 * np.exp(-times / 300) + oscillation,
+                         .3 * np.exp(-times / 900) + oscillation])[None]
+    detunings = .001 * 20 * PATTERNS[None]
+    couplings, kerr = np.array([[.02, .02]]), np.array([-.01])
+    theory = ensemble_metric_prediction(2, detunings[0], couplings[0], kerr[0], [0, 4], [4, 7],
+                                        PATTERNS, times, [10.])["C1_theory"][None]
+    path = tmp_path / "saved_scan.h5"
+    with h5py.File(path, "w") as handle:
+        for key, value in dict(time_us=times, disorder_khz=[20.], directions=[0, 4], swap_stors=[4, 7],
+                               photon_sector_number=2, agp_mu=[10.], C1=measured,
+                               C1_corrected=measured, C1_err=np.full(measured.shape, .01),
+                               C1_theory=theory, disorder_detunings_mhz=detunings,
+                               couplings_mhz=couplings, recorded_kerr_mhz=kerr).items():
+            handle.create_dataset(key, data=value)
+    scan = CentralBosonAGPSequentialEnsembleDisorderScan.from_h5file(path)
+    data = scan.subtract_dc(start_us=0.)
+    np.testing.assert_allclose(data["C1_background_rate_per_us"][0], [1 / 300, 1 / 900], rtol=.02)
+    np.testing.assert_allclose(data["C1_connected"][0], oscillation[None].repeat(2, 0), atol=.01)
+    dc = ensemble_dc(2, detunings[0], couplings[0], kerr[0], [0, 4], [4, 7])
+    np.testing.assert_allclose(data["C1_theory_dc"][0], dc)
+    np.testing.assert_allclose(data["C1_theory_connected"], theory - dc[None, :, None])
+    figure, axes = scan.display_spectrum(mu=[], window="raw", max_khz=100, connected=True)
+    measured_line = axes[0, 1].lines[0]
+    peak = np.argmax(measured_line.get_ydata())
+    assert measured_line.get_xdata()[peak] == pytest.approx(30, abs=2.5)
+    matplotlib.pyplot.close(figure)
+    with pytest.raises(ValueError, match="subtract_dc"):
+        CentralBosonAGPSequentialEnsembleDisorderScan.from_h5file(path).display_spectrum(connected=True)

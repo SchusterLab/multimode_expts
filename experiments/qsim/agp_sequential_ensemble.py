@@ -32,11 +32,12 @@ from experiments.qsim.fock_population_sequential_ensemble import (
 )
 from experiments.qsim.fock_population import FockPopulationSetExperiment, assembled_from_h5file
 from fitting import plot_style
-from fitting.qsim.agp import agp_kernel_weights, cosine_transform_weights, spectrum_frequencies_khz
+from fitting.qsim.agp import (agp_kernel_weights, cosine_transform_weights, spectrum_frequencies_khz,
+                              subtract_background)
 from fitting.qsim.agp_metric import (
     _eigensystem, _integrate_correlations, background_subtracted_metric, ensemble_agp_metric,
 )
-from theory.qsim.agp_ensemble import ensemble_metric_prediction
+from theory.qsim.agp_ensemble import ensemble_dc, ensemble_metric_prediction
 
 
 def resolve_disorder_patterns(detunings_mhz, disorder_khz, patterns):
@@ -418,14 +419,55 @@ class CentralBosonAGPSequentialEnsembleDisorderScan(CentralBosonAGPEnsembleDisor
         with plt.style.context(["default", {"font.size": 14}]):
             return sequential_agp_display(self, mu=mu, theory=theory)
 
+    def subtract_dc(self, start_us, raw=False, theory=True):
+        """Remove the DC part of every C1(W, direction): measured and closed system. -> data.
+
+        Measured: the fit A exp(-rate t) for t >= ``start_us`` (``subtract_background``,
+        weighted by ``C1_err``) is the DC part damped by loss; ``C1_connected`` is C1 minus it
+        (``C1_corrected`` unless ``raw``). Also ``C1_background_amplitude``,
+        ``C1_background_rate_per_us`` and ``C1_background_start_us``. A fit that fails, or
+        gives no finite decay, leaves NaN in ``C1_connected``. Closed system (with
+        ``C1_theory``): ``C1_theory_dc``, the infinite-time average (``ensemble_dc``, at the
+        recorded couplings and Kerr of each W), and ``C1_theory_connected`` = C1_theory minus
+        it. Works on the saved arrays; no jobs.
+        """
+        data = self.data
+        key = "C1" if raw or "C1_corrected" not in data else "C1_corrected"
+        times = np.asarray(data["time_us"])
+        measured = np.asarray(data[key], dtype=float)
+        connected = np.full(measured.shape, np.nan)
+        amplitude, rate = np.full(measured.shape[:2], np.nan), np.full(measured.shape[:2], np.nan)
+        for index in np.ndindex(*measured.shape[:2]):
+            label = f"W = {float(data['disorder_khz'][index[0]]):g} kHz, direction {data['directions'][index[1]]}"
+            try:
+                trace, fit = subtract_background(times, measured[index], data["C1_err"][index], start_us)
+            except (RuntimeError, ValueError) as error:
+                warnings.warn(f"{label}: background fit failed: {error}", stacklevel=2)
+                continue
+            if not (np.isfinite([fit["amplitude"], fit["rate_per_us"]]).all() and fit["rate_per_us"] > 0):
+                warnings.warn(f"{label}: background fit is not a finite decay", stacklevel=2)
+                continue
+            connected[index], amplitude[index], rate[index] = trace, fit["amplitude"], fit["rate_per_us"]
+        data.update(C1_connected=connected, C1_background_amplitude=amplitude,
+                    C1_background_rate_per_us=rate, C1_background_start_us=np.asarray(float(start_us)))
+        if theory and "C1_theory" in data:
+            dc = np.array([ensemble_dc(int(data["photon_sector_number"]), data["disorder_detunings_mhz"][row],
+                                       data["couplings_mhz"][row], float(data["recorded_kerr_mhz"][row]),
+                                       data["directions"], data["swap_stors"])
+                           for row in range(len(data["disorder_khz"]))])
+            data.update(C1_theory_dc=dc, C1_theory_connected=np.asarray(data["C1_theory"]) - dc[..., None])
+        return data
+
     def display_correlation(self, raw=False):
         """C_1 per W and direction (the sequential ``display_traces`` of ``main``)."""
         return sequential_traces_display(self, raw=raw)
 
     def display_spectrum(self, mu=None, directions=None, window="hann", max_khz=None,
-                         raw=False, theory=True, log=False):
+                         raw=False, theory=True, log=False, connected=False):
         """Transform saved C1(W, direction, time), without raw JOBs or reanalysis.
 
+        ``connected``: the spectra of C1 with its DC part removed (``subtract_dc`` first):
+        the measured fit A exp(-rate t) and the theory's infinite-time average.
         ``log``: |S(f)| on log-log axes, f > 0 only, with a dotted line at 2/T.
         This shows the spectrum over all decades: the 1/f^2 tail of a slowly
         decaying DC part, the features above it, and the shot-noise floor.
@@ -449,9 +491,14 @@ class CentralBosonAGPSequentialEnsembleDisorderScan(CentralBosonAGPEnsembleDisor
         frequencies = frequencies[(frequencies <= frequency_limit) & ((frequencies > 0) | (not log))]
         transform = cosine_transform_weights(times, frequencies / 1000, window) / 1000
         key = "C1" if raw or "C1_corrected" not in data else "C1_corrected"
+        theory_key = "C1_theory"
+        if connected:
+            if "C1_connected" not in data:
+                raise ValueError("run subtract_dc(start_us) first")
+            key, theory_key = "C1_connected", "C1_theory_connected"
         measured_spectra = data[key][:, direction_indices, :] @ transform.T
-        theory_spectra = (data["C1_theory"][:, direction_indices, :] @ transform.T
-                          if theory and "C1_theory" in data else None)
+        theory_spectra = (data[theory_key][:, direction_indices, :] @ transform.T
+                          if theory and theory_key in data else None)
         cutoffs = self.shown_cutoffs(mu)
         with plt.style.context("default"):
             figure, axes = plt.subplots(
@@ -492,7 +539,7 @@ class CentralBosonAGPSequentialEnsembleDisorderScan(CentralBosonAGPEnsembleDisor
                             other_handles, other_labels = filter_axis.get_legend_handles_labels()
                             handles, labels = handles + other_handles, labels + other_labels
                         axis.legend(handles, labels, fontsize=7, ncol=2)
-            kind = "raw" if key == "C1" else "confusion corrected"
+            kind = ("DC removed" if connected else "raw" if key == "C1" else "confusion corrected")
             probe = ("Kerr" if selected_directions[0] == 0 else f"Storage {selected_directions[0]}")
             title = f"{probe} C1" if len(selected_directions) == 1 else "C1"
             figure.suptitle(f"{title} spectrum, {kind}, {window} window; "
