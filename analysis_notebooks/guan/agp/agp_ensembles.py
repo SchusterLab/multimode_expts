@@ -134,3 +134,23 @@ for name, scan in scans.items():
     figure, axes = scan.display_spectrum(directions=[0, 4, 7] if name != "k3" else [0, 1, 5],
                                          mu=[], max_khz=200, log=True)
     figure.suptitle(f"{name}: |S(f)|, no DC removal")
+
+# %% [markdown]
+# ## 7. Spectra with the DC part removed
+#
+# `subtract_dc(start_us)`: measured C1 minus a fit A exp(-rate t) for t >= start_us (the start
+# of the saved analysis of each scan: 30 us for k3, 10 us for k28 and k28_long); theory C1 minus
+# its infinite-time average over the 500 patterns. Then the same log-log display.
+
+# %%
+for name, scan in scans.items():
+    scan.subtract_dc(start_us=scan.attrs["analysis"]["background_start_us"])
+    figure, axes = scan.display_spectrum(directions=[0, 4, 7] if name != "k3" else [0, 1, 5],
+                                         mu=[], max_khz=200, log=True, connected=True)
+    figure.suptitle(f"{name}: |S(f)|, DC removed")
+
+# %% [markdown]
+# The fitted lifetimes 1 / rate (us), W x direction:
+
+# %%
+{name: np.round(1 / scan.data["C1_background_rate_per_us"]) for name, scan in scans.items()}
