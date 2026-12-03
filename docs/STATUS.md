@@ -1,7 +1,7 @@
 # Where things stand
 
-**Last updated: 2026-12-01** (descriptions of branches and worktrees removed: use `git worktree list`
-and `git branch`; 11-13: M1 Fock prep follow-up; 11-10: `C:\experiments` emptied, test failures, branch clean-up; 11-03: required names for assembled data sets; 10-28: M1 Fock prep item; 10-24: `theory/` package and the jonginn AGP item; AGP layers as of
+**Last updated: 2026-12-02** (nightly NAS backup is a push from pippin; 12-01: descriptions of
+branches and worktrees removed: use `git worktree list` and `git branch`; 11-13: M1 Fock prep follow-up; 11-10: `C:\experiments` emptied, test failures, branch clean-up; 11-03: required names for assembled data sets; 10-28: M1 Fock prep item; 10-24: `theory/` package and the jonginn AGP item; AGP layers as of
 2026-10-23; the rest as of 2026-10-15). This file holds only what is
 shared across themes: the branch rules and the cross-theme items. Each theme has its own status
 file under `docs/status/`; read the one for your work. What happened, and why, is in `docs/log/`.
@@ -37,9 +37,16 @@ Rules:
   `260818_qsim_spectroscopy`, `260526_qsim_darkmode`, `260814_qsim_encspec`). Other analysis on
   pippin that loads old folders (data-set registries in `analysis_notebooks/datasets/`,
   notebooks) needs its files copied back the same way. New jobs are not affected: the station
-  makes its folders again for each job. The nightly backup is paused
-  (`~/bin/pippin_backup.disabled` on slabnas, since 11-09): new data has no NAS copy until that
-  file is deleted. Record: `docs/log/2026-11-10_housekeeping-merge.md`.
+  makes its folders again for each job. The nightly backup was paused from 11-09 to 12-02 (see
+  the next item). Record: `docs/log/2026-11-10_housekeeping-merge.md`.
+- **The nightly NAS backup is a push from pippin (since 2026-12-02, all users).** The Windows
+  Task Scheduler task `Multimode NAS backup` runs `tools/backup_to_nas.py` at 00:00 if slab is
+  logged on. It copies `C:\experiments`, the config-version archive, a snapshot of `jobs.db` and
+  the retired job DBs to the same NAS folders as before, copy only: files deleted on pippin stay
+  on the NAS. The data written from 11-09 to 12-02 (101 GiB) was copied on 12-01/02. Check the
+  summary line in `C:\experiments\backup_daily.log`: the Task Scheduler result is 0 even when a
+  run fails. The old NAS pull (`~/bin/pippin_backup.sh` on slabnas) stays off
+  (`~/bin/pippin_backup.disabled`): the SLAC jump host does not accept its key.
 - **M1 Fock N >= 2 prep (2026-10-28, all users):** with photons in M1 the qubit f state decays
   to g and loses one photon (|f,n> -> |g,n-1>; ~6 us for n=1 at 0.45 mA, ~20x slower at 0.25 mA).
   Physics: vault `Lab/guan/AGP/2026/10/2026-10-28.md`; record: `docs/log/2026-10-28_fock-prep-f-decay.md`.
