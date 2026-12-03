@@ -79,3 +79,43 @@ pd.DataFrame({name: {key: value for key, value in scan.attrs.items() if key != "
 
 # %%
 pd.DataFrame({name: scan.attrs.get("analysis", {}) for name, scan in scans.items()})
+
+# %% [markdown]
+# ## 5. Time traces against the closed-system theory
+#
+# The top-level files have no theory traces: they come from a re-integration of the saved
+# correlations, which drops them. Each W file has `C1_theory` (from its original analysis,
+# at the recorded Kerr), so read that one array from each W file in the scan manifest
+# (about 2 s per file over SMB). The check: the W file has the same `C1_corrected` as the scan.
+
+# %%
+import h5py
+import numpy as np
+from pathlib import Path
+
+from experiments.assembled_data import read_manifest
+
+for name, scan in scans.items():
+    theory, largest = {}, 0.
+    for index, path in enumerate(read_manifest(scan.manifest_path)["raw_files"]):
+        with h5py.File(Path(path).with_suffix(".h5"), "r") as handle:
+            theory[float(handle["disorder_khz"][()])] = handle["C1_theory"][()]
+            largest = max(largest, np.nanmax(np.abs(handle["C1_corrected"][()]
+                                                     - scan.data["C1_corrected"][index])))
+    scan.data["C1_theory"] = np.stack([theory[float(w)] for w in scan.data["disorder_khz"]])
+    print(f"{name}: {len(theory)} W files, max |C1 (W file) - C1 (scan)| = {largest:.1e}")
+
+# %%
+for name, scan in scans.items():
+    figure, axes = scan.display_correlation()
+    figure.suptitle(f"{name}: C1(t), corrected (blue), closed system (dashed)")
+
+# %% [markdown]
+# Measured over theory: at t = 0 (mean over W), and over the last 20 points (W x direction).
+
+# %%
+for name, scan in scans.items():
+    measured, closed = scan.data["C1_corrected"], scan.data["C1_theory"]
+    print(name, "window", round(float(scan.data["time_us"][-1])), "us")
+    print("  t = 0:", np.round((measured[:, :, 0] / closed[:, :, 0]).mean(0), 3))
+    print("  late:\n", np.round(measured[:, :, -20:].mean(-1) / closed[:, :, -20:].mean(-1), 2))
