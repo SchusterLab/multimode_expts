@@ -174,6 +174,15 @@ def test_saved_scan_spectrum_resolves_each_direction_without_reanalysis(tmp_path
     assert axes.shape == (2, 1)
     assert all(len(axis.lines) == 1 for axis in axes.flat)
     matplotlib.pyplot.close(figure)
+    figure, axes = scan.display_spectrum(mu=[10.], window="raw", max_khz=100, raw=raw, log=True)
+    for index, axis in np.ndenumerate(axes):
+        measured, theory = axis.lines[:2]
+        assert axis.get_xscale() == axis.get_yscale() == "log"
+        assert measured.get_xdata().min() > 0 and (measured.get_ydata() >= 0).all()
+        maximum = np.argmax(measured.get_ydata())
+        assert measured.get_xdata()[maximum] == pytest.approx(peak_frequencies[index])
+        assert theory.get_ydata()[maximum] == pytest.approx(.36)
+    matplotlib.pyplot.close(figure)
 
 
 def test_mismatched_patterns_do_not_silently_change_disorder_direction(tmp_path):

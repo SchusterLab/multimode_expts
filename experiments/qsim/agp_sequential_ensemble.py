@@ -423,8 +423,12 @@ class CentralBosonAGPSequentialEnsembleDisorderScan(CentralBosonAGPEnsembleDisor
         return sequential_traces_display(self, raw=raw)
 
     def display_spectrum(self, mu=None, directions=None, window="hann", max_khz=None,
-                         raw=False, theory=True):
+                         raw=False, theory=True, log=False):
         """Transform saved C1(W, direction, time), without raw JOBs or reanalysis.
+
+        ``log``: |S(f)| on log-log axes, f > 0 only, with a dotted line at 2/T.
+        This shows the spectrum over all decades: the 1/f^2 tail of a slowly
+        decaying DC part, the features above it, and the shot-noise floor.
 
         Rows are W and columns are local probe directions (0 denotes Kerr).
         Theory uses its saved correlator with the identical window and grid.
@@ -442,7 +446,7 @@ class CentralBosonAGPSequentialEnsembleDisorderScan(CentralBosonAGPEnsembleDisor
         times = data["time_us"]
         frequencies = spectrum_frequencies_khz(times)
         frequency_limit = frequencies[-1] if max_khz is None else min(max_khz, frequencies[-1])
-        frequencies = frequencies[frequencies <= frequency_limit]
+        frequencies = frequencies[(frequencies <= frequency_limit) & ((frequencies > 0) | (not log))]
         transform = cosine_transform_weights(times, frequencies / 1000, window) / 1000
         key = "C1" if raw or "C1_corrected" not in data else "C1_corrected"
         measured_spectra = data[key][:, direction_indices, :] @ transform.T
@@ -457,13 +461,17 @@ class CentralBosonAGPSequentialEnsembleDisorderScan(CentralBosonAGPEnsembleDisor
             for row, strength in enumerate(data["disorder_khz"]):
                 for column, direction in enumerate(selected_directions):
                     axis = axes[row, column]
-                    axis.plot(frequencies, measured_spectra[row, column], lw=1, label="measured")
+                    shown = np.abs if log else (lambda values: values)
+                    axis.plot(frequencies, shown(measured_spectra[row, column]), lw=1, label="measured")
                     if theory_spectra is not None:
-                        axis.plot(frequencies, theory_spectra[row, column], "k--", lw=1,
+                        axis.plot(frequencies, shown(theory_spectra[row, column]), "k--", lw=1,
                                   label="closed system, same window")
+                    if log:
+                        axis.set(xscale="log", yscale="log")
+                        axis.axvline(2000 / times[-1], color="gray", ls=":", lw=1, label="2/T")
                     probe_name = "Kerr" if direction == 0 else f"Storage {direction}"
-                    axis.set_xlim(0, frequency_limit)
-                    axis.set_ylabel(f"W = {strength:g} kHz\nS (1/kHz)", fontsize=8)
+                    axis.set_xlim(frequencies[0] if log else 0, frequency_limit)
+                    axis.set_ylabel(f"W = {strength:g} kHz\n{'|S|' if log else 'S'} (1/kHz)", fontsize=8)
                     if row == 0 and len(selected_directions) > 1:
                         axis.set_title(probe_name, fontsize=10)
                     if row == len(axes) - 1:
@@ -476,7 +484,8 @@ class CentralBosonAGPSequentialEnsembleDisorderScan(CentralBosonAGPEnsembleDisor
                                              label=rf"filter, $\mu={cutoff:g}$ kHz")
                         low, high = axis.get_ylim()
                         filter_axis.set(
-                            ylim=(1.05 * min(low, 0) / max(high, 1e-12), 1.05), yticks=[])
+                            ylim=(0, 1.05) if log else (1.05 * min(low, 0) / max(high, 1e-12), 1.05),
+                            yticks=[])
                     if row == column == 0:
                         handles, labels = axis.get_legend_handles_labels()
                         if len(cutoffs):

@@ -119,3 +119,18 @@ for name, scan in scans.items():
     print(name, "window", round(float(scan.data["time_us"][-1])), "us")
     print("  t = 0:", np.round((measured[:, :, 0] / closed[:, :, 0]).mean(0), 3))
     print("  late:\n", np.round(measured[:, :, -20:].mean(-1) / closed[:, :, -20:].mean(-1), 2))
+
+# %% [markdown]
+# ## 6. Spectra on log-log axes, no DC removal
+#
+# |S(f)|, the cosine transform of C1 (Hann window), measured and closed system over the same
+# window; dotted line at 2/T. Above about 20 kHz the measured spectrum follows the theory.
+# Below that, the slow decay A exp(-t/tau) of the DC part adds a Lorentzian tail,
+# about 4A / (tau (2 pi f)^2): about 1.5e-3 per kHz at 7 kHz for A = 0.6, tau = 0.8 ms. It
+# fills in the dips of the theory at the level-spacing scale (8-15 kHz).
+
+# %%
+for name, scan in scans.items():
+    figure, axes = scan.display_spectrum(directions=[0, 4, 7] if name != "k3" else [0, 1, 5],
+                                         mu=[], max_khz=200, log=True)
+    figure.suptitle(f"{name}: |S(f)|, no DC removal")
