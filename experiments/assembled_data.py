@@ -296,6 +296,45 @@ class AssembledExperiment:
         """-> extra ``from_children`` keyword arguments read from a manifest."""
         return {}
 
+    @classmethod
+    def from_h5file(cls, path):
+        """-> the data set from its assembled HDF5 and its manifest, without the job files.
+
+        One HDF5 and one YAML, so seconds instead of minutes over SMB. ``data``
+        holds the saved arrays and ``attrs`` the saved attributes (JSON ones
+        decoded). From the manifest beside it (``attrs["manifest"]``), if it is
+        there: ``job_ids``, ``notes``, ``parameters``, and each parameter as an
+        attribute of the same name, as ``__init__`` sets most of them. There
+        are no ``children``, so an ``analyze()`` or ``display()`` that reads
+        the jobs does not work; one that reads only saved arrays does. A
+        subclass that saves its analysis inputs overrides this (for example
+        ``CentralBosonAGPDisorderScan.from_h5file``).
+        """
+        from slab import AttrDict
+
+        path = Path(path)
+        arrays, attrs = read_assembled_h5(path)
+        self = cls.__new__(cls)
+        AssembledExperiment.__init__(self)
+        self.data = AttrDict(arrays)
+        self.attrs = decoded_attrs(attrs)
+        self.fname = str(path)
+        self.parameters = {}
+        name = self.attrs.get("manifest")
+        self.manifest_path = path.with_name(name) if name else None
+        if self.manifest_path is not None and self.manifest_path.is_file():
+            with open(self.manifest_path, encoding="utf-8") as handle:
+                manifest = yaml.safe_load(handle) or {}
+            if manifest.get("class", cls.__name__) != cls.__name__:
+                raise ValueError(f"{self.manifest_path} is a {manifest['class']} manifest")
+            self.job_ids = list(manifest.get("job_ids") or [])
+            self.notes = manifest.get("notes") or ""
+            self.parameters = dict(manifest.get("parameters") or {})
+            for key, value in self.parameters.items():
+                if not hasattr(self, key):
+                    setattr(self, key, value)
+        return self
+
     def save(self, name, directory=None, notes=None):
         """Write ``<Class>_<name>.yaml`` (manifest) and ``.h5``. -> the manifest path.
 
