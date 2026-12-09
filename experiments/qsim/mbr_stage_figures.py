@@ -254,3 +254,142 @@ def spectrum_stage_figures(data):
                 continue
             results.append((name, CAPTIONS[name], make(data)))
     return results
+
+
+# --------------------------------------------------------------------------
+# Disorder ensembles (MBRDisorderEnsembleExperiment): stages D0 to D10.
+# --------------------------------------------------------------------------
+
+def _retitle(figure, prefix):
+    if figure._suptitle is not None:
+        figure._suptitle.set_text(f"{prefix}{figure._suptitle.get_text()}")
+    return figure
+
+
+def figure_disorder(expt):
+    """D0: the onsite detuning of each storage mode, per realization."""
+    data, saved = expt.data, expt.saved
+    onsite_kHz = -1e3 * np.asarray(saved["detunings"], dtype=float)
+    labels = np.asarray(saved["realization"]).tolist()
+    modes = len(onsite_kHz[0])
+    names = list(expt.attrs.get("mode_labels") or [])[1:] or [f"S{i + 1}" for i in range(modes)]
+    figure, axis = plt.subplots(figsize=(7, 2.8), constrained_layout=True)
+    for mode in range(modes):
+        axis.plot(labels, onsite_kHz[:, mode], "o-", ms=4, lw=0.8,
+                  color=plot_style.MODE_COLORS.get(names[mode], MEASURED), label=names[mode])
+    axis.axhline(0, color=plot_style.GRID, lw=0.6)
+    axis.set(xlabel="realization", ylabel="onsite detuning (kHz)", xticks=labels)
+    axis.legend(fontsize=7, ncol=modes)
+    rms = np.sqrt(np.mean(onsite_kHz ** 2, axis=1))
+    plot_style.suptitle(figure, f"Disorder: onsite detuning per storage mode; RMS over modes "
+                                f"{np.min(rms):.1f} to {np.max(rms):.1f} kHz")
+    return figure
+
+
+def figure_pole_fit(part, label):
+    """D6: the Matrix Pencil fit of one realization: A / A(0) measured and fitted, per row."""
+    rows = _rows(part)
+    times = np.asarray(part.spectrum.time_us)
+    figure, axes = _grid(len(rows), 2, width=3.6, height=1.4)
+    for axis_row, row in zip(axes, rows):
+        A, fit = part.reconstruction.A[row], part.mpm_fitted_A[row]
+        for axis, take in zip(axis_row, (np.real, np.imag)):
+            axis.plot(times, take(A / A[0]), color=BEFORE, lw=1.6, label="measured")
+            axis.plot(times, take(fit / A[0]), color=MEASURED, lw=1.0, label="pole fit")
+            axis.axhline(0, color=plot_style.GRID, lw=0.6)
+        axis_row[0].set_ylabel(f"{_label(part, row)}\nA / A(0)")
+    axes[0, 0].set_title("Re", fontsize=8)
+    axes[0, 1].set_title("Im", fontsize=8)
+    axes[0, 0].legend(fontsize=6, loc="upper right")
+    for axis in axes[-1]:
+        axis.set_xlabel("time (us)")
+    plot_style.suptitle(figure, f"r={label}: Matrix Pencil fit (blue) of the measured return (gray)")
+    return figure
+
+
+def figure_level_match(expt):
+    """D7: the poles of each realization against its theory levels; matched pairs joined."""
+    records = [r for r in expt.data.realizations if "error" not in r and "match" in r]
+    figure, axes = plt.subplots(len(records), 1, squeeze=False, sharex=True,
+                                figsize=(8, 0.75 * len(records) + 1.0), constrained_layout=True)
+    for axis, record in zip(axes[:, 0], records):
+        poles, theory, match = 1e3 * record.poles_MHz, 1e3 * record.theory_levels_MHz, record.match
+        axis.vlines(theory, 0.1, 0.9, color=THEORY, lw=1.0)
+        axis.vlines(poles, -0.9, -0.1, color=MEASURED, lw=1.0)
+        for pole, level in zip(match.pole_rows, match.theory_rows):
+            axis.plot([poles[pole], theory[level]], [-0.1, 0.1], color=plot_style.MUTED, lw=0.6)
+        axis.set_ylim(-1, 1)
+        axis.set_yticks([])
+        axis.set_ylabel(f"r={record.realization}\n{match.matched_count}/{len(theory)}",
+                        rotation=0, ha="right", va="center", fontsize=7)
+    axes[-1, 0].set_xlabel("level (kHz)")
+    tolerance = 1e3 * records[0].match.tolerance_MHz if records else float("nan")
+    plot_style.suptitle(figure, f"Level match: poles (blue) and theory levels (orange), matched "
+                                f"within {tolerance:.2f} kHz (gray)")
+    return figure
+
+
+def figure_gap_ratios(expt):
+    """D8: per realization, the adjacent-gap ratios of the poles and of the theory levels."""
+    records = [r for r in expt.data.realizations if "error" not in r]
+    columns = min(len(records), 5)
+    count = -(-len(records) // columns)
+    figure, axes = plt.subplots(count, columns, squeeze=False, sharey=True,
+                                figsize=(2.2 * columns + 0.8, 1.6 * count + 0.9), constrained_layout=True)
+    for axis in axes.ravel()[len(records):]:
+        axis.set_visible(False)
+    for axis, record in zip(axes.ravel(), records):
+        axis.plot(record.theory_ratios, "o", ms=3, color=THEORY, label="theory")
+        if record.measured_ratios is not None:
+            axis.plot(record.measured_ratios, "o", ms=3, color=MEASURED, label="measured")
+        axis.set_title(f"r={record.realization}", fontsize=8)
+        axis.set_ylim(0, 1)
+    axes[0, 0].set_ylabel("gap ratio")
+    axes[0, 0].legend(fontsize=6)
+    plot_style.suptitle(figure, f"Gap ratios per realization, by level index, after {expt.data.trim_count} "
+                                f"levels cut at each edge")
+    return figure
+
+
+DISORDER_CAPTIONS = dict(
+    part_readout=r"Realization $r_0$ (the first): " + CAPTIONS["readout"],
+    part_quadratures=r"Realization $r_0$: " + CAPTIONS["quadratures"],
+    part_time_domain=r"Realization $r_0$: " + CAPTIONS["time_domain"],
+    part_local_spectra=r"Realization $r_0$: " + CAPTIONS["local_spectra"],
+    disorder=r"The onsite detuning of each storage mode in each realization (the drawn disorder "
+             r"pattern, $-\Delta$ of the part's detunings).",
+    pole_fit=r"Realization $r_0$: the Matrix Pencil fit of each return, against the measured "
+             r"return, real and imaginary parts. The poles of the fit are the measured levels.",
+    level_match=r"The poles of each realization against the theory levels of its fixed-$N$ "
+                r"Hamiltonian. A pole matches a level within the tolerance (one assignment "
+                r"that minimizes the error); the label gives matched / levels.",
+    gap_ratios=r"The adjacent-gap ratios $\tilde r_n = \min(s_n, s_{n+1})/\max(s_n, s_{n+1})$ of "
+               r"the poles and of the theory levels, per realization, after the edge cut.",
+    pooled=r"The pooled gap ratios of all realizations against theory, Poisson and GOE, the mean "
+           r"per realization and, for a complete basis, the spectral form factor "
+           r"(`display()` of the class).",
+)
+
+
+def disorder_stage_figures(expt):
+    """-> [(name, caption, figure)] for the stages that ``expt.data`` has, in processing order."""
+    data, results = expt.data, []
+    labels = [r.realization for r in data.realizations]
+    with plot_style.context():
+        if data.get("parts"):
+            first, label = data.parts[0], labels[0]
+            for name, make in FIGURES:
+                if name in ("phase_frame", "sum"):
+                    continue
+                if name == "readout" and "Pe" not in first.acquired_reconstruction:
+                    continue
+                results.append((f"part_{name}", DISORDER_CAPTIONS[f"part_{name}"],
+                                _retitle(make(first), f"r={label}: ")))
+        results.append(("disorder", DISORDER_CAPTIONS["disorder"], figure_disorder(expt)))
+        if data.get("parts") and "mpm_fitted_A" in data.parts[0]:
+            results.append(("pole_fit", DISORDER_CAPTIONS["pole_fit"], figure_pole_fit(data.parts[0], labels[0])))
+        if any("match" in r for r in data.realizations):
+            results.append(("level_match", DISORDER_CAPTIONS["level_match"], figure_level_match(expt)))
+        results.append(("gap_ratios", DISORDER_CAPTIONS["gap_ratios"], figure_gap_ratios(expt)))
+        results.append(("pooled", DISORDER_CAPTIONS["pooled"], expt.display()))
+    return results

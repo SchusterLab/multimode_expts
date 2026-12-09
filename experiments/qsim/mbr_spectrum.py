@@ -460,14 +460,25 @@ class MBRSpectrumExperiment(AssembledExperiment):
     def from_h5file(cls, path):
         """-> the spectrum from its top-level HDF5 alone, with ``data`` as ``analyze()`` leaves it.
 
-        The reconstructions come from the saved ``acquired_A`` and ``A``; the spectrum and the
-        theory are computed again from ``A`` (:func:`fitting.qsim.mbr_spectrum.analyze_spectrum`,
-        fast), and must agree with the saved ``measured_local`` (and the saved theory, if the
-        file has it). So ``display()`` and :meth:`stage_figures` work without the job files.
-        The flat saved arrays stay in ``saved``.
+        See :meth:`data_from_saved`. So ``display()`` and :meth:`stage_figures` work without the
+        job files. The flat saved arrays stay in ``saved``.
         """
         self = super().from_h5file(path)
-        saved, attrs = self.data, self.attrs
+        self.saved = self.data
+        self.data = cls.data_from_saved(self.saved, self.attrs, where=path)
+        self.occupations = self.data.reconstruction.occupations
+        return self
+
+    @classmethod
+    def data_from_saved(cls, saved, attrs, where=""):
+        """-> ``data`` as ``analyze()`` leaves it, from the saved arrays and attributes.
+
+        The reconstructions come from the saved ``acquired_A`` and ``A``; the spectrum and the
+        theory are computed again from ``A`` (:func:`fitting.qsim.mbr_spectrum.analyze_spectrum`,
+        fast), and must agree with the saved ``measured_local`` and theory, where the arrays are
+        there (``ValueError`` names ``where`` otherwise). The disorder ensemble calls it for each
+        part, with the part's arrays.
+        """
         occupations = [tuple(int(n) for n in row) for row in saved["occupations"]]
         cycles = np.asarray(saved["cycles"])
 
@@ -492,10 +503,9 @@ class MBRSpectrumExperiment(AssembledExperiment):
             attrs.get("fft_window", "raw"), int(attrs.get("zero_padding", 1)))
         for key in ("measured_local", *cls.SPECTRUM_KEYS):
             if key in saved and not np.allclose(spectrum[key], saved[key], rtol=1e-9, atol=1e-12):
-                raise ValueError(f"{path}: {key} computed from A differs from the saved one")
+                raise ValueError(f"{where}: {key} computed from A differs from the saved one")
         played = saved.get("played_phase_per_cycle_deg")
-        self.saved = saved
-        self.data = AttrDict(dict(
+        data = AttrDict(dict(
             calibration=None if "calibration_phase_mod180" not in saved else dict(
                 occupations=[tuple(int(n) for n in o) for o in saved["calibration_occupations"]],
                 phase_mod180=saved["calibration_phase_mod180"],
@@ -514,15 +524,15 @@ class MBRSpectrumExperiment(AssembledExperiment):
             analyzer_phase_application_sign=attrs.get("analyzer_phase_application_sign"),
             spectrum_method=attrs.get("spectrum_method", "fft"),
         ))
-        self.data.correction = self.data.saved_correction
-        self.occupations = occupations
-        return self
+        data.correction = data.saved_correction
+        return data
 
     @staticmethod
-    def rebuild_settings(attrs):
-        """-> the ``analyze()`` keywords that made a saved file (its attributes), for a rebuild
-        (``tools/rebuild_assembled.py``). Matrix Pencil options are not saved, so a Matrix
-        Pencil file is refused."""
+    def rebuild_settings(saved):
+        """-> the ``analyze()`` keywords that made a saved file (``saved``: from ``from_h5file``),
+        for a rebuild (``tools/rebuild_assembled.py``). Matrix Pencil options are not saved, so
+        a Matrix Pencil file is refused."""
+        attrs = saved.attrs
         if attrs.get("spectrum_method", "fft") != "fft":
             raise ValueError("the Matrix Pencil options are not in the file; rebuild by hand")
         settings = dict(phase_frame=attrs.get("phase_frame", "as_acquired"),

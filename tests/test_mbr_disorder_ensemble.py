@@ -291,3 +291,49 @@ def test_station_floquet_hardware_runs_on_a_mock_station():
     timing = station_floquet_hardware(st, SWAP_STORS, 10)
     assert timing.floquet_cycle_us > 0 and timing.physical_kerr_MHz <= 0
     assert np.asarray(timing.couplings_MHz).shape == (len(SWAP_STORS),)
+
+
+def test_the_top_level_file_alone_gives_every_stage(diagonal_disorder, tmp_path, monkeypatch):
+    """from_h5file rebuilds the realizations, the pooled statistics and each part's spectrum
+    data from the HDF5 only (no part or job file); a file whose level match does not follow
+    from its saved poles is refused."""
+    import shutil
+
+    data = diagonal_disorder.analyze()
+    manifest = Path(diagonal_disorder.save("alone", directory=tmp_path / "saved"))
+    alone = tmp_path / "alone"
+    alone.mkdir()
+    for path in (manifest, manifest.with_suffix(".h5")):
+        shutil.copy(path, alone / path.name)
+    h5 = alone / manifest.with_suffix(".h5").name
+
+    opened, real_file = [], h5py.File
+    monkeypatch.setattr(h5py, "File", lambda name, *a, **k: opened.append(Path(name).name) or real_file(name, *a, **k))
+    loaded = MBRDisorderEnsembleExperiment.from_h5file(h5)
+    assert opened == [h5.name]
+    monkeypatch.setattr(h5py, "File", real_file)
+
+    for got, want in zip(loaded.data.realizations, data.realizations):
+        np.testing.assert_array_equal(got.poles_MHz, want.poles_MHz)
+        np.testing.assert_array_equal(got.match.pole_rows, want.match.pole_rows)
+        np.testing.assert_allclose(got.theory_ratios, want.theory_ratios)
+    assert loaded.data.measured.mean == pytest.approx(data.measured.mean)
+    assert loaded.data.theory.mean == pytest.approx(data.theory.mean)
+    parts = diagonal_disorder._analyzed_parts
+    assert len(loaded.data.parts) == len(parts)
+    for got, part in zip(loaded.data.parts, parts):
+        np.testing.assert_array_equal(got.reconstruction.A, part.data.reconstruction.A)
+        np.testing.assert_array_equal(got.acquired_reconstruction.Pe, part.data.acquired_reconstruction.Pe)
+        np.testing.assert_allclose(got.spectrum.theory_A, part.data.spectrum.theory_A, rtol=1e-12)
+        np.testing.assert_array_equal(got.mpm_fitted_A, part.data.matrix_pencil.fit.fitted_return)
+    assert loaded.display() is not None
+    names = [name for name, _, _ in loaded.stage_figures()]
+    assert names == ["part_readout", "part_quadratures", "part_time_domain", "part_local_spectra",
+                     "disorder", "pole_fit", "level_match", "gap_ratios", "pooled"]
+
+    with h5py.File(h5, "a") as handle:
+        levels = handle["levels_MHz"][()]
+        levels[0, 0] += 1.0
+        handle["levels_MHz"][...] = levels
+    with pytest.raises(ValueError, match="level match|gap_ratios"):
+        MBRDisorderEnsembleExperiment.from_h5file(h5)

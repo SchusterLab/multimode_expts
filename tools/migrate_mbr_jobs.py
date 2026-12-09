@@ -620,10 +620,13 @@ def migrate_propagator(job_ids, out_root=None, load_shots=True, notes="", timing
         if "cycle_decoder_analyzers" not in job.cfg.expt:
             raise ValueError(f"{job.job_id} is not a propagator job")
     parts = []
-    for children, sources in convert_columns(jobs, out_root / assembled_data.CONVERTED_DIR).values():
+    columns = convert_columns(jobs, out_root / assembled_data.CONVERTED_DIR).values()
+    for index, (children, sources) in enumerate(columns):
         ortho = MBROrthogonalityExperiment.from_children(children, job_ids=sources, notes=notes)
         ortho.analyze()
-        ortho.save(save_name(None, sources), directory=out_root / assembled_data.ASSEMBLED_DIR)
+        # The depths can share their first old job, so the part index is in the name.
+        ortho.save(f"{save_name(None, sources)}_part{index}",
+                   directory=out_root / assembled_data.ASSEMBLED_DIR)
         parts.append(ortho)
     tomo = MBRHamTomoExperiment.from_parts(parts, notes=notes)
     tomo.analyze()
