@@ -3,6 +3,7 @@
     pixi run python tools/migrate_mbr_dataset_notes_20261208.py              # dry run: print, write nothing
     pixi run python tools/migrate_mbr_dataset_notes_20261208.py --write      # write the missing notes
     pixi run python tools/migrate_mbr_dataset_notes_20261208.py --vault DIR  # another vault root (a test copy)
+    pixi run python tools/migrate_mbr_dataset_notes_20261208.py --fill [--write]  # add missing properties
 
 Run from the repo root. Spec: docs/dataset_notes.md ("MBR notes"). Record:
 docs/log/2026-12-08_mbr-dataset-notes.md.
@@ -19,6 +20,12 @@ A note that exists (by key or alias, in any project) is never changed. For each 
 script prints how it differs from the planned note (status, project, the catalog
 properties), so a person can decide. The 25 notes were in fact made on 2026-12-04 (projects
 MBR and HamTomo); the run of 2026-12-08 wrote nothing.
+
+``--fill`` (2026-12-09, guan): adds the catalog properties that an existing note does not have,
+and never changes a property that is set. ``floquet_config`` comes from the job records
+(``tools/legacy_saved_jobs.job_records``), not from the catalog: in 8 of 19 data sets the catalog
+names another version, and for ``diagonal_disorder_71`` that version has other swap parameters
+(63 values). ``kerr_source`` is left empty for jonginn to fill in (the catalog has ``?`` for all).
 
 ``experiments.vault_datasets.manifest_properties`` is not used: MBR manifests list a job as
 a phase pair ``JOB-A+JOB-B``, which it looks up as one job ID (it then walks every data
@@ -111,6 +118,35 @@ def properties(path, entry, root):
     return props
 
 
+def recorded_floquet(manifest, records):
+    """-> the floquet_storage_swap version of the jobs (a list if they differ), None if unrecorded."""
+    versions = sorted({records.get(job, {}).get("floquet_storage_version_id")
+                       for job in manifest_jobs(manifest)} - {None})
+    return versions[0] if len(versions) == 1 else (versions or None)
+
+
+def fill(entries, root, write):
+    """Add the missing catalog properties to each existing note; never change a set one."""
+    from legacy_saved_jobs import job_records
+    records = job_records()
+    for key, entry in entries.items():
+        found = vd._find_all(key, root=root)
+        if not found:
+            print(f"no note {key}", flush=True)
+            continue
+        props, text = vd.read_note(found[0])
+        recorded = recorded_floquet(read_manifest(locate(entry["manifest"])), records)
+        planned = {prop: entry.get(field) for field, prop in FLAT}
+        planned.update(floquet_config=recorded, kerr_source=None,
+                       folder=entry.get("folder") or Path(entry["manifest"]).parts[0])
+        added = {prop: value for prop, value in planned.items() if prop not in props}
+        if recorded != entry.get("floquet_config"):
+            print(f"  {key}: catalog floquet_config {entry.get('floquet_config')}, jobs {recorded}")
+        print(f"{'fill' if write else 'would fill'} {key}: {added}", flush=True)
+        if write and added:
+            vd._write(found[0], vd.note_text(key, {**props, **added}, text))
+
+
 def body(key, entry):
     caveats = " ".join(part for part in (CONCERN if entry["quality"] == "concern" else "",
                                          entry.get("notes", "").strip()) if part)
@@ -134,12 +170,16 @@ def differences(note, planned):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--write", action="store_true", help="write the missing notes (default: dry run)")
+    parser.add_argument("--fill", action="store_true", help="add missing properties to existing notes")
     parser.add_argument("--vault", help="the vault root (the folder with Lab/); default MULTIMODE_VAULT_ROOT")
     args = parser.parse_args(argv)
     root = args.vault
     entries = yaml.safe_load(CATALOG.read_text(encoding="utf-8"))["datasets"]
     print(f"{len(entries)} catalog entries; {'write' if args.write else 'dry run'}; "
           f"vault {vd.datasets_dir(root)}", flush=True)
+    if args.fill:
+        fill(entries, root, args.write)
+        return 0
     made = exists = 0
     for key, entry in entries.items():
         path = locate(entry["manifest"])

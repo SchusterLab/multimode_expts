@@ -58,3 +58,26 @@ at `1d303b2`.
   proposal).
 - Fix `manifest_job_ids` for `JOB-A+JOB-B` pairs; fix the `save()` calls in
   `tools/migrate_mbr_jobs.py`.
+
+## 2026-12-09: guan's answers; properties filled
+
+- The status of the 3 `concern` notes stays as it is until the MBR chain has figures and guan
+  can check the claim against the data.
+- The missing catalog properties are added to all 25 notes
+  (`tools/migrate_mbr_dataset_notes_20261208.py --fill --write`; a property that is set is never
+  changed): `g_catalog_khz`, `folder` (from the manifest path where the catalog has none),
+  `floquet_config` and `kerr_source`. `kerr_source` is empty: jonginn fills it in.
+- `floquet_config` comes from the job records (`tools/legacy_saved_jobs.job_records`), not the
+  catalog. All jobs of each data set used one version. In 8 of 19 data sets the catalog names
+  another version. In 7 the two versions have the same values (`july_N1`, `july_N2`,
+  `july_N1_early` mixed up; `sep10_full_K3p6_g29p2`, `sep01_pairs_K44_g15`,
+  `sep02to04_pairs_K3p6_g15` one number low; `sep07_pairs_K52p3_g29p2` 2 cross phases differ by
+  0.01-0.03 deg). For `diagonal_disorder_71` the catalog names the config of
+  `august27_disorder_K20_g15` (CFG-FL-20260825-00097); the jobs ran with CFG-FL-20260828-00122,
+  with other swap frequencies, gains, lengths and phases (63 values). Do not take Floquet
+  parameters from the catalog.
+- Stage proposal accepted for now. The figures go through each class's `display()` methods and
+  one `stage_figures(expt)` hook per class (as AGP), no new signatures per project. J0 (the
+  conversion) is done; its figure only checks the seams. J1 needs the 4 `Pe` traces of each
+  row, which the top-level file does not keep: store them there, as the AGP scan stores its
+  populations.
