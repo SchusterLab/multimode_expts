@@ -153,3 +153,59 @@ def ensemble_metric_prediction(photon_number, detunings_mhz, couplings_mhz, kerr
                 agp_theory=np.diagonal(spectral_local, axis1=-2, axis2=-1).T * coupling_squared,
                 agp_theory_window=np.diagonal(window_local, axis1=-2, axis2=-1).T * coupling_squared,
                 theory_kerr_mhz=np.asarray(kerr_mhz))
+
+
+def ensemble_populations(photon_number, detunings_mhz, couplings_mhz, kerr_mhz, swap_stors,
+                         occupations, modes, time_us):
+    """-> (state, time, mode) closed-system <n_mode(t)> from each Fock state, averaged over rows.
+
+    ``occupations`` are the initial Fock states (in (M1, *swap_stors) order), ``modes`` the read
+    modes (0 is M1, else a storage), ``detunings_mhz`` (realization, storage) the table of the
+    scan. The comparison for the measured, confusion-corrected populations ``n_mean_corrected``.
+    """
+    mode_order = [0, *swap_stors]
+    columns = [mode_order.index(mode) for mode in modes]
+    times = np.asarray(time_us, dtype=float)
+    total = np.zeros((len(occupations), len(times), len(columns)))
+    for detunings in np.asarray(detunings_mhz, dtype=float):
+        model = fixed_n_hamiltonian(photon_number, len(swap_stors) + 1, detunings,
+                                    couplings_mhz, kerr_mhz)
+        states = np.asarray(model.states)
+        phases = np.exp(-2j * np.pi * np.outer(model.energies_MHz, times))
+        numbers = np.asarray(model.fock_basis, dtype=float)[:, columns]
+        for row, occupation in enumerate(occupations):
+            start = states[model.fock_index[tuple(int(n) for n in occupation)]].conj()
+            probabilities = np.abs(states @ (start[:, None] * phases))**2
+            total[row] += probabilities.T @ numbers
+    return total / len(detunings_mhz)
+
+
+def ensemble_metric_dc(photon_number, detunings_mhz, couplings_mhz, kerr_mhz, directions,
+                       swap_stors, disorder_patterns, tolerance_mhz=1e-12):
+    """-> dict(local (direction, direction), target (2, 2)): the DC parts of the metric correlators.
+
+    The infinite-time averages of ``C_metric_local_theory`` and ``C_metric_theory``
+    (``ensemble_metric_prediction``): the weight of the zero-frequency terms, averaged over the
+    realizations, each projected with its own pattern. The diagonal of ``local`` is
+    ``ensemble_dc``. Unavailable (K, W) entries are NaN.
+    """
+    patterns = np.asarray(disorder_patterns, dtype=float)
+    directions, swap_stors = list(directions), list(swap_stors)
+    projection, available = metric_parameter_projection(directions, swap_stors, patterns)
+    local_total = np.zeros((len(directions), len(directions)))
+    target_total = np.zeros((2, 2))
+    for realization, detunings in enumerate(np.asarray(detunings_mhz, dtype=float)):
+        model = fixed_n_hamiltonian(photon_number, len(swap_stors) + 1, detunings,
+                                    couplings_mhz, kerr_mhz)
+        states = np.asarray(model.states)
+        values = metric_probe_values(model.fock_basis, swap_stors, directions)
+        elements = np.einsum("im,ia,in->amn", states.conj(), values, states)
+        energies = np.asarray(model.energies_MHz)
+        mask = np.isclose(energies[:, None] - energies[None, :], 0, atol=tolerance_mhz)
+        local = np.einsum("amn,bnm->ab", elements * mask, elements).real / len(states)
+        local_total += local
+        jacobian = projection[realization]
+        target_total += jacobian.T @ local @ jacobian
+    target = target_total / len(patterns)
+    target[~available] = np.nan
+    return dict(local=local_total / len(patterns), target=target)
