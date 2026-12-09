@@ -125,3 +125,25 @@ at `1d303b2`.
   fragile in general; fixing it (for example a pole-stability check under small perturbations or
   bootstrap draws) is out of scope for this work (guan, 2026-12-09). The 2 files keep their
   pippin-made poles and have no stage figures.
+
+## 2026-12-09: calibration set, orthogonality and propagator rebuilt
+
+- `MBRCalibrationSetExperiment` (`ab49672`): the file keeps the readout (`avgi`, `Pe`, Ig, Ie,
+  reps) and the per-point phase fit (`return_phase`, `phase_fit`, `valid_mask`,
+  `relative_return`); `from_h5file` fits the phases again and checks them. `september_N3`
+  rebuilt (every saved array equal), 4 figures: readout, quadratures, phase fit, summary. In
+  the summary the theory M1 self-Kerr phase is about 1 deg/cycle; the measured phases (-89 to
+  +85 deg/cycle mod 180) are the Stark shifts, for which there is no theory here.
+- `MBROrthogonalityExperiment`: the file keeps each column's readout; `from_h5file` checks the
+  raw matrix against `Q0 - i Q90` of the saved Pe and the normalized forms against the raw
+  matrix (`matrix_stages`, also used by `analyze`). The 4 zero-cycle matrices rebuilt (equal),
+  3 figures each: readout, raw matrix with the diagonal against the ideal 1, `display()`.
+- `MBRHamTomoExperiment`: the file keeps each part's readout (`part_*`), the analysis phase and
+  the couplings; `from_h5file` checks the raw matrices and the matrices. `august_N1_propagator`
+  rebuilt (equal), 5 figures, among them `|M_q|` divided by the diagonal contrast of `M_0`
+  against the N = 1 star propagator at zero detuning: at q = 20 the M1 return is 0.02 (theory
+  0) and M1 goes to the 4 storage modes with 0.48 to 0.53 each (theory 0.50).
+- A file with the tomography (made with a calibration set: the new HamTomo files of 2026-11-30
+  to 12-04) is refused by `rebuild_settings`, as the finite-difference cycles are not saved.
+  Those files are not touched.
+

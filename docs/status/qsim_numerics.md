@@ -11,13 +11,17 @@ the branch rules are in `docs/STATUS.md`.
 
 - **MBR data sets: every stage in the top-level file, figures on the notes (2026-12-09, guan
   with Claude; branch `theory`).** Record `docs/log/2026-12-08_mbr-dataset-notes.md`, stages
-  `docs/qsim/mbr_dataset_stages.md`. 9 spectra and 8 of 10 disorder ensembles rebuilt in place
-  (`tools/rebuild_assembled.py`, one write rule `assembled_data.replace_in_roots`), saved values
-  unchanged; stage figures through `expt.stage_figures()` (`tools/dataset_notes.py figures`).
+  `docs/qsim/mbr_dataset_stages.md`. Rebuilt in place, saved values unchanged: 9 spectra, 8 of
+  10 disorder ensembles, the calibration set `september_N3`, the 4 orthogonality matrices and
+  `august_N1_propagator` (`tools/rebuild_assembled.py`, one write rule
+  `assembled_data.replace_in_roots`); stage figures through `expt.stage_figures()`
+  (`tools/dataset_notes.py figures`).
   Known limit: Matrix Pencil poles of underdetermined fits depend on the machine (pippin and
   the Mac differ in 1 of 35 poles in 3 realizations of `sep02_pairs_K20_g15` and
   `sep02to04_pairs_K3p6_g15`; those 2 files are not rebuilt). Fixing pole extraction is out of
-  scope for now. Next: stark_cal, orthogonality, propagator.
+  scope for now. Not done: the HamTomo files of 2026-11-30 to 12-04 (active project; ask
+  first; a file with the tomography is refused by `rebuild_settings`, its options are not
+  all saved).
 
 - **AGP ensemble scans: every stage in the scan file, figures on the notes (2026-12-08/09, guan
   with Claude; branch `theory`).** Spec `docs/qsim/dataset_stages.md`, record
