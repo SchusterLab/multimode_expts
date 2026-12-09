@@ -364,21 +364,24 @@ def figure_against_w(data, analysis):
     return figure
 
 
+# Captions are Markdown for the vault note: math in TeX ($...$), no bare < or > (Obsidian reads
+# them as HTML tags and stops rendering the rest of the note).
 CAPTIONS = dict(
-    populations="Confusion-corrected <n> of each read mode from three initial Fock states, at "
-                "the lowest, middle and highest W, against the raw values and the closed system "
-                "averaged over the same disorder table. Bottom: the fraction of shots that pass the "
-                "preparation herald.",
-    correlations="C1 (the sector-averaged autocorrelation of each direction's probe) and the K/W "
-                 "metric correlators, calibrated, against raw and the closed system.",
-    background="The slow decay A exp(-rt) of each trace (the DC part damped by loss), fitted for "
-               "t >= the start, and the connected part that is left. The fit is done again on each "
-               "bootstrap draw, so its error is in the band. Theory: the infinite-time average "
-               "removed.",
-    spectrum="|S(f)| of C1 before and after the background, measured and closed system.",
-    agp_mu="The AGP as a function of the cutoff mu: the kernel integral of C1 over the measured "
-           "window. Theory: infinite time, and the same kernel on the same time grid.",
-    against_w="AGP and the K/W metric against the disorder strength W at the saved cutoffs.",
+    populations=r"Confusion-corrected $\langle n \rangle$ of each read mode from three initial Fock "
+                r"states, at the lowest, middle and highest $W$, against the raw values and the "
+                r"closed system averaged over the same disorder table. Bottom: the fraction of "
+                r"shots that pass the preparation herald.",
+    correlations=r"$C_1(t)$ (the sector-averaged autocorrelation of each direction's probe) and "
+                 r"the $K/W$ metric correlators, calibrated, against raw and the closed system.",
+    background=r"The slow decay $A e^{-rt}$ of each trace (the DC part damped by loss), fitted "
+               r"for $t \ge t_\mathrm{start}$, and the connected part that is left. A fit is "
+               r"valid only if $r\, t_\mathrm{start} \le 3$. The fit is done again on each "
+               r"bootstrap draw, so its error is in the band. Theory: the infinite-time average "
+               r"removed.",
+    spectrum=r"$|S(f)|$ of $C_1$ before and after the background, measured and closed system.",
+    agp_mu=r"The AGP as a function of the cutoff $\mu$: the kernel integral of $C_1$ over the "
+           r"measured window. Theory: infinite time, and the same kernel on the same time grid.",
+    against_w=r"AGP and the $K/W$ metric against the disorder strength $W$ at the saved cutoffs.",
 )
 FIGURES = [("populations", figure_populations), ("correlations", figure_correlations),
            ("background", figure_background), ("spectrum", figure_spectrum),

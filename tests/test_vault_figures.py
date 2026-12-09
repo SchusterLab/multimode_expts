@@ -5,7 +5,10 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 from experiments import vault_datasets as vd  # noqa: E402
-from experiments.vault_figures import END, START, write_stage_figures  # noqa: E402
+import pytest  # noqa: E402
+
+from experiments.qsim.agp_stage_figures import CAPTIONS  # noqa: E402
+from experiments.vault_figures import END, START, check_markdown, write_stage_figures  # noqa: E402
 
 
 def figure():
@@ -34,3 +37,12 @@ def test_the_tool_writes_only_its_block_and_replaces_it(tmp_path):
     assert text.count(START) == 1 and text.count(END) == 1
     assert "new caption" in text and "cap 2" not in text and "Written by a person." in text
     assert not (note.parent / "figures" / "scan_a__2_spectrum.png").exists()
+
+
+def test_a_bare_angle_bracket_is_refused_and_tex_passes():
+    """Obsidian reads <n> as an HTML tag and stops rendering the note below it."""
+    with pytest.raises(ValueError):
+        check_markdown("the mean <n> of each mode")
+    check_markdown(r"the mean $\langle n \rangle$, $t \ge t_0$, `a<b`")
+    for caption in CAPTIONS.values():
+        check_markdown(caption)

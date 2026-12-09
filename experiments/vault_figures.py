@@ -24,12 +24,24 @@ def figure_name(key, index, stage):
     return f"{key}__{index}_{stage}.png"
 
 
+_MATH_RE = re.compile(r"\$[^$]*\$|`[^`]*`")
+
+
+def check_markdown(text):
+    """Refuse a bare < or > outside $math$ and `code`: Obsidian reads it as an HTML tag and
+    stops rendering the rest of the note (``<n>`` did this). Write the math in TeX."""
+    bare = [char for char in _MATH_RE.sub("", text) if char in "<>"]
+    if bare:
+        raise ValueError(f"bare {''.join(bare)!r} outside $...$ in {text!r}: write the math in TeX")
+    return text
+
+
 def block_text(key, entries, provenance):
     """-> the marked block: provenance, then per stage a heading, the embed and its caption."""
-    lines = [START, "", provenance, ""]
+    lines = [START, "", check_markdown(provenance), ""]
     for index, (stage, caption) in enumerate(entries, 1):
         lines += [f"### {index}. {stage.replace('_', ' ')}", "", f"![[{figure_name(key, index, stage)}]]",
-                  "", caption, ""]
+                  "", check_markdown(caption), ""]
     lines.append(END)
     return "\n".join(lines)
 
