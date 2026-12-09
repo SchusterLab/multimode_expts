@@ -23,8 +23,6 @@ not changed. The tool refuses to write from a checkout with changes (``code_vers
 ``assembled_data_old_<date>/``.
 """
 import argparse
-import os
-import shutil
 import sys
 import tempfile
 import time
@@ -35,8 +33,8 @@ import numpy as np
 
 from experiments import vault_datasets
 from experiments.assembled_data import (ASSEMBLED_DIR, code_version, decoded_attrs, read_assembled_h5,
-                                        read_manifest, write_assembled_h5)
-from experiments.data_paths import mounted_roots, relative
+                                        read_manifest, replace_in_roots, write_assembled_h5)
+from experiments.data_paths import relative
 from experiments.qsim.agp_sequential_ensemble import (
     CentralBosonAGPSequentialEnsembleDisorderScan as Scan,
     CentralBosonAGPSequentialEnsembleExperiment as Part,
@@ -154,12 +152,6 @@ def compare(scan, old):
               f"{np.isfinite(old[name]).mean():.0%})", flush=True)
 
 
-def targets(h5_path):
-    """-> the copies of this scan HDF5 in the mounted roots, the last root (live) first."""
-    tail = relative(h5_path)
-    return [root / tail for root in reversed(mounted_roots()) if (root / tail).exists()]
-
-
 def write(scan, old_attrs, h5_path, version, folder=None, retire=True):
     """Write the new HDF5 once locally, then into each root; the old one moves aside.
 
@@ -180,31 +172,11 @@ def write(scan, old_attrs, h5_path, version, folder=None, retire=True):
         return [path]
     with tempfile.TemporaryDirectory() as folder:
         local = write_assembled_h5(Path(folder) / Path(h5_path).name, dict(scan.data), attrs)
-        size = local.stat().st_size
         Scan.from_h5file(local)  # it reads back
-        written = []
-        for target in targets(h5_path):
-            retired = target.parent.with_name(f"{ASSEMBLED_DIR}_old_{stamp}") / target.name
-            if not retire:
-                new = target.with_name(target.name + ".new")
-                shutil.copyfile(local, new)
-                if new.stat().st_size != size:
-                    raise OSError(f"{new}: copied {new.stat().st_size} of {size} bytes")
-                os.replace(new, target)
-                written.append(target)
-                print(f"    wrote {target} ({size / 1e6:.1f} MB); stages only, replaced", flush=True)
-                continue
-            if retired.exists():
-                raise FileExistsError(f"{retired} exists: the scan was rebuilt today already")
-            new = target.with_name(target.name + ".new")
-            shutil.copyfile(local, new)
-            if new.stat().st_size != size:
-                raise OSError(f"{new}: copied {new.stat().st_size} of {size} bytes")
-            retired.parent.mkdir(exist_ok=True)
-            shutil.move(target, retired)
-            new.rename(target)
-            written.append(target)
-            print(f"    wrote {target} ({size / 1e6:.1f} MB); old: {retired.parent.name}/", flush=True)
+        written = replace_in_roots(local, h5_path, retire=retire)
+    note = "stages only, replaced" if not retire else f"old: {ASSEMBLED_DIR}_old_{stamp}/"
+    for target in written:
+        print(f"    wrote {target} ({target.stat().st_size / 1e6:.1f} MB); {note}", flush=True)
     return written
 
 

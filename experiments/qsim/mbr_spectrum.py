@@ -518,6 +518,21 @@ class MBRSpectrumExperiment(AssembledExperiment):
         self.occupations = occupations
         return self
 
+    @staticmethod
+    def rebuild_settings(attrs):
+        """-> the ``analyze()`` keywords that made a saved file (its attributes), for a rebuild
+        (``tools/rebuild_assembled.py``). Matrix Pencil options are not saved, so a Matrix
+        Pencil file is refused."""
+        if attrs.get("spectrum_method", "fft") != "fft":
+            raise ValueError("the Matrix Pencil options are not in the file; rebuild by hand")
+        settings = dict(phase_frame=attrs.get("phase_frame", "as_acquired"),
+                        cycle_branches=[int(b) for b in attrs.get("cycle_branches", [])] or 0,
+                        fft_window=attrs.get("fft_window", "raw"),
+                        zero_padding=int(attrs.get("zero_padding", 1)))
+        if settings["phase_frame"] == "manual_kerr":
+            settings["manual_kerr_MHz"] = float(attrs["physical_kerr_MHz"])
+        return settings
+
     def stage_figures(self):
         """-> [(name, caption, figure)], one per stage that ``data`` has (vault notes)."""
         from experiments.qsim.mbr_stage_figures import spectrum_stage_figures

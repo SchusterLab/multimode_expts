@@ -80,7 +80,7 @@ def figure_readout(data):
     axes[0, 0].legend(fontsize=6, ncol=4, loc="upper right")
     axes[-1, 0].set_xlabel("Floquet cycles")
     ig, ie = np.unique(acquired.readout_Ig), np.unique(acquired.readout_Ie)
-    plot_style.suptitle(figure, f"1. Readout: Pe = (I - Ig) / (Ie - Ig), Ig = {', '.join(f'{v:.4g}' for v in ig)}, "
+    plot_style.suptitle(figure, f"Readout: Pe = (I - Ig) / (Ie - Ig), Ig = {', '.join(f'{v:.4g}' for v in ig)}, "
                                 f"Ie = {', '.join(f'{v:.4g}' for v in ie)}; band: binomial, "
                                 f"{int(np.min(acquired.reps))} shots")
     return figure
@@ -93,9 +93,14 @@ def figure_quadratures(data):
     cycles = np.asarray(acquired.cycles)
     figure, axes = plt.subplots(len(rows), 2, squeeze=False, figsize=(9, 1.5 * len(rows) + 0.9),
                                 constrained_layout=True, gridspec_kw=dict(width_ratios=(3, 1)))
+    played = (data.get("saved_correction") or {}).get("phase_by_occupation", {})
     for axis_row, row in zip(axes, rows):
         A = acquired.A[row]
         e = None if error is None else error[row]
+        occupation = tuple(data.reconstruction.occupations[row])
+        if occupation in played:
+            axis_row[0].text(0.01, 0.06, f"played correction {played[occupation]:.2f} deg/cycle",
+                             transform=axis_row[0].transAxes, fontsize=7)
         _band(axis_row[0], cycles, A.real, e, MEASURED, label="Re A")
         _band(axis_row[0], cycles, A.imag, e, plot_style.CATEGORICAL[2], label="Im A")
         axis_row[0].plot(cycles, np.abs(A), color=BEFORE, ls="--", lw=0.9, label="|A|")
@@ -107,7 +112,7 @@ def figure_quadratures(data):
     axes[0, 0].legend(fontsize=6, ncol=3, loc="upper right")
     axes[-1, 0].set_xlabel("Floquet cycles")
     axes[-1, 1].set_xlabel("Re A (color: cycle)")
-    plot_style.suptitle(figure, "2. Quadratures: A = Q0 - i Q90, Q = Pe(0, a) - Pe(180, a), as acquired")
+    plot_style.suptitle(figure, "Quadratures: A = Q0 - i Q90, Q = Pe(0, a) - Pe(180, a), as acquired")
     return figure
 
 
@@ -132,7 +137,7 @@ def figure_phase_frame(data):
         axis.text(0.01, 0.9, text, transform=axis.transAxes, fontsize=7, va="top")
     axes[0, 0].legend(fontsize=6, ncol=3, loc="lower left")
     axes[-1, 0].set_xlabel("Floquet cycles")
-    plot_style.suptitle(figure, "3. Phase frame: unwrapped phase of A, as acquired (gray), after the "
+    plot_style.suptitle(figure, "Phase frame: unwrapped phase of A, as acquired (gray), after the "
                                 "frame (blue), theory (orange)")
     return figure
 
@@ -160,7 +165,7 @@ def figure_time_domain(data):
     axes[0, 0].legend(fontsize=6, loc="upper right")
     for axis in axes[-1]:
         axis.set_xlabel("time (us)")
-    plot_style.suptitle(figure, f"4. Time domain: t = cycle x {data.hardware.floquet_cycle_us:.4f} us; "
+    plot_style.suptitle(figure, f"Time domain: t = cycle x {data.hardware.floquet_cycle_us:.4f} us; "
                                 f"A / A(0) (band: shot error) and the closed-system theory, Kerr "
                                 f"{1e3 * spectrum.physical_kerr_MHz:.2f} kHz")
     return figure
@@ -184,7 +189,7 @@ def figure_local_spectra(data):
         axis.set_ylabel(f"{_label(data, row)}\n|FFT|")
     axes[0, 0].legend(fontsize=6, ncol=3, loc="upper right")
     axes[-1, 0].set_xlabel("energy E/h (MHz)")
-    plot_style.suptitle(figure, f"5. Local spectra: |FFT| / |A(0)|, {spectrum.fft_window} window, "
+    plot_style.suptitle(figure, f"Local spectra: |FFT| / |A(0)|, {spectrum.fft_window} window, "
                                 f"bin {1e3 * spectrum.fft_resolution_MHz:.1f} kHz; theory peak scaled")
     return figure
 
@@ -201,7 +206,7 @@ def figure_sum(data):
              xlabel="energy E/h (MHz)", ylabel="sum of |FFT|")
     axis.legend(fontsize=7)
     name = "complete-basis DOS" if spectrum.complete_basis else "projected spectrum (not every state)"
-    plot_style.suptitle(figure, f"6. Sum over the {len(data.reconstruction.occupations)} rows: {name}; "
+    plot_style.suptitle(figure, f"Sum over the {len(data.reconstruction.occupations)} rows: {name}; "
                                 f"dotted: eigenenergies, folded into the sampled band")
     return figure
 
@@ -212,10 +217,11 @@ CAPTIONS = dict(
             r"Band: binomial shot error $\sqrt{P_e(1-P_e)/n}$; the readout-assignment error is not "
             r"in it.",
     quadratures=r"$A = Q_0 - i Q_{90}$ with $Q_a = P_e(0, a) - P_e(180, a)$, in the frame of the "
-                r"acquisition (the played Stark correction), and its path in the IQ plane.",
-    phase_frame=r"The unwrapped phase of $A$ as acquired, after the analysis phase frame, and of "
-                r"the closed-system theory. Where the frame is `as_acquired`, the two measured "
-                r"curves are the same. The played correction (deg/cycle) is from the job configs.",
+                r"acquisition: the analyzer correction played on each job (deg/cycle, from the job "
+                r"configs), and its path in the IQ plane.",
+    phase_frame=r"What the analysis phase frame did: the unwrapped phase of $A$ as acquired and "
+                r"after the frame, and of the closed-system theory. Drawn only when the frame "
+                r"changes $A$.",
     time_domain=r"$A/A(0)$ against $t$ = cycle $\times\, T_\mathrm{cycle}$, measured and the "
                 r"closed-system theory of the fixed-$N$ Hamiltonian (no loss), real and imaginary "
                 r"parts. The complex $A(0)$ removes the fixed phase of the readout.",
@@ -231,12 +237,20 @@ FIGURES = [("readout", figure_readout), ("quadratures", figure_quadratures),
            ("local_spectra", figure_local_spectra), ("sum", figure_sum)]
 
 
+def frame_is_unchanged(data):
+    """-> True if the analysis phase frame left A as acquired (``as_acquired``, branch 0): then
+    the phase-frame stage did nothing, and it has no figure."""
+    return np.array_equal(data.acquired_reconstruction.A, data.reconstruction.A)
+
+
 def spectrum_stage_figures(data):
     """-> [(name, caption, figure)] for the stages that ``data`` has, in processing order."""
     results = []
     with plot_style.context():
         for name, make in FIGURES:
             if name == "readout" and "Pe" not in data.acquired_reconstruction:
+                continue
+            if name == "phase_frame" and frame_is_unchanged(data):
                 continue
             results.append((name, CAPTIONS[name], make(data)))
     return results

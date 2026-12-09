@@ -197,7 +197,8 @@ def test_the_top_level_file_alone_gives_every_stage(quickplot, tmp_path, monkeyp
     np.testing.assert_array_equal(loaded.data.calibration["phase_mod180"], data.calibration["phase_mod180"])
     assert loaded.display(level_statistics=False) is not None
     names = [name for name, _, _ in loaded.stage_figures()]
-    assert names == ["readout", "quadratures", "phase_frame", "time_domain", "local_spectra", "sum"]
+    frame = ["phase_frame"] if not np.array_equal(data.acquired_reconstruction.A, data.reconstruction.A) else []
+    assert names == ["readout", "quadratures", *frame, "time_domain", "local_spectra", "sum"]
 
     h5 = alone / manifest.with_suffix(".h5").name
     with h5py.File(h5, "a") as handle:

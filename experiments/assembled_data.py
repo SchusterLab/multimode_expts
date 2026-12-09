@@ -32,7 +32,7 @@ import numpy as np
 import yaml
 
 from experiments.characterization_runner import json_plain
-from experiments.data_paths import DataPathError, locate
+from experiments.data_paths import DataPathError, locate, mounted_roots, relative
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -43,6 +43,45 @@ CONVERTED_DIR = "converted_data"
 def experiment_root(job_file):
     """-> ``C:\\experiments\\<experiment_name>`` for a job file in its data dir."""
     return Path(job_file).resolve().parent.parent
+
+
+def replace_in_roots(local, h5_path, retire=True):
+    """Write the HDF5 ``local`` over the data set file ``h5_path`` in every root. -> [paths].
+
+    The write rule of a rebuild (``docs/qsim/dataset_stages.md``, "Rebuild"; ``AGENTS.md``):
+    every mounted root whose experiment folder has the file gets the new one, the last root
+    (live, pippin) first, so the nightly backup cannot copy pippin's old file over the new one.
+    In each root the old file moves to ``<experiment>/assembled_data_old_<YYYYMMDD>/``; the
+    manifest is not changed. A second rebuild on the same day is refused, so an original is
+    never overwritten. ``retire=False`` replaces the file without a copy (only for a file that
+    the same rebuild made from the original, which stays in the old folder).
+    """
+    import shutil
+
+    local, tail = Path(local), relative(h5_path)
+    targets = [root / tail for root in reversed(mounted_roots()) if (root / tail).exists()]
+    if not targets:
+        raise DataPathError(f"{tail} is in no mounted data root")
+    stamp = datetime.now().strftime("%Y%m%d")
+    size = local.stat().st_size
+    retired = {target: target.parent.with_name(f"{ASSEMBLED_DIR}_old_{stamp}") / target.name
+               for target in targets}
+    if retire:
+        for old in retired.values():
+            if old.exists():
+                raise FileExistsError(f"{old} exists: the data set was rebuilt today already")
+    written = []
+    for target in targets:
+        new = target.with_name(target.name + ".new")
+        shutil.copyfile(local, new)
+        if new.stat().st_size != size:
+            raise OSError(f"{new}: copied {new.stat().st_size} of {size} bytes")
+        if retire:
+            retired[target].parent.mkdir(exist_ok=True)
+            shutil.move(target, retired[target])
+        os.replace(new, target)
+        written.append(target)
+    return written
 
 
 def code_version():
