@@ -60,6 +60,7 @@ the start of every session.
 - The canonical output is HDF5 files. Experiment object pickles are available for ephemeral debugging only. Do not rely on them for data persistence or read out.
 - Nor is the `jobs.db` database a good place for durable physics data or record keeping: those should belong in HDF5 metadata. The full db only lives on one machine. Relying on it makes data exchange (for collaborator analysis or eventual publication) impossible.
 - As a default, it's preferable to save aggregated/processed data as new HDF5s with provenance and param persistence rather than overwriting raw data files.
+- Exception (2026-12-08, `docs/qsim/dataset_stages.md`): a top-level data set HDF5 that is made by analysis can be written again in place by a rebuild tool; the old file moves to `<experiment>/assembled_data_old_<YYYYMMDD>/`. Job files and per-W files are never rewritten. The top-level file holds every analysis stage with its errors; to see a data set, use `vault_datasets.load(key)` and the stage figures on its vault note (`tools/dataset_notes.py figures <key>`).
 
 
 ## Environment
