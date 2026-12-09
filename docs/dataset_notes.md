@@ -272,6 +272,34 @@ The writer and this tool use the same function, which makes the properties from 
    `pole_registry.yaml`. `fock_population_datasets.yaml` stays in the repo; it records the
    conversion of old jobs.
 
+## MBR notes (2026-12-04 and 2026-12-08)
+
+The 25 data sets of `analysis_notebooks/datasets/mbr_datasets.yaml` have notes. A Claude session
+for guan made them on 2026-12-04, with no script in the repo. 20 are in `Lab/datasets/MBR/`
+(`project: MBR`): the diagonal sets (kinds `spectrum`, `disorder`, `disorder_pairs`,
+`stark_cal`). 5 are in `Lab/datasets/HamTomo/` (`project: HamTomo`): the off-diagonal sets
+(kinds `orthogonality`, `propagator`). `Lab/datasets/MBR.md` and `HamTomo.md` explain them, and
+`datasets.base` has the views "MBR current" and "HamTomo current".
+
+- The key is the catalog key. The save name of the manifest (`260924_163516_MBRSpectrumExperiment`)
+  is in `aliases`. Two manifests have the same save name; only `august_N3` has it as an alias.
+- Properties: the common ones, plus `kind`, `N`, `states`, `modes`, `g_khz` (from the first job's
+  `derived_params`), `cycle_us`, `reps`, `W_khz`, `cycles_max`, `t_max_us`, `calibration`,
+  `realizations`, and `kerr_khz` (the rough K of the catalog heading). The notes do not have the
+  catalog fields `K_source`, `floquet_config` and `folder`.
+- Status: `quality: ok` gives `current`, except `september_N3` (`part`: the calibration of
+  `sep05_pairs_K3p6_g30`), `august_quickplot` (`test`: a code fixture) and the 5 HamTomo notes
+  (`bad`: taken before the encoder pad of 2026-11-22). `quality: concern` gives `test`.
+- `tools/migrate_mbr_dataset_notes_20261208.py` is the record in the repo. It plans the notes from
+  the catalog and writes only the notes that are missing. Its dry run prints how each existing
+  note differs from its plan. On 2026-12-08 all 25 notes existed, so it wrote nothing.
+- `vault_datasets.manifest_properties` (and so `make_note` and `refresh_note`) does not work on
+  an MBR manifest: the manifest lists a job as a phase pair `JOB-A+JOB-B`, and the function looks
+  for it as one job ID in every data root. Do not run `tools/dataset_notes.py refresh` on an MBR
+  note until this is fixed. The migration script splits the pairs.
+- `mbr_datasets.yaml` stays in the repo for now: the conversion tools and `tests/mbr_reference.py`
+  read it.
+
 ## Questions, answered (guan, 2026-12-01)
 
 1. Keys: the save name is the key of the stub. A person may rename the note to a short key in
