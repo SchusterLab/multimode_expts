@@ -121,6 +121,7 @@ at `1d303b2`.
   So the cause is the floating-point numerics of the machine (the linear-algebra library), in a
   fit that asks 35 poles of 6 to 9 rows. The pooled means move by at most 0.002 (SEM 0.016 to
   0.033).
-- Consequence: a pole that moves with rounding is not a measured level. Next: a pole-stability
-  stage (fit again under a small perturbation, or over bootstrap draws), shown in the level-match
-  figure, for all ensembles.
+- Consequence: a pole that moves with rounding is not a measured level. Pole extraction is
+  fragile in general; fixing it (for example a pole-stability check under small perturbations or
+  bootstrap draws) is out of scope for this work (guan, 2026-12-09). The 2 files keep their
+  pippin-made poles and have no stage figures.
