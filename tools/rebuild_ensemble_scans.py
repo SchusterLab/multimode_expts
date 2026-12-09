@@ -49,14 +49,28 @@ def part_h5(part_manifest):
     return Path(part_manifest).with_name(manifest["assembled_h5"])
 
 
-def analyzed_part(path, mu_khz, cache):
-    """-> the W of ``path``, analyzed at ``mu_khz``; once per (file, cutoffs) in one run."""
+def analyzed_part(path, mu_khz, cache, fallback_couplings=None):
+    """-> the W of ``path``, analyzed at ``mu_khz``; once per (file, cutoffs) in one run.
+
+    ``fallback_couplings`` ({W: couplings}): for W files saved before the couplings were kept
+    (only their mean ``coupling_mhz``), the couplings that the old scan file holds for that W.
+    """
     key = (str(path), tuple(mu_khz))
     if key not in cache:
         start = time.time()
         part = Part.from_h5file(path)
         if part.frozen_inputs is None:
             raise ValueError(f"{path.name} has no single-shot labels: it cannot be analyzed")
+        if part.recorded_couplings_mhz() is None:
+            couplings = (fallback_couplings or {}).get(float(part.disorder_khz))
+            if couplings is None:
+                raise ValueError(f"{path.name} has no recorded couplings, and the scan file none for it")
+            mean = float(np.asarray(part.data["coupling_mhz"]).reshape(-1)[0])
+            if not np.allclose(np.mean(np.abs(couplings)), mean, rtol=1e-9):
+                raise ValueError(f"{path.name}: the scan file's couplings do not match its coupling_mhz")
+            part.frozen_inputs["recorded_couplings_mhz"] = np.asarray(couplings, dtype=float)
+            part.couplings_from_scan_file = True
+            print(f"    W = {part.disorder_khz:g} kHz: couplings from the old scan file", flush=True)
         # The theory Kerr of the saved analysis (it can be set by hand, not the recorded one).
         kerr = (part.analysis or {}).get("kerr_mhz")
         part.analyze(mu=list(mu_khz), bootstrap_samples=BOOTSTRAP_SAMPLES, seed=SEED, theory=True,
@@ -88,11 +102,15 @@ def rebuild(key, cache):
         print(f"  settings of {vault_datasets.link_key(parent)} (part_of)", flush=True)
     print(f"{key}: {len(manifest['raw_files'])} W, mu = {mu_khz} kHz, background from "
           f"{start_us} us", flush=True)
-    parts = [analyzed_part(part_h5(path), mu_khz, cache) for path in manifest["raw_files"]]
+    fallback = ({float(w): row for w, row in zip(old_arrays["disorder_khz"], old_arrays["couplings_mhz"])}
+                if "couplings_mhz" in old_arrays else {})
+    parts = [analyzed_part(part_h5(path), mu_khz, cache, fallback) for path in manifest["raw_files"]]
     scan = Scan(parts)
     scan.manifest_path = Path(manifest_path)
     scan.stage_settings = {**Scan.STAGE_DEFAULTS, "background_start_us": start_us}
     scan._stack_parts()
+    scan.analysis["stages"]["couplings_from_scan_file_khz"] = [
+        float(part.disorder_khz) for part in parts if getattr(part, "couplings_from_scan_file", False)]
     scan.analysis["stages"]["rebuilt_from"] = [
         str(relative(part_h5(path))) for path in manifest["raw_files"]]
     return scan, old_arrays, old_attrs, h5_path
@@ -163,15 +181,23 @@ def main():
     if not (args.dry_run or args.local) and (version.endswith("+dirty") or version == "unknown"):
         sys.exit(f"code_version is {version}: commit first, so the files name the code that made them")
     cache = {}
+    failed = []
     for key in args.keys or scan_keys():
         start = time.time()
-        scan, old_arrays, old_attrs, h5_path = rebuild(key, cache)
+        try:
+            scan, old_arrays, old_attrs, h5_path = rebuild(key, cache)
+        except (ValueError, KeyError, OSError) as error:
+            print(f"  {key}: FAILED, nothing written: {type(error).__name__}: {error}", flush=True)
+            failed.append(key)
+            continue
         compare(scan, old_arrays)
         if args.local:
             write(scan, old_attrs, h5_path, version, folder=Path(args.local))
         elif not args.dry_run:
             write(scan, old_attrs, h5_path, version)
         print(f"  {key}: {time.time() - start:.0f} s", flush=True)
+    if failed:
+        sys.exit(f"failed: {failed}")
 
 
 if __name__ == "__main__":
