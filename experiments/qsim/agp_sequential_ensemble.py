@@ -399,12 +399,34 @@ class CentralBosonAGPSequentialEnsembleDisorderScan(CentralBosonAGPEnsembleDisor
             disorder_patterns=patterns) for strength in disorder_khz]
         return cls(parts, notes=notes)
 
+    # Stage settings of ``analyze_stages`` (docs/qsim/dataset_stages.md). ``background_start_us``
+    # None: no background stage. The cutoff grid of the AGP(mu) curves, in kHz.
+    STAGE_DEFAULTS = dict(background_start_us=None, window="hann", theory=True,
+                          mu_grid_khz=np.geomspace(0.5, 500, 37).tolist())
+    POPULATION_STACK_KEYS = ("n_mean", "n_mean_corrected", "n_err")
+    DRAW_KEYS = ("C1_samples", "C_metric_samples")
+
     def _stack_parts(self):
         data = super()._stack_parts()
         first = self.children[0].data
         for key in ("directions", "ro_stors", "disorder_patterns", "agp_metric_axes",
-                    "agp_metric_local_axes", "agp_metric_units", "agp_metric_available"):
+                    "agp_metric_local_axes", "agp_metric_units", "agp_metric_available",
+                    "occupations"):
             data[key] = first[key].copy()
+        for key in (*self.POPULATION_STACK_KEYS, "couplings_mhz", "recorded_kerr_mhz",
+                    "theory_kerr_mhz"):
+            if all(key in part.data for part in self.children):
+                data[key] = np.stack([part.data[key] for part in self.children])
+        for key in self.DRAW_KEYS:
+            # The number of valid draws can differ between W: pad with NaN. float32 halves
+            # the file; the draws only set errors.
+            if all(key in part.data for part in self.children):
+                draws = [np.asarray(part.data[key], dtype=np.float32) for part in self.children]
+                padded = np.full((len(draws), max(len(d) for d in draws), *draws[0].shape[1:]),
+                                 np.nan, dtype=np.float32)
+                for row, values in enumerate(draws):
+                    padded[row, :len(values)] = values
+                data[key] = padded
         for key in first:
             if key.startswith(("agp_metric", "C_metric")) and key not in data:
                 data[key] = np.stack([part.data[key] for part in self.children])
@@ -412,7 +434,256 @@ class CentralBosonAGPSequentialEnsembleDisorderScan(CentralBosonAGPEnsembleDisor
             data[key] = np.stack([part.data[key] for part in self.children])
         data["agp_list"] = data["agp"]
         data["agp_metric_list"] = data["agp_metric"]
+        return self.analyze_stages(**getattr(self, "stage_settings", {}))
+
+    def analyze(self, mu=None, bootstrap_samples=300, seed=0, theory=True, kerr_mhz=None,
+                **stage_settings):
+        """Every stage, raw to AGP. -> data.
+
+        With parts (jobs, or W files with their labels): each W is analyzed (``mu``,
+        ``bootstrap_samples``, ``seed``, ``theory``, ``kerr_mhz``), then stacked, then
+        ``analyze_stages(**stage_settings)``. From a scan file alone (no parts): only
+        ``analyze_stages``, from the saved correlations and their draws; ``mu`` then sets the
+        cutoffs of the AGP against W. Settings not given keep the saved ones.
+        """
+        analysis = getattr(self, "analysis", None) or getattr(self, "attrs", {}).get("analysis") or {}
+        saved = {key: value for key, value in analysis.get("stages", {}).items()
+                 if key in self.STAGE_DEFAULTS}
+        self.stage_settings = {**self.STAGE_DEFAULTS, **saved, **stage_settings}
+        self.stage_settings["theory"] = theory
+        if self.children:
+            for part in self.children:
+                part.analyze(mu=mu, bootstrap_samples=bootstrap_samples, seed=seed, theory=theory,
+                             kerr_mhz=kerr_mhz)
+            return self._stack_parts()
+        if not self.data:
+            raise ValueError("no parts and no saved data")
+        if mu is not None:
+            self.data["agp_mu"] = np.atleast_1d(np.asarray(mu, dtype=float))
+        return self.analyze_stages(**self.stage_settings)
+
+    def analyze_stages(self, background_start_us=None, window="hann", theory=True,
+                       mu_grid_khz=None):
+        """Stages 1-6 of docs/qsim/dataset_stages.md from the stacked arrays. -> data.
+
+        Reads only ``data``: the correlations ``C1_corrected`` (``C1`` without a calibration) and
+        ``C_metric``, their bootstrap draws (``C1_samples``, ``C_metric_samples``) and the
+        recorded values. So it runs on a scan loaded from its file. Every error comes from the
+        draws. Adds (W first; d = direction, t = time, f = frequency, mu = ``agp_mu``, g = the
+        cutoff grid ``mu_grid_khz``):
+
+        - 1 populations: ``n_theory`` (W, state, t, mode), closed system, beside the measured
+          ``n_mean``, ``n_mean_corrected``, ``n_err``.
+        - 3 background (when ``background_start_us`` is set): the fit A exp(-rate t), t >= start,
+          of each C1 and metric component, and of each draw. ``C1_bg_amplitude``,
+          ``C1_bg_rate_per_us`` (+ ``_err``), ``C1_bg_valid``, ``C1_bg_valid_fraction`` (W, d);
+          ``C1_background``, ``C1_connected``, ``C1_connected_err`` (W, d, t); the same with
+          ``C_metric_`` (W, t, 2, 2 for traces). Theory: ``C1_theory_dc`` (W, d),
+          ``C_metric_theory_dc`` (W, 2, 2), the infinite-time averages, and
+          ``C1_theory_connected``, ``C_metric_theory_connected``.
+        - 4 spectrum: ``spectrum_f_khz``; ``S_C1`` (W, d, f) and ``S_C1_err``, ``S_C1_connected``
+          (+ ``_err``), ``S_C1_theory``, ``S_C1_theory_connected``.
+        - 5 AGP(mu) curves on ``mu_grid_khz``: ``agp_curve`` (W, d, g) (+ ``_err``),
+          ``agp_curve_connected`` (+ ``_err``); theory ``agp_curve_theory`` (infinite time),
+          ``agp_curve_theory_sampled`` and ``agp_curve_theory_sampled_connected`` (the same
+          kernel on the same time grid as the measurement).
+        - 6 against W at ``agp_mu``: ``agp``, ``agp_err``, ``agp_metric``, ``agp_metric_err``
+          (+ ``_scaled``) again from the correlations, ``agp_connected``, ``agp_metric_connected``
+          (+ ``_err``, ``_scaled``); theory ``agp_theory``, ``agp_theory_window`` (analytic
+          window), ``agp_metric_theory``, ``agp_metric_theory_window``.
+        """
+        from fitting.qsim.agp_stages import (background_stage, draw_error, kernel_stage,
+                                             spectrum_stage)
+        data = self.data
+        times = np.asarray(data["time_us"], dtype=float)
+        grid = np.asarray(self.STAGE_DEFAULTS["mu_grid_khz"] if mu_grid_khz is None else mu_grid_khz,
+                          dtype=float)
+        cutoffs = np.atleast_1d(np.asarray(data["agp_mu"], dtype=float))
+        strengths = np.asarray(data["disorder_khz"], dtype=float)
+        coupling = np.asarray(data["coupling_mhz"], dtype=float).reshape(-1)
+        coupling = np.broadcast_to(coupling, strengths.shape)
+        metric_scale = (2 * np.pi / 1000)**2
+        agp_scale = (2 * np.pi * coupling)**2  # (2 pi / 1000)^2 (1000 g)^2, per W
+        local_key = "C1_corrected" if "C1_corrected" in data else "C1"
+        local = np.asarray(data[local_key], dtype=float)
+        local_draws = data.get("C1_samples")
+        metric = np.moveaxis(np.asarray(data["C_metric"], dtype=float), 1, -1)  # (W, 2, 2, t)
+        metric_draws = data.get("C_metric_samples")
+        if metric_draws is not None:
+            metric_draws = np.moveaxis(np.asarray(metric_draws, dtype=float), 2, -1)
+        if local_draws is not None:
+            local_draws = np.asarray(local_draws, dtype=float)
+
+        def draws(array, row):
+            return None if array is None else array[row]
+
+        def per_w(function):
+            return [function(row) for row in range(len(strengths))]
+
+        # 6 (and the inputs of 3-5): the kernel integrals of the measured correlations.
+        out = {}
+        for row_values in per_w(lambda row: (
+                kernel_stage(times, local[row], draws(local_draws, row), cutoffs, agp_scale[row]),
+                kernel_stage(times, metric[row], draws(metric_draws, row), cutoffs, metric_scale))):
+            for name, (values, errors) in zip(("agp", "agp_metric"), row_values):
+                out.setdefault(name, []).append(values)
+                out.setdefault(f"{name}_err", []).append(errors)
+        data["agp"], data["agp_err"] = np.stack(out["agp"]), np.stack(out["agp_err"])
+        data["agp_metric"] = np.moveaxis(np.stack(out["agp_metric"]), -1, 1)  # (W, mu, 2, 2)
+        data["agp_metric_err"] = np.moveaxis(np.stack(out["agp_metric_err"]), -1, 1)
+        squared = (1000 * coupling)[:, None, None, None]**2
+        data["agp_metric_scaled"] = data["agp_metric"] * squared
+        data["agp_metric_scaled_err"] = data["agp_metric_err"] * squared
+        data["agp_list"], data["agp_metric_list"] = data["agp"], data["agp_metric"]
+
+        # 5: AGP(mu) curves of the measured C1.
+        curves = per_w(lambda row: kernel_stage(times, local[row], draws(local_draws, row), grid,
+                                                agp_scale[row]))
+        data["mu_grid_khz"] = grid
+        data["agp_curve"] = np.stack([values for values, _ in curves])
+        data["agp_curve_err"] = np.stack([errors for _, errors in curves])
+
+        # 4: spectra of the measured C1.
+        frequencies = spectrum_frequencies_khz(times)
+        spectra = per_w(lambda row: spectrum_stage(times, local[row], draws(local_draws, row),
+                                                   frequencies, window))
+        data["spectrum_f_khz"] = frequencies
+        data["S_C1"] = np.stack([values for values, _ in spectra])
+        data["S_C1_err"] = np.stack([errors for _, errors in spectra])
+
+        # 3: the background, measured; then 4-6 of the connected part.
+        if background_start_us is not None:
+            local_error = (np.asarray(data["C1_err"], dtype=float) if local_draws is None
+                           else draw_error(np.moveaxis(local_draws, 1, 0)))
+            metric_error = (None if metric_draws is None
+                            else draw_error(np.moveaxis(metric_draws, 1, 0)))
+            fits = {"C1": per_w(lambda row: background_stage(
+                        times, local[row], draws(local_draws, row), background_start_us,
+                        local_error[row])),
+                    "C_metric": per_w(lambda row: background_stage(
+                        times, metric[row], draws(metric_draws, row), background_start_us,
+                        None if metric_error is None else metric_error[row]))}
+            for prefix, results in fits.items():
+                stack = {key: np.stack([result[key] for result in results])
+                         for key in ("amplitude", "amplitude_err", "rate_per_us", "rate_per_us_err",
+                                     "valid", "valid_fraction", "background", "connected",
+                                     "connected_err")}
+                if prefix == "C_metric":  # traces back to (W, t, 2, 2)
+                    for key in ("background", "connected", "connected_err"):
+                        stack[key] = np.moveaxis(stack[key], -1, 1)
+                for key in ("amplitude", "amplitude_err", "rate_per_us", "rate_per_us_err",
+                            "valid", "valid_fraction"):
+                    data[f"{prefix}_bg_{key}"] = stack[key]
+                data[f"{prefix}_background"] = stack["background"]
+                data[f"{prefix}_connected"] = stack["connected"]
+                data[f"{prefix}_connected_err"] = stack["connected_err"]
+            data["bg_start_us"] = np.asarray(float(background_start_us))
+            local_connected = [result["connected"] for result in fits["C1"]]
+            local_connected_draws = [result["connected_draws"] for result in fits["C1"]]
+            metric_connected = [result["connected"] for result in fits["C_metric"]]
+            metric_connected_draws = [result["connected_draws"] for result in fits["C_metric"]]
+            agp = per_w(lambda row: kernel_stage(times, local_connected[row],
+                                                 local_connected_draws[row], cutoffs, agp_scale[row]))
+            data["agp_connected"] = np.stack([values for values, _ in agp])
+            data["agp_connected_err"] = np.stack([errors for _, errors in agp])
+            agp_metric = per_w(lambda row: kernel_stage(times, metric_connected[row],
+                                                        metric_connected_draws[row], cutoffs,
+                                                        metric_scale))
+            data["agp_metric_connected"] = np.moveaxis(np.stack([v for v, _ in agp_metric]), -1, 1)
+            data["agp_metric_connected_err"] = np.moveaxis(np.stack([e for _, e in agp_metric]), -1, 1)
+            data["agp_metric_connected_scaled"] = data["agp_metric_connected"] * squared
+            data["agp_metric_connected_scaled_err"] = data["agp_metric_connected_err"] * squared
+            curves = per_w(lambda row: kernel_stage(times, local_connected[row],
+                                                    local_connected_draws[row], grid, agp_scale[row]))
+            data["agp_curve_connected"] = np.stack([values for values, _ in curves])
+            data["agp_curve_connected_err"] = np.stack([errors for _, errors in curves])
+            spectra = per_w(lambda row: spectrum_stage(times, local_connected[row],
+                                                       local_connected_draws[row], frequencies, window))
+            data["S_C1_connected"] = np.stack([values for values, _ in spectra])
+            data["S_C1_connected_err"] = np.stack([errors for _, errors in spectra])
+
+        if theory and ("theory_kerr_mhz" in data or "recorded_kerr_mhz" in data) \
+                and "disorder_detunings_mhz" in data:
+            self._stage_theory(background_start_us is not None, grid, cutoffs, frequencies, window)
+
+        analysis = dict(getattr(self, "analysis", None)
+                        or getattr(self, "attrs", {}).get("analysis") or {})
+        analysis["stages"] = dict(
+            background_start_us=background_start_us, window=window, theory=theory,
+            mu_grid_khz=grid.tolist(), mu_khz=cutoffs.tolist(), correlation_key=local_key,
+            bootstrap_draws=[int(np.isfinite(d.reshape(len(d), -1)).any(axis=1).sum())
+                             for d in (local_draws if local_draws is not None else [])],
+            uncertainty="Standard deviation over the bootstrap draws of the correlations; the "
+                        "background is fitted again on each draw",
+            background_model="A exp(-rate t) fitted for t >= background_start_us (weighted by the "
+                             "draw error); NaN where the fit has no finite decay",
+            theory_dc="Infinite-time average of the closed-system correlator, averaged over the "
+                      "realizations (ensemble_metric_dc)",
+            spec="docs/qsim/dataset_stages.md")
+        self.analysis = analysis
         return data
+
+    def _stage_theory(self, connected, grid, cutoffs, frequencies, window):
+        """The closed-system side of ``analyze_stages``, W by W (theory/qsim/agp_ensemble.py)."""
+        from fitting.qsim.agp_stages import kernel_stage, spectrum_stage
+        from theory.qsim.agp_ensemble import ensemble_metric_dc, ensemble_populations
+        data = self.data
+        times = np.asarray(data["time_us"], dtype=float)
+        photons = int(data["photon_sector_number"])
+        directions = np.asarray(data["directions"]).astype(int).tolist()
+        swap_stors = np.asarray(data["swap_stors"]).astype(int).tolist()
+        patterns = np.asarray(data["disorder_patterns"], dtype=float)
+        if "agp_metric_representative_storage" in data:
+            missing = [storage for storage in swap_stors if storage not in directions]
+        else:
+            missing = []
+        all_cutoffs = np.concatenate([cutoffs, grid])
+        rows = {}
+        for row in range(len(data["disorder_khz"])):
+            detunings = np.asarray(data["disorder_detunings_mhz"][row], dtype=float)
+            couplings = np.asarray(data["couplings_mhz"][row], dtype=float)
+            # The Kerr of the W analysis (theory_kerr_mhz; it can be set by hand), else recorded.
+            kerrs = np.asarray(data.get("theory_kerr_mhz", data.get("recorded_kerr_mhz")),
+                               dtype=float).reshape(-1)
+            kerr = float(kerrs[row if kerrs.size > 1 else 0])
+            prediction = ensemble_metric_prediction(
+                photons, detunings, couplings, kerr, directions + missing, swap_stors, patterns,
+                [0., float(times[-1])], all_cutoffs)
+            count = len(directions)
+            values = {
+                "agp_theory": prediction["agp_theory"][:count, :len(cutoffs)],
+                "agp_theory_window": prediction["agp_theory_window"][:count, :len(cutoffs)],
+                "agp_metric_theory": prediction["agp_metric_theory"][:len(cutoffs)],
+                "agp_metric_theory_window": prediction["agp_metric_theory_window"][:len(cutoffs)],
+                "agp_curve_theory": prediction["agp_theory"][:count, len(cutoffs):],
+            }
+            if "occupations" in data and "ro_stors" in data:
+                values["n_theory"] = ensemble_populations(
+                    photons, detunings, couplings, kerr, swap_stors, np.asarray(data["occupations"]),
+                    np.asarray(data["ro_stors"]).astype(int).tolist(), times)
+            if "C1_theory" in data:
+                scale = (2 * np.pi * float(np.mean(np.abs(couplings))))**2
+                c1 = np.asarray(data["C1_theory"][row], dtype=float)
+                values["agp_curve_theory_sampled"] = kernel_stage(times, c1, None, grid, scale)[0]
+                values["S_C1_theory"] = spectrum_stage(times, c1, None, frequencies, window)[0]
+                if connected:
+                    dc = ensemble_metric_dc(photons, detunings, couplings, kerr, directions + missing,
+                                            swap_stors, patterns)
+                    values["C1_theory_dc"] = np.diagonal(dc["local"])[:count]
+                    values["C_metric_theory_dc"] = dc["target"]
+                    c1_connected = c1 - values["C1_theory_dc"][:, None]
+                    values["C1_theory_connected"] = c1_connected
+                    values["agp_curve_theory_sampled_connected"] = kernel_stage(
+                        times, c1_connected, None, grid, scale)[0]
+                    values["S_C1_theory_connected"] = spectrum_stage(
+                        times, c1_connected, None, frequencies, window)[0]
+                    if "C_metric_theory" in data:
+                        values["C_metric_theory_connected"] = (
+                            np.asarray(data["C_metric_theory"][row]) - dc["target"][None])
+            for key, value in values.items():
+                rows.setdefault(key, []).append(value)
+        for key, value in rows.items():
+            data[key] = np.stack(value)
 
     def display(self, mu=None, theory=True):
         """AGP against W per direction and cutoff (the sequential display of ``main``)."""
