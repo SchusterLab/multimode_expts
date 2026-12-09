@@ -175,6 +175,44 @@ def test_from_manifest_analyze_display_save(converted, tmp_path):
     np.testing.assert_array_equal(reloaded.analyze().phase_mod180, data.phase_mod180)
 
 
+def test_the_top_level_file_alone_gives_every_stage(converted, tmp_path, monkeypatch):
+    """from_h5file rebuilds ``data`` from the HDF5 only (no job file), so the phase correction
+    and the stage figures work; a file whose phase does not follow from its returns is refused."""
+    import shutil
+
+    _, saved = converted
+    calibration = MBRCalibrationSetExperiment.from_manifest(saved.manifest_path)
+    data = calibration.analyze()
+    manifest = Path(calibration.save("alone", directory=tmp_path / "saved"))
+    alone = tmp_path / "alone"
+    alone.mkdir()
+    for path in (manifest, manifest.with_suffix(".h5")):
+        shutil.copy(path, alone / path.name)
+    h5 = alone / manifest.with_suffix(".h5").name
+
+    opened, real_file = [], h5py.File
+    monkeypatch.setattr(h5py, "File", lambda name, *a, **k: opened.append(Path(name).name) or real_file(name, *a, **k))
+    loaded = MBRCalibrationSetExperiment.from_h5file(h5)
+    assert opened == [h5.name]
+    monkeypatch.setattr(h5py, "File", real_file)
+
+    assert loaded.occupations == calibration.occupations
+    np.testing.assert_array_equal(loaded.data.complex_returns, data.complex_returns)
+    np.testing.assert_array_equal(loaded.data.phase_mod180, data.phase_mod180)
+    child = calibration.children[0]
+    for key in ("Pe", "return_phase", "phase_fit", "valid_mask"):
+        np.testing.assert_array_equal(loaded.data.stages[key][0], child.data[key])
+    assert loaded.phase_correction(0).phase_by_occupation == pytest.approx(
+        calibration.phase_correction(0).phase_by_occupation)
+    names = [name for name, _, _ in loaded.stage_figures()]
+    assert names == ["readout", "quadratures", "phase_fit", "summary"]
+
+    with h5py.File(h5, "a") as handle:
+        handle["phase_mod180"][...] = handle["phase_mod180"][()] + 0.5
+    with pytest.raises(ValueError, match="phase_mod180"):
+        MBRCalibrationSetExperiment.from_h5file(h5)
+
+
 def test_with_replacements_swaps_only_the_named_rows(converted):
     _, saved = converted
     base = MBRCalibrationSetExperiment.from_manifest(saved.manifest_path)

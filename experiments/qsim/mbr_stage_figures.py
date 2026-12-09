@@ -393,3 +393,103 @@ def disorder_stage_figures(expt):
         results.append(("gap_ratios", DISORDER_CAPTIONS["gap_ratios"], figure_gap_ratios(expt)))
         results.append(("pooled", DISORDER_CAPTIONS["pooled"], expt.display()))
     return results
+
+
+# --------------------------------------------------------------------------
+# Stark calibration sets (MBRCalibrationSetExperiment): stages C1 to C4.
+# --------------------------------------------------------------------------
+
+def _calibration_as_spectrum(expt):
+    """-> the calibration set in the form of a spectrum's ``data``, so that the readout and
+    quadratures figures draw it (x: physical Floquet cycles)."""
+    from slab import AttrDict
+
+    data, stages = expt.data, expt.data.stages
+    acquired = AttrDict(dict(cycles=data.physical_cycles, A=data.complex_returns,
+                             occupations=data.occupations))
+    acquired.update({key: stages[key] for key in ("ramsey_phases", "avgi", "Pe", "readout_Ig",
+                                                  "readout_Ie", "reps") if key in stages})
+    return AttrDict(dict(acquired_reconstruction=acquired,
+                         reconstruction=AttrDict(dict(occupations=data.occupations,
+                                                      cycles=data.physical_cycles,
+                                                      A=data.complex_returns))))
+
+
+def figure_phase_fit(expt):
+    """C3: the unwrapped phase of the return against the cycle, the linear fit, and the points
+    left out of the fit, per occupation."""
+    data, stages = expt.data, expt.data.stages
+    spectrum = _calibration_as_spectrum(expt)
+    rows, cycles = _rows(spectrum), np.asarray(data.physical_cycles)
+    figure, axes = _grid(len(rows), 2, width=3.6, height=1.5)
+    for axis_row, row in zip(axes, rows):
+        kept = np.asarray(stages.valid_mask[row], dtype=bool)
+        phase, fit = np.asarray(stages.return_phase[row]), np.asarray(stages.phase_fit[row])
+        axis_row[0].plot(cycles[kept], phase[kept], ".", color=MEASURED, ms=3, label="measured")
+        axis_row[0].plot(cycles[~kept], phase[~kept], "x", color=BEFORE, ms=4, label="left out")
+        axis_row[0].plot(cycles, fit, color=THEORY, lw=1, label="linear fit")
+        axis_row[0].set_ylabel(f"{_label(spectrum, row)}\nphase (deg)")
+        axis_row[0].text(0.01, 0.06, f"{data.phase_mod180[row]:.2f} ± {data.phase_error[row]:.2f} "
+                                     f"deg/cycle (mod 180)", transform=axis_row[0].transAxes, fontsize=7)
+        axis_row[1].plot(cycles, stages.relative_return[row], ".-", color=MEASURED, ms=3, lw=0.8)
+        axis_row[1].plot(cycles[~kept], np.asarray(stages.relative_return[row])[~kept], "x",
+                         color=BEFORE, ms=4)
+        axis_row[1].set_ylabel("|A| / |A(0)|")
+    axes[0, 0].legend(fontsize=6, ncol=3, loc="upper right")
+    axes[-1, 0].set_xlabel("Floquet cycles")
+    axes[-1, 1].set_xlabel("Floquet cycles")
+    plot_style.suptitle(figure, "Phase fit: unwrapped arg A against the cycle, linear fit on the "
+                                "points with |A| above 0.1 of the median")
+    return figure
+
+
+def figure_calibration_summary(expt):
+    """C4: the phase per cycle (mod 180) of each occupation, the M1 self-Kerr phase of theory,
+    and the analyzer correction that branch 0 gives."""
+    data = expt.data
+    correction = expt.phase_correction(0)
+    kerr = (np.asarray(correction.kerr_phase, dtype=float) + 90.) % 180. - 90.
+    rows = np.arange(len(data.occupations))
+    figure, axis = plt.subplots(figsize=(7.5, max(3., 0.3 * len(rows) + 1.6)), constrained_layout=True)
+    axis.errorbar(data.phase_mod180, rows, xerr=data.phase_error, fmt="o", color=MEASURED, ms=4,
+                  label="measured, mod 180")
+    axis.plot(kerr, rows, "|", color=THEORY, ms=12, mew=2, label="M1 self-Kerr phase (theory), mod 180")
+    axis.plot([correction.phase_by_occupation[tuple(o)] for o in data.occupations], rows, "s", mfc="none", color=BEFORE,
+              ms=5, label="analyzer correction, branch 0")
+    axis.axvline(0., color=plot_style.GRID, lw=0.8)
+    axis.set_yticks(rows)
+    axis.set_yticklabels(["".join(str(n) for n in o) for o in data.occupations], fontsize=7)
+    axis.invert_yaxis()
+    axis.set(xlabel="deg / Floquet cycle", ylabel="occupation")
+    axis.legend(fontsize=7, loc="best")
+    hardware = data.hardware
+    plot_style.suptitle(figure, f"Phase per cycle: K = {1e3 * hardware.physical_kerr_MHz:.2f} kHz, "
+                                f"T = {hardware.floquet_cycle_us:.4f} us")
+    return figure
+
+
+CALIBRATION_CAPTIONS = dict(
+    readout=CAPTIONS["readout"],
+    quadratures=r"The closed-cycle return $A = Q_0 - i Q_{90}$ with $Q_a = P_e(0, a) - P_e(180, a)$ "
+                r"against the physical Floquet cycle, and its path in the IQ plane.",
+    phase_fit=r"The unwrapped phase $\arg A$ against the cycle and its linear fit, whose slope is "
+              r"the phase per cycle. Points with $|A|$ below 0.1 of the median are left out (x). "
+              r"Right: $|A|/|A(0)|$.",
+    summary=r"The phase per cycle (mod 180) of each occupation with its fit error, the M1 "
+            r"self-Kerr phase $-360\,\tfrac{K}{2} n_1(n_1-1)\, T_\mathrm{cycle}$ of theory (mod "
+            r"180), and the analyzer correction that branch 0 gives (measured minus Kerr phase).",
+)
+
+
+def calibration_stage_figures(expt):
+    """-> [(name, caption, figure)] of a calibration set, in processing order."""
+    spectrum, results = _calibration_as_spectrum(expt), []
+    with plot_style.context():
+        if "Pe" in spectrum.acquired_reconstruction:
+            results.append(("readout", CALIBRATION_CAPTIONS["readout"], figure_readout(spectrum)))
+        quadratures = figure_quadratures(spectrum)
+        plot_style.suptitle(quadratures, "Quadratures: A = Q0 - i Q90, Q = Pe(0, a) - Pe(180, a)")
+        results.append(("quadratures", CALIBRATION_CAPTIONS["quadratures"], quadratures))
+        results.append(("phase_fit", CALIBRATION_CAPTIONS["phase_fit"], figure_phase_fit(expt)))
+        results.append(("summary", CALIBRATION_CAPTIONS["summary"], figure_calibration_summary(expt)))
+    return results

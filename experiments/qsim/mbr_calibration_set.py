@@ -212,8 +212,14 @@ class MBRCalibrationSetExperiment(AssembledExperiment):
                     cycle_pairs=self.cycle_pairs,
                     swap_stors=self.swap_stors)
 
+    # Per job and point (occupation, point[, Ramsey pair]): the readout stage and the phase fit.
+    STAGE_KEYS = ("ramsey_phases", "avgi", "Pe", "readout_Ig", "readout_Ie", "reps",
+                  "return_phase", "phase_fit", "valid_mask", "relative_return")
+
     def assembled_arrays(self):
-        return dict(
+        """The arrays of every stage, readout (C1) to the phase per cycle (C4); spec:
+        ``docs/qsim/mbr_dataset_stages.md``."""
+        arrays = dict(
             occupations=np.asarray(self.occupations, dtype=int),
             physical_cycles=self.data.physical_cycles,
             complex_returns=self.data.complex_returns,
@@ -221,6 +227,19 @@ class MBRCalibrationSetExperiment(AssembledExperiment):
             phase_error=self.data.phase_error,
             couplings_MHz=self.data.hardware.couplings_MHz,
         )
+        if self.children:
+            cfgs = [child.cfg for child in self.children]
+            arrays.update(
+                ramsey_phases=np.asarray(self.children[0].data["xpts"], dtype=float),
+                avgi=np.asarray([np.asarray(c.data["avgi"]).reshape(np.shape(c.data["Pe"]))
+                                 for c in self.children], dtype=float),
+                Pe=np.asarray([c.data["Pe"] for c in self.children], dtype=float),
+                readout_Ig=np.asarray([cfg.device.readout.Ig[cfg.expt.qubits[0]] for cfg in cfgs], dtype=float),
+                readout_Ie=np.asarray([cfg.device.readout.Ie[cfg.expt.qubits[0]] for cfg in cfgs], dtype=float),
+                reps=np.asarray([int(cfg.expt.reps) for cfg in cfgs]),
+                **{key: np.asarray([c.data[key] for c in self.children])
+                   for key in ("return_phase", "phase_fit", "valid_mask", "relative_return")})
+        return arrays
 
     def assembled_attrs(self):
         hardware = self.data.hardware
@@ -230,3 +249,54 @@ class MBRCalibrationSetExperiment(AssembledExperiment):
             hardware_source=str(hardware.source),
             mode_labels=list(self.data.mode_labels),
         )
+
+    @classmethod
+    def from_h5file(cls, path):
+        """-> the calibration set from its top-level HDF5 alone, with ``data`` as ``analyze()``
+        leaves it, and the per-point stage arrays in ``data.stages``.
+
+        The phase fit of each occupation is done again from the saved complex returns
+        (``mbr_phase.fit_closed_cycle_phase``) and must give the saved phase and error. So
+        ``phase_correction()``, ``display()`` of the summary and :meth:`stage_figures` work
+        without the job files.
+        """
+        self = super().from_h5file(path)
+        saved, attrs = self.data, self.attrs
+        self.saved = saved
+        self.occupations = [tuple(int(n) for n in o) for o in saved["occupations"]]
+        cycles = np.asarray(saved["physical_cycles"])
+        fits = [mbr_phase.fit_closed_cycle_phase(row, cycles) for row in saved["complex_returns"]]
+        for name, key in (("phase_per_cycle", "phase_mod180"), ("phase_error", "phase_error")):
+            refit = np.asarray([float(fit[name]) for fit in fits])
+            if not np.allclose(refit, saved[key], rtol=1e-9, atol=1e-12, equal_nan=True):
+                raise ValueError(f"{path}: the phase fit gives another {key} than the saved one")
+        hardware = AttrDict(dict(floquet_cycle_us=float(attrs["floquet_cycle_us"]),
+                                 couplings_MHz=np.asarray(saved["couplings_MHz"], dtype=float),
+                                 physical_kerr_MHz=float(attrs["physical_kerr_MHz"]),
+                                 source=attrs.get("hardware_source", "")))
+        stages = AttrDict({key: saved[key] for key in cls.STAGE_KEYS if key in saved})
+        stages.update({key: np.asarray([fit[key] for fit in fits])
+                       for key in ("return_phase", "phase_fit", "valid_mask", "relative_return")})
+        self.data = AttrDict(dict(
+            occupations=list(self.occupations), physical_cycles=cycles,
+            complex_returns=np.asarray(saved["complex_returns"]),
+            phase_mod180=np.asarray(saved["phase_mod180"]), phase_error=np.asarray(saved["phase_error"]),
+            hardware=hardware, mode_labels=list(attrs["mode_labels"]), stages=stages))
+        return self
+
+    @staticmethod
+    def rebuild_settings(saved):
+        """-> {}: ``analyze()`` has no settings (``tools/rebuild_assembled.py``)."""
+        return {}
+
+    def stage_figures(self):
+        """-> [(name, caption, figure)] of the stages in ``data`` (vault notes)."""
+        from experiments.qsim.mbr_stage_figures import calibration_stage_figures
+        return calibration_stage_figures(self)
+
+    def stage_provenance(self):
+        """-> one Markdown line on the settings of the stages, for the vault note."""
+        hardware = self.data.hardware
+        return (f"{len(self.occupations)} occupations, Floquet cycle {hardware.floquet_cycle_us:.4f} us, "
+                f"M1 Kerr {1e3 * hardware.physical_kerr_MHz:.2f} kHz; points below 0.1 of the median "
+                f"return are left out of the phase fit.")
