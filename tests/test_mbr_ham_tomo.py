@@ -66,6 +66,54 @@ def test_analyze_display_save(august, tmp_path):
     assert attrs["class"] == "MBRHamTomoExperiment"
 
 
+def test_the_top_level_file_alone_gives_every_stage(august, tmp_path, monkeypatch):
+    """from_h5file rebuilds the matrices and each part's readout from the HDF5 only (no part
+    or job file), so the stage figures work; a file whose matrices do not follow from its Pe
+    is refused."""
+    import shutil
+
+    import h5py
+
+    data = august.analyze()
+    manifest = Path(august.save("alone", directory=tmp_path / "saved"))
+    alone = tmp_path / "alone"
+    alone.mkdir()
+    for path in (manifest, manifest.with_suffix(".h5")):
+        shutil.copy(path, alone / path.name)
+    h5 = alone / manifest.with_suffix(".h5").name
+
+    opened, real_file = [], h5py.File
+    monkeypatch.setattr(h5py, "File", lambda name, *a, **k: opened.append(Path(name).name) or real_file(name, *a, **k))
+    loaded = MBRHamTomoExperiment.from_h5file(h5)
+    assert opened == [h5.name]
+    monkeypatch.setattr(h5py, "File", real_file)
+
+    assert loaded.cycles == august.cycles
+    for key in ("raw_matrices", "matrices", "analysis_phase_per_cycle_deg"):
+        np.testing.assert_array_equal(loaded.data[key], data[key])
+    np.testing.assert_array_equal(loaded.data.readout.Pe[1, 2], august.children[1].children[2].data["Pe"])
+    assert MBRHamTomoExperiment.rebuild_settings(loaded) == {}
+    names = [name for name, _, _ in loaded.stage_figures()]
+    assert names == ["readout", "matrix_q0", "matrix_q20", "theory", "display"]
+
+    with h5py.File(h5, "a") as handle:
+        handle["analysis_phase_per_cycle_deg"][...] = handle["analysis_phase_per_cycle_deg"][()] + 1.
+    with pytest.raises(ValueError, match="matrices"):
+        MBRHamTomoExperiment.from_h5file(h5)
+
+
+def test_the_star_propagator_is_the_bright_mode_rotation():
+    """N = 1 star Hamiltonian, two storage modes: M1 returns as cos(2 pi |g| t)."""
+    from experiments.qsim.mbr_stage_figures import star_propagator
+
+    g = np.array([0.03, 0.04])  # |g| = 0.05 MHz
+    t_us = 2.5                  # 2 pi |g| t = pi / 4
+    U = star_propagator(g, [0, 10], t_us / 10)
+    np.testing.assert_allclose(U[0], np.eye(3), atol=1e-12)
+    np.testing.assert_allclose(U[1][0, 0], abs(np.cos(2 * np.pi * 0.05 * t_us)), rtol=1e-12)
+    np.testing.assert_allclose(U[1][1, 0], abs(np.sin(2 * np.pi * 0.05 * t_us)) * 0.6, rtol=1e-12)
+
+
 def test_unsaved_parts_are_refused_by_save(august, tmp_path):
     part = MBROrthogonalityExperiment.from_children(august.children[0].children)
     tomo = MBRHamTomoExperiment.from_parts([part])

@@ -581,3 +581,91 @@ def orthogonality_stage_figures(expt):
         results.append(("matrix", ORTHOGONALITY_CAPTIONS["matrix"], figure_ortho_matrix(expt)))
         results.append(("normalized", ORTHOGONALITY_CAPTIONS["normalized"], expt.display()))
     return results
+
+
+# --------------------------------------------------------------------------
+# Hamiltonian tomography (MBRHamTomoExperiment): the parts' readout and matrices, |M_q|.
+# --------------------------------------------------------------------------
+
+def _ham_tomo_part(expt, index):
+    """-> part ``index`` in the form the orthogonality figures read."""
+    from slab import AttrDict
+
+    data = expt.data
+    readout = AttrDict({key: data.readout[key][index] for key in expt.PART_READOUT_KEYS
+                        if key in data.readout})
+    if "ramsey_phases" in data.readout:
+        readout.ramsey_phases = data.readout.ramsey_phases
+    return AttrDict(dict(cycle=int(data.cycles[index]), data=AttrDict(dict(
+        occupations=data.occupations, readout=readout, raw_matrix=data.raw_matrices[index]))))
+
+
+def star_propagator(couplings_MHz, cycles, floquet_cycle_us):
+    """-> |exp(-i 2 pi H t)| at t = q T_cycle for each q, with H the N = 1 star Hamiltonian at
+    zero detuning: the M1 mode coupled to each storage mode by g_k (MHz), in the basis (M1,
+    storages...)."""
+    from scipy.linalg import expm
+
+    couplings = np.asarray(couplings_MHz, dtype=float)
+    size = len(couplings) + 1
+    hamiltonian = np.zeros((size, size))
+    hamiltonian[0, 1:] = hamiltonian[1:, 0] = couplings
+    return np.stack([np.abs(expm(-2j * np.pi * hamiltonian * q * floquet_cycle_us)) for q in cycles])
+
+
+def figure_ham_tomo_theory(expt):
+    """T3: |M_q| measured, divided by the diagonal contrast of M_0, against the N = 1 star
+    propagator at zero detuning, per cycle count."""
+    data = expt.data
+    cycles = [int(c) for c in data.cycles]
+    labels = list(data.mode_labels)
+    theory = star_propagator(data.hardware.couplings_MHz, cycles, data.floquet_cycle_us)
+    contrast = np.abs(np.diag(data.raw_matrices[cycles.index(0)])) if 0 in cycles else None
+    figure, axes = plt.subplots(2, len(cycles), squeeze=False, figsize=(3.6 * len(cycles) + 1, 6.4),
+                                constrained_layout=True)
+    for column, q in enumerate(cycles):
+        measured = np.abs(data.raw_matrices[column])
+        if contrast is not None:
+            measured = measured / np.sqrt(np.outer(contrast, contrast))
+        for row, (values, name) in enumerate(((measured, "measured"), (theory[column], "theory"))):
+            axis = axes[row, column]
+            image = axis.imshow(values, origin="upper", cmap="magma", vmin=0., vmax=1.)
+            axis.set_title(f"q = {q}: {name}", fontsize=9)
+            axis.set_xticks(range(len(labels)), labels, fontsize=7)
+            axis.set_yticks(range(len(labels)), labels, fontsize=7)
+            for (j, i), value in np.ndenumerate(values):
+                axis.text(i, j, f"{value:.2f}", ha="center", va="center", color="cyan", fontsize=6)
+    figure.colorbar(image, ax=axes, shrink=0.6)
+    plot_style.suptitle(figure, "|M_q| / sqrt(|M0_ii| |M0_jj|) against |exp(-i H q T)|, N = 1 star "
+                                "Hamiltonian at zero detuning")
+    return figure
+
+
+HAM_TOMO_CAPTIONS = dict(
+    readout=r"Cycle count $q_0$ (the first part): " + ORTHOGONALITY_CAPTIONS["readout"],
+    matrix=r"Each cycle count $q$: " + ORTHOGONALITY_CAPTIONS["matrix"].replace(
+        r" At $q = 0$ the ideal matrix is the identity; the diagonal contrast below 1 is the "
+        r"readout and path loss.", r" At $q = 0$ the ideal matrix is the identity."),
+    theory=r"$|M_q|$ divided by the diagonal contrast of $M_0$, $\sqrt{|M_{0,ii}||M_{0,jj}|}$, "
+           r"against $|e^{-i 2\pi H q T_\mathrm{cycle}}|$ with $H$ the $N = 1$ star Hamiltonian "
+           r"(M1 coupled to each storage mode by $g_k$) at zero detuning. The detunings are not "
+           r"in it.",
+    display=r"`display()` of the class: $|M_q|$ of each cycle count.",
+)
+
+
+def ham_tomo_stage_figures(expt):
+    """-> [(name, caption, figure)] of a Hamiltonian tomography, in processing order."""
+    data, results = expt.data, []
+    with plot_style.context():
+        if "Pe" in data.readout:
+            part = _ham_tomo_part(expt, 0)
+            results.append(("readout", HAM_TOMO_CAPTIONS["readout"],
+                            _retitle(figure_ortho_readout(part), f"q={part.cycle}: ")))
+        for index in range(len(data.cycles)):
+            part = _ham_tomo_part(expt, index)
+            results.append((f"matrix_q{part.cycle}", HAM_TOMO_CAPTIONS["matrix"], figure_ortho_matrix(part)))
+        if all(sum(o) == 1 for o in data.occupations) and data.hardware.couplings_MHz is not None:
+            results.append(("theory", HAM_TOMO_CAPTIONS["theory"], figure_ham_tomo_theory(expt)))
+        results.append(("display", HAM_TOMO_CAPTIONS["display"], expt.display()))
+    return results

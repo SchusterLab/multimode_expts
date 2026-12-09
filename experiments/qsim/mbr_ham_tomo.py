@@ -30,7 +30,8 @@ import numpy as np
 from slab import AttrDict
 
 from experiments.assembled_data import AssembledExperiment
-from experiments.qsim.mbr_orthogonality import MBROrthogonalityExperiment
+from experiments.qsim.mbr_orthogonality import (
+    MBROrthogonalityExperiment, check, matrix_stages, quadrature_matrix, readout_arrays)
 from experiments.qsim.mbr_saved import saved_parameters
 from fitting.qsim.mbr_propagator import analyze_propagator_dynamics, fit_shared_step
 
@@ -350,14 +351,27 @@ class MBRHamTomoExperiment(AssembledExperiment):
                     occupations=[list(o) for o in self.occupations],
                     swap_stors=self.swap_stors)
 
+    # Per part (cycle count) and encoder job: the readout stage, Pe of shape
+    # (cycle, encoder, decoder, Ramsey pair).
+    PART_READOUT_KEYS = ("avgi", "Pe", "readout_Ig", "readout_Ie", "reps")
+
     def assembled_arrays(self):
+        """The arrays of every stage: the readout of each part, the raw matrices, the matrices,
+        and with a calibration the tomography."""
         data = self.data
         arrays = dict(
             cycles=data.cycles,
             occupations=np.asarray(self.occupations, dtype=int),
             raw_matrices=data.raw_matrices,
             matrices=data.matrices,
+            analysis_phase_per_cycle_deg=data.analysis_phase_per_cycle_deg,
+            couplings_MHz=np.asarray(data.hardware.couplings_MHz, dtype=float),
         )
+        if self.children and all(part.children for part in self.children):
+            readouts = [readout_arrays(part.children) for part in self.children]
+            arrays["ramsey_phases"] = readouts[0]["ramsey_phases"]
+            arrays.update({f"part_{key}": np.stack([r[key] for r in readouts])
+                           for key in self.PART_READOUT_KEYS})
         if "eigenphase" in data:
             arrays.update(
                 endpoint_normalized_matrices=data.endpoint_normalized_matrices,
@@ -384,3 +398,71 @@ class MBRHamTomoExperiment(AssembledExperiment):
             attrs.update(eigenphase_cycle=int(data.eigenphase.cycle),
                          zero_cycle_condition_number=float(data.zero_cycle_condition_number))
         return attrs
+
+    @classmethod
+    def from_h5file(cls, path):
+        """-> the tomography from its top-level HDF5 alone, with the stacked matrices in ``data``
+        as ``reconstruction()`` leaves them, and each part's readout in ``data.readout``.
+
+        The raw matrices must follow from the saved Pe, and the matrices from the raw ones;
+        else ``ValueError``. A file with the tomography (made with a calibration) keeps its
+        saved tomography arrays in ``data.saved_tomography``; they are not checked here, as
+        they need the calibration set.
+        """
+        self = super().from_h5file(path)
+        saved, attrs = self.data, self.attrs
+        self.saved = saved
+        self.occupations = [tuple(int(n) for n in o) for o in saved["occupations"]]
+        self.cycles = [int(c) for c in saved["cycles"]]
+        raw = np.asarray(saved["raw_matrices"], dtype=complex)
+        readout = AttrDict({key: saved[f"part_{key}"] for key in cls.PART_READOUT_KEYS
+                            if f"part_{key}" in saved})
+        if "Pe" in readout:
+            readout.ramsey_phases = saved["ramsey_phases"]
+            check(path, "raw_matrices",
+                  np.stack([quadrature_matrix(pe, readout.ramsey_phases) for pe in readout.Pe]), raw)
+        if "analysis_phase_per_cycle_deg" in saved:
+            correction = np.asarray(saved["analysis_phase_per_cycle_deg"], dtype=float)
+            check(path, "matrices", np.stack([matrix_stages(m, c, q)["matrix"] for m, c, q
+                                              in zip(raw, correction, self.cycles)]), saved["matrices"])
+        else:
+            correction = None
+        hardware = AttrDict(dict(floquet_cycle_us=float(attrs["floquet_cycle_us"]),
+                                 couplings_MHz=saved.get("couplings_MHz"),
+                                 source=attrs.get("hardware_source", "")))
+        tomography = {key: saved[key] for key in saved
+                      if key not in ("cycles", "occupations", "raw_matrices", "matrices",
+                                     "analysis_phase_per_cycle_deg", "couplings_MHz", "ramsey_phases")
+                      and not key.startswith("part_")}
+        self.data = AttrDict(dict(
+            cycles=np.asarray(self.cycles, dtype=int), occupations=list(self.occupations),
+            mode_labels=list(attrs["mode_labels"]), raw_matrices=raw,
+            matrices=np.asarray(saved["matrices"], dtype=complex),
+            analysis_phase_per_cycle_deg=correction,
+            matrix_orientation=str(attrs["matrix_orientation"]), hardware=hardware,
+            floquet_cycle_us=float(attrs["floquet_cycle_us"]), readout=readout,
+            saved_tomography=AttrDict(tomography)))
+        return self
+
+    @staticmethod
+    def rebuild_settings(saved):
+        """-> {} for a file without the tomography (``tools/rebuild_assembled.py``). The
+        tomography options (finite-difference cycles) are not all in the file, so a file with
+        the tomography is refused."""
+        if saved.data.saved_tomography:
+            raise ValueError("the tomography options are not all in the file; rebuild by hand")
+        return {}
+
+    def stage_figures(self):
+        """-> [(name, caption, figure)] of the stages in ``data`` (vault notes)."""
+        from experiments.qsim.mbr_stage_figures import ham_tomo_stage_figures
+        return ham_tomo_stage_figures(self)
+
+    def stage_provenance(self):
+        """-> one Markdown line on the settings of the stages, for the vault note."""
+        size = len(self.occupations)
+        text = (f"{size} x {size} matrices at q = {', '.join(str(c) for c in self.cycles)} Floquet "
+                f"cycles, Floquet cycle {self.data.floquet_cycle_us:.4f} us.")
+        if self.data.get("saved_tomography"):
+            text += " The tomography arrays are as saved (not drawn: they need the calibration set)."
+        return text
