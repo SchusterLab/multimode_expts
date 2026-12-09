@@ -52,9 +52,10 @@ Rules:
   `260818_qsim_spectroscopy`, `260526_qsim_darkmode`, `260814_qsim_encspec`). Other analysis on
   pippin that loads old folders (data-set registries in `analysis_notebooks/datasets/`,
   notebooks) needs its files copied back the same way. New jobs are not affected: the station
-  makes its folders again for each job. The nightly backup is paused
-  (`~/bin/pippin_backup.disabled` on slabnas, since 11-09): new data has no NAS copy until that
-  file is deleted. Record: `docs/log/2026-11-10_housekeeping-merge.md`.
+  makes its folders again for each job. The nightly backup was paused from 11-09
+  to 12-02 (SLAC jump host). It runs again over Tailscale since 12-02 (catch-up run 66.6 GiB,
+  exit=1 with 5 errors not yet read; exit=0 every night from 12-03). The status of each night is
+  in `C:\experiments\backup_daily.log` on pippin. Record: `docs/log/2026-11-10_housekeeping-merge.md`.
 - **M1 Fock N >= 2 prep (2026-10-28, all users):** with photons in M1 the qubit f state decays
   to g and loses one photon (|f,n> -> |g,n-1>; ~6 us for n=1 at 0.45 mA, ~20x slower at 0.25 mA).
   Physics: vault `Lab/guan/AGP/2026/10/2026-10-28.md`; record: `docs/log/2026-10-28_fock-prep-f-decay.md`.
