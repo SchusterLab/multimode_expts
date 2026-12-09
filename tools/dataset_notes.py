@@ -24,7 +24,11 @@ from experiments.data_paths import locate
 
 
 def write_figures(key, root=None):
-    """Load the data set ``key``, draw its stage figures, write them on its note. -> PNG paths."""
+    """Load the data set ``key``, draw its stage figures, write them on its note. -> PNG paths.
+
+    Any class works that has ``stage_figures()`` -> [(name, caption, figure)] and
+    ``stage_provenance()`` -> one Markdown line on the stage settings (docs/qsim/dataset_stages.md).
+    """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -32,23 +36,16 @@ def write_figures(key, root=None):
     from experiments.data_paths import relative
     from experiments.vault_figures import write_stage_figures
 
-    scan = vd.load(key, root=root)
-    if not hasattr(scan, "analyze_stages"):
-        raise SystemExit(f"{key}: {type(scan).__name__} has no stage figures yet")
-    from experiments.qsim.agp_stage_figures import stage_figures
-    analysis = getattr(scan, "attrs", {}).get("analysis", {})
-    stages = analysis.get("stages")
-    if not stages:
-        raise SystemExit(f"{key}: the file has no stages; rebuild it (tools/rebuild_ensemble_scans.py)")
-    scan.analysis = analysis
-    figures = stage_figures(scan)
-    draws = stages.get("bootstrap_draws") or []
+    expt = vd.load(key, root=root)
+    if not hasattr(expt, "stage_figures"):
+        raise SystemExit(f"{key}: {type(expt).__name__} has no stage figures yet")
+    figures = expt.stage_figures()
+    if not figures:
+        raise SystemExit(f"{key}: the file has no stages; rebuild it")
+    attrs = getattr(expt, "attrs", {})
     provenance = (f"Figures of {date.today().isoformat()} (code `{code_version()}`) from "
-                  f"`{relative(scan.fname)}`, written by `{scan.attrs.get('code_version', '?')}`"
-                  f"{'; ' + scan.attrs['rebuilt'] if 'rebuilt' in scan.attrs else ''}. Settings: "
-                  f"background from {stages.get('background_start_us')} us, {stages.get('window')} "
-                  f"window, cutoffs {stages.get('mu_khz')} kHz, "
-                  f"{min(draws) if draws else 0} to {max(draws) if draws else 0} bootstrap draws per W.")
+                  f"`{relative(expt.fname)}`, written by `{attrs.get('code_version', '?')}`"
+                  f"{'; ' + attrs['rebuilt'] if 'rebuilt' in attrs else ''}. {expt.stage_provenance()}")
     paths = write_stage_figures(key, figures, provenance, code_version(), root=root)
     for _, _, figure in figures:
         plt.close(figure)

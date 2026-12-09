@@ -462,6 +462,20 @@ class CentralBosonAGPSequentialEnsembleDisorderScan(CentralBosonAGPEnsembleDisor
             self.data["agp_mu"] = np.atleast_1d(np.asarray(mu, dtype=float))
         return self.analyze_stages(**self.stage_settings)
 
+    def stage_figures(self):
+        """-> [(name, caption, figure)] of the stages in the file; [] if it has none."""
+        from experiments.qsim.agp_stage_figures import stage_figures
+        self.analysis = getattr(self, "analysis", None) or getattr(self, "attrs", {}).get("analysis", {})
+        return stage_figures(self) if self.analysis.get("stages") else []
+
+    def stage_provenance(self):
+        """-> one Markdown line on the stage settings, for the vault note."""
+        stages = (getattr(self, "analysis", None) or self.attrs.get("analysis", {}))["stages"]
+        draws = stages.get("bootstrap_draws") or []
+        return (f"Settings: background from {stages.get('background_start_us')} us, "
+                f"{stages.get('window')} window, cutoffs {stages.get('mu_khz')} kHz, "
+                f"{min(draws) if draws else 0} to {max(draws) if draws else 0} bootstrap draws per W.")
+
     def analyze_stages(self, background_start_us=None, window="hann", theory=True,
                        mu_grid_khz=None):
         """Stages 1-6 of docs/qsim/dataset_stages.md from the stacked arrays. -> data.

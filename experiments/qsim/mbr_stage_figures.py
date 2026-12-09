@@ -1,0 +1,242 @@
+"""Stage figures of an MBR spectrum, raw readout to the summed spectrum (vault notes).
+
+Spec: ``docs/qsim/mbr_dataset_stages.md`` (stages J1, J2, S2 to S5). Each function takes the
+``data`` of :class:`experiments.qsim.mbr_spectrum.MBRSpectrumExperiment` (from ``analyze()`` or
+``from_h5file``) and returns one figure. Colors as in ``agp_stage_figures``: blue = the output
+of the stage, gray = its input, orange = theory. A band is the binomial shot error of the
+readout, propagated (``readout_error``).
+"""
+import matplotlib.pyplot as plt
+import numpy as np
+
+from fitting import plot_style
+from fitting.qsim import mbr_spectrum as mbr_spectrum_analysis
+
+MEASURED, BEFORE = plot_style.CATEGORICAL[0], plot_style.MUTED
+THEORY = plot_style.CATEGORICAL[1]
+PAIR_COLORS = plot_style.CATEGORICAL[:4]
+MAX_ROWS = 6
+
+
+def _rows(data):
+    """-> the rows to draw: all if at most MAX_ROWS, else MAX_ROWS spread over the sector."""
+    count = len(data.reconstruction.occupations)
+    if count <= MAX_ROWS:
+        return list(range(count))
+    return sorted({int(round(i)) for i in np.linspace(0, count - 1, MAX_ROWS)})
+
+
+def _label(data, row):
+    return "".join(str(n) for n in data.reconstruction.occupations[row])
+
+
+def _grid(rows, columns, width=2.6, height=1.6, sharex=True):
+    figure, axes = plt.subplots(rows, columns, squeeze=False, sharex=sharex,
+                                figsize=(width * columns + 0.8, height * rows + 0.9),
+                                constrained_layout=True)
+    return figure, axes
+
+
+def readout_error(acquired):
+    """-> (Pe error, A error) of each point: binomial sqrt(Pe (1 - Pe) / reps), with Pe clipped
+    to [0, 1]; the error of A = Q0 - i Q90 is the error of each quadrature (Re and Im alike).
+    Readout-assignment error is not in it."""
+    pe = np.clip(np.asarray(acquired.Pe, dtype=float), 0, 1)
+    reps = np.asarray(acquired.reps, dtype=float).reshape(-1, 1, 1)
+    pe_error = np.sqrt(pe * (1 - pe) / reps)
+    phases = [tuple(p) for p in np.asarray(acquired.ramsey_phases).tolist()]
+    column = {pair: index for index, pair in enumerate(phases)}
+    q0 = np.hypot(pe_error[..., column[(0., 0.)]], pe_error[..., column[(180., 0.)]])
+    q90 = np.hypot(pe_error[..., column[(0., 90.)]], pe_error[..., column[(180., 90.)]])
+    return pe_error, np.hypot(q0, q90) / np.sqrt(2)
+
+
+def folded(energies_MHz, limit_MHz):
+    """-> the energies folded into the sampled band [-limit, limit): with a sampling step of
+    several Floquet cycles, a level E shows in the FFT at E mod (2 limit)."""
+    width = 2 * float(limit_MHz)
+    return (np.asarray(energies_MHz, dtype=float) + limit_MHz) % width - limit_MHz
+
+
+def _band(axis, x, y, error, color, label=None, **kwargs):
+    axis.plot(x, y, color=color, label=label, lw=kwargs.pop("lw", 1.1), **kwargs)
+    if error is not None:
+        axis.fill_between(x, y - error, y + error, color=color, alpha=0.25, lw=0)
+
+
+def figure_readout(data):
+    """J1: Pe of the four Ramsey phase pairs against the cycle, per row."""
+    acquired, rows = data.acquired_reconstruction, _rows(data)
+    pe_error, _ = readout_error(acquired)
+    cycles = np.asarray(acquired.cycles)
+    figure, axes = _grid(len(rows), 1, width=6.5, height=1.4)
+    for axis, row in zip(axes[:, 0], rows):
+        for index, (prep, analyzer) in enumerate(np.asarray(acquired.ramsey_phases)):
+            _band(axis, cycles, acquired.Pe[row, :, index], pe_error[row, :, index],
+                  PAIR_COLORS[index], label=f"prep {prep:g}, analyzer {analyzer:g}", marker=".", ms=3)
+        for level in (0, 1):
+            axis.axhline(level, color=plot_style.MUTED, ls=":", lw=0.8)
+        axis.set_ylabel(f"{_label(data, row)}\nPe")
+    axes[0, 0].legend(fontsize=6, ncol=4, loc="upper right")
+    axes[-1, 0].set_xlabel("Floquet cycles")
+    ig, ie = np.unique(acquired.readout_Ig), np.unique(acquired.readout_Ie)
+    plot_style.suptitle(figure, f"1. Readout: Pe = (I - Ig) / (Ie - Ig), Ig = {', '.join(f'{v:.4g}' for v in ig)}, "
+                                f"Ie = {', '.join(f'{v:.4g}' for v in ie)}; band: binomial, "
+                                f"{int(np.min(acquired.reps))} shots")
+    return figure
+
+
+def figure_quadratures(data):
+    """J2: A = Q0 - i Q90 as acquired: Re, Im and |A| against the cycle, and the IQ path."""
+    acquired, rows = data.acquired_reconstruction, _rows(data)
+    error = readout_error(acquired)[1] if "Pe" in acquired else None
+    cycles = np.asarray(acquired.cycles)
+    figure, axes = plt.subplots(len(rows), 2, squeeze=False, figsize=(9, 1.5 * len(rows) + 0.9),
+                                constrained_layout=True, gridspec_kw=dict(width_ratios=(3, 1)))
+    for axis_row, row in zip(axes, rows):
+        A = acquired.A[row]
+        e = None if error is None else error[row]
+        _band(axis_row[0], cycles, A.real, e, MEASURED, label="Re A")
+        _band(axis_row[0], cycles, A.imag, e, plot_style.CATEGORICAL[2], label="Im A")
+        axis_row[0].plot(cycles, np.abs(A), color=BEFORE, ls="--", lw=0.9, label="|A|")
+        axis_row[0].set_ylabel(f"{_label(data, row)}\nA")
+        axis_row[1].scatter(A.real, A.imag, c=cycles, s=6, cmap="viridis")
+        axis_row[1].set_aspect("equal", adjustable="datalim")
+        axis_row[1].axhline(0, color=plot_style.GRID, lw=0.6)
+        axis_row[1].axvline(0, color=plot_style.GRID, lw=0.6)
+    axes[0, 0].legend(fontsize=6, ncol=3, loc="upper right")
+    axes[-1, 0].set_xlabel("Floquet cycles")
+    axes[-1, 1].set_xlabel("Re A (color: cycle)")
+    plot_style.suptitle(figure, "2. Quadratures: A = Q0 - i Q90, Q = Pe(0, a) - Pe(180, a), as acquired")
+    return figure
+
+
+def figure_phase_frame(data):
+    """S2: the unwrapped phase of A as acquired and after the phase frame, and of the theory."""
+    rows = _rows(data)
+    cycles = np.asarray(data.reconstruction.cycles)
+    figure, axes = _grid(len(rows), 1, width=6.5, height=1.4)
+    played = (data.get("saved_correction") or {}).get("phase_by_occupation", {})
+    for axis, row in zip(axes[:, 0], rows):
+        occupation = tuple(data.reconstruction.occupations[row])
+        before = np.degrees(np.unwrap(np.angle(data.acquired_reconstruction.A[row])))
+        after = np.degrees(np.unwrap(np.angle(data.reconstruction.A[row])))
+        theory = np.degrees(np.unwrap(np.angle(data.spectrum.theory_A[row])))
+        axis.plot(cycles, before, color=BEFORE, lw=2.2, label="as acquired")
+        axis.plot(cycles, after, color=MEASURED, lw=1.1, label=f"frame {data.phase_frame}")
+        axis.plot(cycles, theory, color=THEORY, lw=1.1, label="theory")
+        text = f"{_label(data, row)}"
+        if occupation in played:
+            text += f": played {played[occupation]:.2f} deg/cycle"
+        axis.set_ylabel(f"{_label(data, row)}\nphase (deg)")
+        axis.text(0.01, 0.9, text, transform=axis.transAxes, fontsize=7, va="top")
+    axes[0, 0].legend(fontsize=6, ncol=3, loc="lower left")
+    axes[-1, 0].set_xlabel("Floquet cycles")
+    plot_style.suptitle(figure, "3. Phase frame: unwrapped phase of A, as acquired (gray), after the "
+                                "frame (blue), theory (orange)")
+    return figure
+
+
+def figure_time_domain(data):
+    """S3: A / A(0) against time, measured and theory, Re and Im.
+
+    The complex A(0) removes the fixed phase of the readout (as ``A_norm``); the FFT divides by
+    |A(0)| only, which does not change its magnitude."""
+    rows, spectrum = _rows(data), data.spectrum
+    error = readout_error(data.acquired_reconstruction)[1] if "Pe" in data.acquired_reconstruction else None
+    times = np.asarray(spectrum.time_us)
+    figure, axes = _grid(len(rows), 2, width=3.6, height=1.4)
+    for axis_row, row in zip(axes, rows):
+        A = data.reconstruction.A[row]
+        theory = spectrum.theory_A[row] / spectrum.theory_A[row][0]
+        e = None if error is None else error[row] / np.abs(A[0])
+        for axis, part in zip(axis_row, (np.real, np.imag)):
+            _band(axis, times, part(A / A[0]), e, MEASURED, label="measured")
+            axis.plot(times, part(theory), color=THEORY, lw=1.1, label="theory")
+            axis.axhline(0, color=plot_style.GRID, lw=0.6)
+        axis_row[0].set_ylabel(f"{_label(data, row)}\nA / A(0)")
+    axes[0, 0].set_title("Re", fontsize=8)
+    axes[0, 1].set_title("Im", fontsize=8)
+    axes[0, 0].legend(fontsize=6, loc="upper right")
+    for axis in axes[-1]:
+        axis.set_xlabel("time (us)")
+    plot_style.suptitle(figure, f"4. Time domain: t = cycle x {data.hardware.floquet_cycle_us:.4f} us; "
+                                f"A / A(0) (band: shot error) and the closed-system theory, Kerr "
+                                f"{1e3 * spectrum.physical_kerr_MHz:.2f} kHz")
+    return figure
+
+
+def figure_local_spectra(data):
+    """S4: the FFT of each row, measured and theory (scaled to the measured peak), LDOS sticks."""
+    rows, spectrum = _rows(data), data.spectrum
+    energies, weights = mbr_spectrum_analysis.ldos_weights(spectrum)
+    limit = spectrum.energy_limit_MHz
+    figure, axes = _grid(len(rows), 1, width=6.5, height=1.4)
+    for axis, row in zip(axes[:, 0], rows):
+        measured, theory = spectrum.measured_local[row], spectrum.theory_local[row]
+        scale = np.max(measured) / np.max(theory) if np.max(theory) > 0 else 1.
+        axis.plot(spectrum.energy_MHz, measured, color=MEASURED, lw=1.1, label="measured")
+        axis.plot(spectrum.energy_MHz, theory * scale, color=THEORY, lw=1.1, label="theory (peak scaled)")
+        keep = weights[row] > 1e-3
+        axis.vlines(folded(energies[keep], limit), 0, weights[row][keep] * np.max(measured), color=THEORY,
+                    lw=0.8, ls=":", label="LDOS weight (x peak)")
+        axis.set_xlim(-limit, limit)
+        axis.set_ylabel(f"{_label(data, row)}\n|FFT|")
+    axes[0, 0].legend(fontsize=6, ncol=3, loc="upper right")
+    axes[-1, 0].set_xlabel("energy E/h (MHz)")
+    plot_style.suptitle(figure, f"5. Local spectra: |FFT| / |A(0)|, {spectrum.fft_window} window, "
+                                f"bin {1e3 * spectrum.fft_resolution_MHz:.1f} kHz; theory peak scaled")
+    return figure
+
+
+def figure_sum(data):
+    """S5: the sum over rows, measured and theory, with the eigenenergies."""
+    spectrum = data.spectrum
+    figure, axis = plt.subplots(figsize=(7, 2.8), constrained_layout=True)
+    axis.plot(spectrum.energy_MHz, spectrum.measured, color=MEASURED, lw=1.2, label="measured")
+    axis.plot(spectrum.energy_MHz, spectrum.theory, color=THEORY, lw=1.2, label="theory")
+    for energy in folded(spectrum.energies_MHz, spectrum.energy_limit_MHz):
+        axis.axvline(energy, color=THEORY, ls=":", lw=0.8)
+    axis.set(xlim=(-spectrum.energy_limit_MHz, spectrum.energy_limit_MHz),
+             xlabel="energy E/h (MHz)", ylabel="sum of |FFT|")
+    axis.legend(fontsize=7)
+    name = "complete-basis DOS" if spectrum.complete_basis else "projected spectrum (not every state)"
+    plot_style.suptitle(figure, f"6. Sum over the {len(data.reconstruction.occupations)} rows: {name}; "
+                                f"dotted: eigenenergies, folded into the sampled band")
+    return figure
+
+
+CAPTIONS = dict(
+    readout=r"The excited-state probability $P_e = (I - I_g)/(I_e - I_g)$ of each of the four "
+            r"Ramsey phase pairs (preparation, analyzer) against the Floquet cycle, per occupation. "
+            r"Band: binomial shot error $\sqrt{P_e(1-P_e)/n}$; the readout-assignment error is not "
+            r"in it.",
+    quadratures=r"$A = Q_0 - i Q_{90}$ with $Q_a = P_e(0, a) - P_e(180, a)$, in the frame of the "
+                r"acquisition (the played Stark correction), and its path in the IQ plane.",
+    phase_frame=r"The unwrapped phase of $A$ as acquired, after the analysis phase frame, and of "
+                r"the closed-system theory. Where the frame is `as_acquired`, the two measured "
+                r"curves are the same. The played correction (deg/cycle) is from the job configs.",
+    time_domain=r"$A/A(0)$ against $t$ = cycle $\times\, T_\mathrm{cycle}$, measured and the "
+                r"closed-system theory of the fixed-$N$ Hamiltonian (no loss), real and imaginary "
+                r"parts. The complex $A(0)$ removes the fixed phase of the readout.",
+    local_spectra=r"$|\mathrm{FFT}(A)|/|A(0)|$ of each occupation, measured and theory (scaled to "
+                  r"the measured peak, so only the shape is compared), and the exact LDOS weights "
+                  r"of the eigenstates. Levels outside the sampled band (Nyquist: half the "
+                  r"inverse sampling step) are folded into it, as the FFT folds them.",
+    sum=r"The sum of the local spectra over the occupations, measured and theory, with the "
+        r"eigenenergies of the fixed-$N$ Hamiltonian, folded into the sampled band.",
+)
+FIGURES = [("readout", figure_readout), ("quadratures", figure_quadratures),
+           ("phase_frame", figure_phase_frame), ("time_domain", figure_time_domain),
+           ("local_spectra", figure_local_spectra), ("sum", figure_sum)]
+
+
+def spectrum_stage_figures(data):
+    """-> [(name, caption, figure)] for the stages that ``data`` has, in processing order."""
+    results = []
+    with plot_style.context():
+        for name, make in FIGURES:
+            if name == "readout" and "Pe" not in data.acquired_reconstruction:
+                continue
+            results.append((name, CAPTIONS[name], make(data)))
+    return results

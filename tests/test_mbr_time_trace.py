@@ -160,3 +160,47 @@ def test_a_spectrum_refuses_off_diagonal_traces(quickplot):
     child.cfg.expt.spectroscopy_final_occupations = list(quickplot.children[1].initial_occupation)
     with pytest.raises(ValueError, match="off-diagonal"):
         MBRSpectrumExperiment.from_children([child])
+
+
+def test_the_top_level_file_alone_gives_every_stage(quickplot, tmp_path, monkeypatch):
+    """from_h5file rebuilds ``data`` as analyze() leaves it, from the HDF5 only (no job file),
+    so display() and the stage figures work; a file whose spectrum does not follow from its A
+    is refused."""
+    import shutil
+
+    import h5py
+
+    calibration = migration_tool().migrate_stark_cal(
+        STARK_CAL_IDS[:4], out_root=tmp_path / "cal", load_shots=False)
+    spectrum = MBRSpectrumExperiment.from_children(quickplot.children, calibration=calibration)
+    data = spectrum.analyze(**CHARACTERIZATION_ANALYSIS)
+    manifest = Path(spectrum.save("alone", directory=tmp_path / "saved"))
+    alone = tmp_path / "alone"
+    alone.mkdir()
+    for path in (manifest, manifest.with_suffix(".h5")):
+        shutil.copy(path, alone / path.name)
+
+    opened, real_file = [], h5py.File
+    monkeypatch.setattr(h5py, "File", lambda name, *a, **k: opened.append(Path(name).name) or real_file(name, *a, **k))
+    loaded = MBRSpectrumExperiment.from_h5file(alone / manifest.with_suffix(".h5").name)
+    assert opened == [manifest.with_suffix(".h5").name]
+    monkeypatch.setattr(h5py, "File", real_file)
+
+    for key in ("A", "Pe", "avgi", "readout_Ig", "readout_Ie", "reps"):
+        np.testing.assert_array_equal(loaded.data.acquired_reconstruction[key],
+                                      data.acquired_reconstruction[key])
+    np.testing.assert_array_equal(loaded.data.reconstruction.A, data.reconstruction.A)
+    for key in ("measured_local", "theory_local", "theory_A", "energies_MHz", "measured", "theory"):
+        np.testing.assert_allclose(loaded.data.spectrum[key], data.spectrum[key], rtol=1e-12)
+    played = data.saved_correction["phase_by_occupation"]
+    assert loaded.data.saved_correction["phase_by_occupation"] == pytest.approx(played)
+    np.testing.assert_array_equal(loaded.data.calibration["phase_mod180"], data.calibration["phase_mod180"])
+    assert loaded.display(level_statistics=False) is not None
+    names = [name for name, _, _ in loaded.stage_figures()]
+    assert names == ["readout", "quadratures", "phase_frame", "time_domain", "local_spectra", "sum"]
+
+    h5 = alone / manifest.with_suffix(".h5").name
+    with h5py.File(h5, "a") as handle:
+        handle["measured_local"][...] = handle["measured_local"][()] * 1.01
+    with pytest.raises(ValueError, match="measured_local"):
+        MBRSpectrumExperiment.from_h5file(h5)
