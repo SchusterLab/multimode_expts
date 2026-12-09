@@ -34,6 +34,14 @@ def test_a_growing_trace_is_not_a_valid_background():
     assert np.isnan(result["connected"]).all()
 
 
+def test_a_background_that_decays_before_the_fit_window_is_not_valid():
+    """Its amplitude is an extrapolation; a noisy draw of such a fit once gave A ~ 1e75."""
+    slow, fast = np.exp(-0.1 * TIME_US), 1e6 * np.exp(-1.0 * TIME_US)  # rate * start: 1.5, 15
+    result = background_fit(TIME_US, np.stack([slow, fast]), start_us=15)
+    np.testing.assert_array_equal(result["valid"], [True, False])
+    assert np.isfinite(result["connected"][0]).all() and np.isnan(result["connected"][1]).all()
+
+
 def test_background_errors_come_from_a_new_fit_of_each_draw():
     sigma = 0.01
     draws = noisy_draws(sigma)

@@ -32,11 +32,17 @@ def draw_error(draws):
     return np.where(finite >= 2, error, np.nan)
 
 
+MAX_DECAY_BEFORE_START = 3.
+
+
 def background_fit(time_us, correlation, start_us, error=None):
     """Fit A exp(-rate t) for t >= ``start_us`` to each trace (time last). -> dict.
 
     ``amplitude``, ``rate_per_us``, ``valid`` (the shape of the leading axes): a fit is valid
-    when it converges to finite values with rate > 0. ``background`` and ``connected``
+    when it converges to finite values with 0 < rate * start_us <= ``MAX_DECAY_BEFORE_START``.
+    The upper limit keeps the background anchored by the data: with a faster rate, the
+    background has decayed before the fit window, A is an extrapolation that the data do not
+    set, and a noisy draw can give any A (seen: 1e75). ``background`` and ``connected``
     (C minus the background) have the shape of C; both are NaN where the fit is not valid.
     Signed amplitudes are allowed (cross correlators). ``error`` weights the fit.
     """
@@ -59,7 +65,8 @@ def background_fit(time_us, correlation, start_us, error=None):
                 fit = fit_exponential_background(times, trace, weights, start_us)
         except (RuntimeError, ValueError):
             continue
-        if np.isfinite([fit["amplitude"], fit["rate_per_us"]]).all() and fit["rate_per_us"] > 0:
+        if np.isfinite([fit["amplitude"], fit["rate_per_us"]]).all() and 0 < fit["rate_per_us"] \
+                and fit["rate_per_us"] * start_us <= MAX_DECAY_BEFORE_START:
             amplitude[index], rate[index] = fit["amplitude"], fit["rate_per_us"]
             background[index] = fit["amplitude"] * np.exp(-fit["rate_per_us"] * times)
     return dict(amplitude=amplitude, rate_per_us=rate, valid=np.isfinite(rate),

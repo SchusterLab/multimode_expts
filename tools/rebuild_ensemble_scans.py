@@ -15,8 +15,15 @@ not changed. The tool refuses to write from a checkout with changes (``code_vers
 
     pixi run python tools/rebuild_ensemble_scans.py --dry-run KEY     # compare, write nothing
     pixi run python tools/rebuild_ensemble_scans.py                   # every ensemble scan note
+    pixi run python tools/rebuild_ensemble_scans.py --stages-only KEY # stages again, from the file
+
+``--stages-only`` runs only the stages again, from the scan file itself (after a fix in
+``fitting/qsim/agp_stages.py``). It replaces only a file that this tool made (attr
+``rebuilt``), and keeps no copy of it: that file is made again from the original, which stays in
+``assembled_data_old_<date>/``.
 """
 import argparse
+import os
 import shutil
 import sys
 import tempfile
@@ -116,6 +123,23 @@ def rebuild(key, cache):
     return scan, old_arrays, old_attrs, h5_path
 
 
+def restage(key):
+    """-> (scan with its stages made again from its own file, arrays before, attrs, path)."""
+    manifest_path = vault_datasets.manifest_path(key)
+    h5_path = Path(manifest_path).with_name(read_manifest(manifest_path)["assembled_h5"])
+    old_arrays, old_attrs = read_assembled_h5(h5_path)
+    if TOOL not in str(old_attrs.get("rebuilt", "")):
+        raise ValueError(f"{h5_path.name} was not made by {TOOL}: rebuild it first")
+    scan = Scan.from_h5file(h5_path)
+    scan.manifest_path = Path(manifest_path)
+    kept = {name: value for name, value in decoded_attrs(old_attrs)["analysis"]["stages"].items()
+            if name in ("couplings_from_scan_file_khz", "rebuilt_from")}
+    print(f"{key}: stages again from {h5_path.name}", flush=True)
+    scan.analyze()
+    scan.analysis["stages"].update(kept)
+    return scan, old_arrays, old_attrs, h5_path
+
+
 def compare(scan, old):
     """Print the largest relative change of the central values that both files have."""
     for name in ("C1", "C1_corrected", "C_metric", "agp", "agp_metric", "agp_theory"):
@@ -136,15 +160,19 @@ def targets(h5_path):
     return [root / tail for root in reversed(mounted_roots()) if (root / tail).exists()]
 
 
-def write(scan, old_attrs, h5_path, version, folder=None):
+def write(scan, old_attrs, h5_path, version, folder=None, retire=True):
     """Write the new HDF5 once locally, then into each root; the old one moves aside.
 
-    With ``folder``: write it there only (a check), and touch no data root.
+    With ``folder``: write it there only (a check), and touch no data root. With
+    ``retire=False`` (``--stages-only``): the file is replaced and not kept.
     """
+    now = datetime.now().isoformat(timespec='seconds')
     attrs = {key: value for key, value in old_attrs.items() if key in ("parameters", "part_job_ids", "notes")}
     attrs.update({"class": Scan.__name__, "manifest": Path(h5_path).with_suffix(".yaml").name,
                   "code_version": version, "analysis": scan.analysis,
-                  "rebuilt": f"{datetime.now().isoformat(timespec='seconds')} by {TOOL}"})
+                  "rebuilt": f"{now} by {TOOL}" if retire else old_attrs["rebuilt"]})
+    if not retire:
+        attrs["stages_rewritten"] = f"{now} by {TOOL} --stages-only"
     stamp = datetime.now().strftime("%Y%m%d")
     if folder is not None:
         path = write_assembled_h5(Path(folder) / Path(h5_path).name, dict(scan.data), attrs)
@@ -157,6 +185,15 @@ def write(scan, old_attrs, h5_path, version, folder=None):
         written = []
         for target in targets(h5_path):
             retired = target.parent.with_name(f"{ASSEMBLED_DIR}_old_{stamp}") / target.name
+            if not retire:
+                new = target.with_name(target.name + ".new")
+                shutil.copyfile(local, new)
+                if new.stat().st_size != size:
+                    raise OSError(f"{new}: copied {new.stat().st_size} of {size} bytes")
+                os.replace(new, target)
+                written.append(target)
+                print(f"    wrote {target} ({size / 1e6:.1f} MB); stages only, replaced", flush=True)
+                continue
             if retired.exists():
                 raise FileExistsError(f"{retired} exists: the scan was rebuilt today already")
             new = target.with_name(target.name + ".new")
@@ -176,6 +213,8 @@ def main():
     parser.add_argument("keys", nargs="*", help="scan note keys (default: every ensemble scan note)")
     parser.add_argument("--dry-run", action="store_true", help="analyze and compare; write nothing")
     parser.add_argument("--local", help="write the new HDF5 into this folder only (a check)")
+    parser.add_argument("--stages-only", action="store_true",
+                        help="run only the stages again, from the scan file this tool made")
     args = parser.parse_args()
     version = code_version()
     if not (args.dry_run or args.local) and (version.endswith("+dirty") or version == "unknown"):
@@ -185,16 +224,18 @@ def main():
     for key in args.keys or scan_keys():
         start = time.time()
         try:
-            scan, old_arrays, old_attrs, h5_path = rebuild(key, cache)
+            scan, old_arrays, old_attrs, h5_path = (restage(key) if args.stages_only
+                                                    else rebuild(key, cache))
         except (ValueError, KeyError, OSError) as error:
             print(f"  {key}: FAILED, nothing written: {type(error).__name__}: {error}", flush=True)
             failed.append(key)
             continue
         compare(scan, old_arrays)
         if args.local:
-            write(scan, old_attrs, h5_path, version, folder=Path(args.local))
+            write(scan, old_attrs, h5_path, version, folder=Path(args.local),
+                  retire=not args.stages_only)
         elif not args.dry_run:
-            write(scan, old_attrs, h5_path, version)
+            write(scan, old_attrs, h5_path, version, retire=not args.stages_only)
         print(f"  {key}: {time.time() - start:.0f} s", flush=True)
     if failed:
         sys.exit(f"failed: {failed}")
