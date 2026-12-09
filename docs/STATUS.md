@@ -29,6 +29,11 @@ Rules:
 
 ## Cross-theme items
 
+- **Analysis files rebuilt in place (2026-12-08, guan with Claude; branch `theory`):** a
+  top-level analysis HDF5 can be written again by a rebuild tool; the old file moves to
+  `<experiment>/assembled_data_old_<YYYYMMDD>/` (rule in `AGENTS.md`). Done for the 9 AGP
+  ensemble scans in `agp_sequential_disorder_ensemble/` on pippin and slab. Anyone who reads
+  these files gets the new layout (with stages). Record: `docs/log/2026-12-08_dataset-stages.md`.
 - **Data set notes in the vault (2026-12-01, guan with Claude; branch `theory`):**
   `docs/dataset_notes.md`. The AGP data sets are 34 Obsidian notes in
   `<vault>/Lab/datasets/AGP/`; `load_scan(key)` and `registered_scans()` read them, and

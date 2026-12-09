@@ -1,6 +1,6 @@
 # Where things stand: qsim analysis and numerics
 
-**Last updated: 2026-12-02** (12-02: any data set loads by its note key; 12-01: AGP data sets are vault notes, merge of `main` into `theory`; 11-17: sequential ensemble spectrum display; AGP ensemble display appearance; sequential disorder-ensemble metric; named AGP data sets as of 11-03; spectral display as of 10-26; level-statistics verdict and lab book as of 10-25; `theory/` package and
+**Last updated: 2026-12-09** (12-08: every AGP ensemble stage in the scan file, stage figures on the notes; 12-02: any data set loads by its note key; 12-01: AGP data sets are vault notes, merge of `main` into `theory`; 11-17: sequential ensemble spectrum display; AGP ensemble display appearance; sequential disorder-ensemble metric; named AGP data sets as of 11-03; spectral display as of 10-26; level-statistics verdict and lab book as of 10-25; `theory/` package and
 the AGP analysis of 10-24; the rest as of 2026-10-06: all 25 data sets converted, the "D72" sets
 regrouped; issue 5: the library reads only the files).
 Theme: analysis, numerics, fitting (`fitting/`, `analysis_notebooks/`, offline tools). This file is overwritten at
@@ -8,6 +8,17 @@ the end of each work session on this theme; git keeps the old versions. Cross-th
 the branch rules are in `docs/STATUS.md`.
 
 ## What is next
+
+- **AGP ensemble scans: every stage in the scan file, figures on the notes (2026-12-08/09, guan
+  with Claude; branch `theory`).** Spec `docs/qsim/dataset_stages.md`, record
+  `docs/log/2026-12-08_dataset-stages.md`. The 9 `CentralBosonAGPSequentialEnsembleDisorderScan`
+  files are rebuilt on pippin and slab (`tools/rebuild_ensemble_scans.py`). Each file holds the
+  populations, the bootstrap draws and every stage (correlation, background, spectrum, AGP
+  against mu and W) with errors and theory; the old files are in
+  `assembled_data_old_20261208/` and `..._20261209/`. Stage figures on each note:
+  `tools/dataset_notes.py figures <key>`. Next: guan's answers to the open items in the record
+  (theory Kerr, deleting old files and the superseded `subtract_dc` path); the same stages for
+  family 1 and MBR (`docs/qsim/mbr_dataset_stages.md`, proposal only).
 
 - **AGP data sets are notes in the vault (2026-12-01, guan with Claude; branch `theory`).**
   Spec `docs/dataset_notes.md`, record `docs/log/2026-12-01_dataset-notes-spec.md`. 34 notes in
