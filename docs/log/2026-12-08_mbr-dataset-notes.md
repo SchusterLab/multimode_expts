@@ -1,0 +1,60 @@
+# 2026-12-08: MBR data set notes, gap A, and a stage list per MBR kind
+
+Claude, for guan (overnight, approved). Branch `worktree-agent-a540061f9f2378dee`, from `theory`
+at `1d303b2`.
+
+## Done
+
+- **MBR notes.** The 25 data sets of `analysis_notebooks/datasets/mbr_datasets.yaml` already had
+  notes in the vault: a Claude session made them on 2026-12-04, with no script in the repo (20 in
+  `Lab/datasets/MBR/`, 5 in `Lab/datasets/HamTomo/`). `datasets.base` already had "MBR current"
+  and "HamTomo current". So nothing was written to the vault.
+  `tools/migrate_mbr_dataset_notes_20261208.py` is the record: it plans each note from the
+  catalog, writes only missing notes, and its dry run prints how each existing note differs from
+  its plan. The write path was run against an empty test vault in the scratchpad: 25 notes, with
+  the same jobs, dates, bias and hardware config as the real ones. Section "MBR notes" in
+  `docs/dataset_notes.md`.
+- **Gap A.** `AssembledExperiment.from_h5file(path)`: the saved arrays, the decoded attributes,
+  and the manifest's job IDs, notes and parameters, with no job file opened.
+  `vault_datasets.load(key)` uses it for the MBR classes. Test
+  `tests/test_assembled_from_h5file.py` (temp folder, the job files deleted before the load).
+  Mutation checks: with `job_ids` not read, 1 test fails; with a load through `from_manifest`, 2
+  tests fail.
+- **Real files**, one data set per kind, and a stage list per kind: `docs/qsim/mbr_dataset_stages.md`
+  (proposal).
+
+## Found
+
+- The planned notes differ from the real ones: catalog `quality: concern` is `test` in the vault
+  (guan's mapping for tonight says `bad`): `august25_N3`, `august19_disorder_K44_g18`,
+  `august27_disorder_K20_g15`. `september_N3` is `part`, `august_quickplot` is `test`. The 4
+  orthogonality sets and `august_N1_propagator` are in project `HamTomo` with status `bad`
+  (taken before the encoder pad). The notes have no `K_source` (all `?`), `floquet_config` or
+  `folder`. Not changed: a note is never overwritten.
+- `vault_datasets.manifest_properties` hangs on an MBR manifest: it takes a phase pair
+  `JOB-A+JOB-B` as one job ID and walks every data root for it (killed after more than 2 min). So
+  `tools/dataset_notes.py refresh` must not run on an MBR note. Not fixed (the fix changes an
+  existing function in `vault_datasets.py`).
+- The `floquet_config` of the catalog is not always the one in the job files: `july_N1` names
+  `CFG-FL-20260717-00028`; its first job records `CFG-FL-20260722-00001`.
+- Two manifests have the save name `260924_163516_MBRSpectrumExperiment` (`august_N3` and
+  `august_quickplot`, in two folders). Only `august_N3` has it as an alias.
+- `tools/dataset_notes.py check --project MBR`: 14 notes to fill in (Results is a placeholder),
+  no manifest missing. With `--folders`, the 156 parts and calibration sets have no notes, as
+  designed.
+- On this branch 27 tests of `test_mbr_{disorder_ensemble,ham_tomo,orthogonality,stark_cal,time_trace}.py`
+  error, and one fails. The cause is older than today (checked without the change for
+  `test_mbr_time_trace.py` and `test_mbr_stark_cal.py`): `tools/migrate_mbr_jobs.py` calls
+  `save()` without the `name` that `save()` needs since the named saves.
+- Load times (Mac, NAS over SMB): `from_h5file` 0.4-1.6 s for every kind; `from_manifest`
+  2.2 s (`july_N1`), 6.5 s (`september_N3_orthogonality`), 8.0 s (`september_N3`), 30.2 s
+  (`august_disorder`).
+
+## Next
+
+- guan: the status of the 3 `concern` notes (`test` or `bad`), and if the catalog fields go into
+  the notes.
+- guan: the stage proposal; then per-class `from_h5file` that rebuilds `data` (part 1 of the
+  proposal).
+- Fix `manifest_job_ids` for `JOB-A+JOB-B` pairs; fix the `save()` calls in
+  `tools/migrate_mbr_jobs.py`.
