@@ -103,3 +103,24 @@ at `1d303b2`.
 - `tools/migrate_mbr_jobs.py` names its saves (`converted_<first old job>`): the 21 MBR test
   errors are gone. Golden baselines re-blessed for the 6 new readout fields only.
 - Next: the disorder ensembles (their parts are spectra), stark_cal, orthogonality, propagator.
+
+## 2026-12-09: disorder ensembles rebuilt; Matrix Pencil poles depend on the machine
+
+- `MBRDisorderEnsembleExperiment` keeps each part's arrays and the level match in its HDF5;
+  `from_h5file` checks the match and the gap ratios (`b9ca0e6`). 8 of 10 ensembles rebuilt in
+  place with every saved array equal (relative change at most 2e-13), with 9 stage figures each:
+  `august_disorder`, `august19_disorder_K44_g18`, `august27_disorder_K20_g15`,
+  `diagonal_disorder_71`, `sep01_pairs_K44_g15`, `sep05_pairs_K3p6_g30`, `sep07_pairs_K52p3_g29p2`,
+  `sep10_full_K3p6_g29p2`.
+- Not written (the tool refuses a changed result): `sep02_pairs_K20_g15` (r = 2) and
+  `sep02to04_pairs_K3p6_g15` (r = 5, 13). In each of these realizations one of 35 poles is
+  elsewhere (for example 29.27 kHz saved, -160.96 kHz on the laptop); the other 34 agree. The
+  input A, the settings and `fitting/qsim/matrix_pencil.py` (blob `c1c5681`) are the same.
+  Checked: the fit alone on the same A gives the saved poles on pippin (Windows 11, numpy 1.26.4)
+  and the other pole on the Mac (macOS arm64, numpy 1.26.4); each machine repeats its own result.
+  So the cause is the floating-point numerics of the machine (the linear-algebra library), in a
+  fit that asks 35 poles of 6 to 9 rows. The pooled means move by at most 0.002 (SEM 0.016 to
+  0.033).
+- Consequence: a pole that moves with rounding is not a measured level. Next: a pole-stability
+  stage (fit again under a small perturbation, or over bootstrap draws), shown in the level-match
+  figure, for all ensembles.
