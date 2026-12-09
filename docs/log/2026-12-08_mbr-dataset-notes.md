@@ -81,3 +81,25 @@ at `1d303b2`.
   conversion) is done; its figure only checks the seams. J1 needs the 4 `Pe` traces of each
   row, which the top-level file does not keep: store them there, as the AGP scan stores its
   populations.
+
+## 2026-12-09: MBR spectra rebuilt with every stage; figures on the notes
+
+- `MBRSpectrumExperiment` keeps the readout inputs (`avgi`, Ig/Ie, `Pe`, reps), the played
+  correction, the theory and the calibration phases in its top-level HDF5. `from_h5file`
+  rebuilds `data` and checks that the saved spectrum follows from the saved `A`; `display()` and
+  `stage_figures()` work from the file alone (`1a8b7db`).
+- `tools/rebuild_assembled.py` (any class with `rebuild_settings`) and one write rule for all
+  rebuilds, `assembled_data.replace_in_roots` (`046af31`).
+- All 9 spectrum data sets rebuilt in place (`july_N1`, `july_N1_early`, `july_N2`,
+  `july_N2_supplement`, `july_N3`, `august_N3`, `august_quickplot`, `august25_N3`, `august28_N1`):
+  saved arrays equal to about 3e-16; the old files are in `assembled_data_old_20261209/`. Only
+  slab has them, except `august_quickplot` (pippin and slab). Each note has 5 stage figures
+  (readout, quadratures, time domain, local spectra, sum); all are `as_acquired`, so there is no
+  phase-frame figure.
+- Seen in the figures: `july_N1` rows M1 and S7 peak at about -20 kHz, the theory at -14 kHz
+  (the other 3 rows agree). The N = 3 traces decay in about 200 us; the theory has no loss. The
+  FFT of a trace sampled every k cycles is folded into +-1/(2 k T); the old `display_result` LDOS
+  panel draws the levels unfolded, outside the plot.
+- `tools/migrate_mbr_jobs.py` names its saves (`converted_<first old job>`): the 21 MBR test
+  errors are gone. Golden baselines re-blessed for the 6 new readout fields only.
+- Next: the disorder ensembles (their parts are spectra), stark_cal, orthogonality, propagator.
