@@ -493,3 +493,91 @@ def calibration_stage_figures(expt):
         results.append(("phase_fit", CALIBRATION_CAPTIONS["phase_fit"], figure_phase_fit(expt)))
         results.append(("summary", CALIBRATION_CAPTIONS["summary"], figure_calibration_summary(expt)))
     return results
+
+
+# --------------------------------------------------------------------------
+# Orthogonality matrices (MBROrthogonalityExperiment): readout to the normalized matrix.
+# --------------------------------------------------------------------------
+
+def _occupation_label(occupation):
+    return "".join(str(int(n)) for n in occupation)
+
+
+def figure_ortho_readout(expt):
+    """O1: Pe of the four Ramsey phase pairs against the decoder, for some encoder columns; the
+    diagonal element (decoder = encoder) is marked."""
+    data, readout = expt.data, expt.data.readout
+    labels = [_occupation_label(o) for o in data.occupations]
+    count = len(labels)
+    columns = (list(range(count)) if count <= MAX_ROWS
+               else sorted({int(round(i)) for i in np.linspace(0, count - 1, MAX_ROWS)}))
+    decoders = np.arange(count)
+    figure, axes = _grid(len(columns), 1, width=7.5, height=1.4)
+    for axis, column in zip(axes[:, 0], columns):
+        pe = np.clip(readout.Pe[column], 0, 1)
+        error = np.sqrt(pe * (1 - pe) / float(readout.reps[column]))
+        for index, (prep, analyzer) in enumerate(np.asarray(readout.ramsey_phases)):
+            axis.errorbar(decoders, readout.Pe[column, :, index], yerr=error[:, index], fmt=".",
+                          ms=3, lw=0.8, color=PAIR_COLORS[index], label=f"prep {prep:g}, analyzer {analyzer:g}")
+        axis.axvline(column, color=plot_style.MUTED, ls=":", lw=0.9)
+        axis.set_ylabel(f"encoder {labels[column]}\nPe")
+    axes[0, 0].legend(fontsize=6, ncol=4, loc="upper right")
+    axes[-1, 0].set_xticks(decoders)
+    axes[-1, 0].set_xticklabels(labels, rotation=90, fontsize=6)
+    axes[-1, 0].set_xlabel("decoder occupation (dotted: decoder = encoder)")
+    ig, ie = np.unique(readout.readout_Ig), np.unique(readout.readout_Ie)
+    plot_style.suptitle(figure, f"Readout: Pe = (I - Ig) / (Ie - Ig), Ig = {', '.join(f'{v:.4g}' for v in ig)}, "
+                                f"Ie = {', '.join(f'{v:.4g}' for v in ie)}; bars: binomial, "
+                                f"{int(np.min(readout.reps))} shots")
+    return figure
+
+
+def figure_ortho_matrix(expt):
+    """O2: |M| and arg M of the raw matrix, and the diagonal |M_ii| against the ideal 1."""
+    data = expt.data
+    labels = [_occupation_label(o) for o in data.occupations]
+    size, ticks = len(labels), np.arange(len(labels))
+    raw = np.asarray(data.raw_matrix, dtype=complex)
+    figure, axes = plt.subplots(1, 3, figsize=(16, 5.6), constrained_layout=True,
+                                gridspec_kw=dict(width_ratios=(1, 1, 0.8)))
+    for axis, values, title, cmap, limits in (
+            (axes[0], np.abs(raw), "|M_ji| (raw)", "magma", dict(vmin=0.)),
+            (axes[1], np.degrees(np.angle(raw)), "arg M_ji (deg)", "twilight", dict(vmin=-180, vmax=180))):
+        image = axis.imshow(values, origin="upper", cmap=cmap, **limits)
+        axis.set(title=title, xlabel="encoder i", ylabel="decoder j")
+        axis.set_xticks(ticks, labels, rotation=90, fontsize=5)
+        axis.set_yticks(ticks, labels, fontsize=5)
+        figure.colorbar(image, ax=axis, shrink=0.8)
+    axes[2].plot(np.abs(np.diag(raw)), ticks, "o", color=MEASURED, ms=4, label="|M_ii| measured")
+    axes[2].axvline(1., color=THEORY, lw=1.2, label="ideal (q = 0: identity)")
+    axes[2].set_yticks(ticks, labels, fontsize=5)
+    axes[2].invert_yaxis()
+    axes[2].set(xlabel="|M_ii|", title="diagonal")
+    axes[2].legend(fontsize=7, loc="lower left")
+    plot_style.suptitle(figure, f"Matrix: M_ji = Q0 - i Q90 of encoder i read by decoder j, "
+                                f"q = {expt.cycle}, {size} occupations")
+    return figure
+
+
+ORTHOGONALITY_CAPTIONS = dict(
+    readout=r"The excited-state probability $P_e = (I - I_g)/(I_e - I_g)$ of the four Ramsey phase "
+            r"pairs against the decoder occupation $j$, for some encoder columns $i$ (dotted: "
+            r"$j = i$). Bars: binomial shot error $\sqrt{P_e(1-P_e)/n}$.",
+    matrix=r"The raw matrix $M_{ji} = Q_0 - i Q_{90}$ (encoder $i$, decoder $j$): $|M_{ji}|$, "
+           r"$\arg M_{ji}$, and the diagonal $|M_{ii}|$. At $q = 0$ the ideal matrix is the "
+           r"identity; the diagonal contrast below 1 is the readout and path loss.",
+    normalized=r"`display()` of the class: $|M_{ji}|$, its off-diagonal part, and the normalized "
+               r"off-diagonal power $|M_{ji}|^2/(|M_{ii}||M_{jj}|)$, the leakage between access paths "
+               r"(ideal: 0).",
+)
+
+
+def orthogonality_stage_figures(expt):
+    """-> [(name, caption, figure)] of an orthogonality matrix, in processing order."""
+    results = []
+    with plot_style.context():
+        if "Pe" in expt.data.get("readout", {}):
+            results.append(("readout", ORTHOGONALITY_CAPTIONS["readout"], figure_ortho_readout(expt)))
+        results.append(("matrix", ORTHOGONALITY_CAPTIONS["matrix"], figure_ortho_matrix(expt)))
+        results.append(("normalized", ORTHOGONALITY_CAPTIONS["normalized"], expt.display()))
+    return results
