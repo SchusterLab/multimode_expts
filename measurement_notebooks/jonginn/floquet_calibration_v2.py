@@ -118,10 +118,17 @@ if any(storage not in range(1, 8) for storage in swap_stors):
 
 floquet_default_dict = dict(floquet_default_dict, scramble_sync_cycles=3)
 
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+floquet_default_dict['scramble_sync_cycles'] = 3
+
 # %%
 # Start from the configured main versions, or use the versions selected by RUN.
 # To resume a calibration, enter its accepted snapshot IDs here.
-config_dict = main_config_ids() if RUN.configs is None else {}
+config_dict = {'hardware_config': 'CFG-HW-20261125-00009',
+ 'multiphoton_config': 'CFG-MP-20260121-00001',
+ 'man1_storage_swap': 'CFG-M1-20261125-00046',
+ 'floquet_storage_swap': 'CFG-FL-20261125-00041'}
+# config_dict = main_config_ids() if RUN.configs is None else {}
 # config_dict['man1_storage_swap'] = 'CFG-M1-...'
 # config_dict['floquet_storage_swap'] = 'CFG-FL-...'
 
@@ -142,11 +149,11 @@ client = JobClient()
 # Existing Floquet fits are kept unless the link is listed for reseeding.
 
 # %%
-man_to_initialize_floquet_from_stor_ds = [2]  # Use [1], [2], [1, 2], or [] to skip.
+man_to_initialize_floquet_from_stor_ds = [1]  # Use [1], [2], [1, 2], or [] to skip.
 reinitialize_links = []  # Add already calibrated rows to reseed, e.g. ['M2-S3'].
-preload_flat_length_us = 0.01
+preload_flat_length_us = 0.06
 preload_ramp_sigma_us = 0.002
-preload_pi_frac = 20
+preload_pi_frac = 40
 
 ds_floquet = station.ds_floquet
 links_to_initialize = [(man, storage) for man in man_to_initialize_floquet_from_stor_ds
@@ -309,9 +316,9 @@ floquet_gain_chev_runner = CharacterizationRunner(
     use_queue=RUN.use_queue,
 )
 
-man_mode_for_gain_chevron = 2
-stor_modes_for_gain_chevron = [2, 3, 4]
-detune_span = 2.0
+man_mode_for_gain_chevron = 1
+stor_modes_for_gain_chevron = [7]
+detune_span = 1.0
 freq_len_expt = {}
 for stor in stor_modes_for_gain_chevron:
     man = man_mode_for_gain_chevron
@@ -321,7 +328,7 @@ for stor in stor_modes_for_gain_chevron:
         detunes=np.linspace(-detune_span, detune_span, 21).tolist(),
         reps=50,
         gain_expts=21,
-        max_gain=30000,
+        max_gain=8000,
         debug=False,
         man_mode_no=man,
         f0g1_cavity=man,
@@ -341,7 +348,8 @@ for pair in freq_len_expt:
     floquet_gain_chev_postproc(station, freq_len_expt[pair])
 
 # %%
-station.ds_floquet.df
+# station.ds_floquet.update_gain('M1-S7', 4800)
+# station.ds_floquet.update_freq('M1-S5', 1048.0505)
 
 # %% [markdown]
 # ## 2. Error amplification
@@ -426,11 +434,11 @@ error_amp_floquet_runner = CharacterizationRunner(
 )
 
 # %%
-man_mode_for_error_amp = 2
-stor_modes_for_error_amp = [2, 3, 4]
+man_mode_for_error_amp = 1
+stor_modes_for_error_amp = [5]
 
 # Span per storage S1 through S7. Gain spans are fractions of the current gain.
-freq_span_list = [0.1, 0.07, 0.07, 0.3, 0.1, 0.1, 0.1]
+freq_span_list = [0.1, 0.07, 0.07, 0.1, 0.1, 0.1, 0.1]
 gain_span_list = [None, None, None, 0.2, 0.25, 0.25, 0.25]
 freq_span_default = 0.1
 gain_span_default = 0.3
@@ -439,11 +447,11 @@ gain_span_default = 0.3
 # ### Coarse
 
 # %%
-do_active_reset = True
+do_active_reset = False
 relax_delay = 200 if do_active_reset else 8000
 span_divisor = 1
-RUN_ERROR_AMP_COARSE_FREQ = False
-RUN_ERROR_AMP_COARSE_GAIN = True
+RUN_ERROR_AMP_COARSE_FREQ = True
+RUN_ERROR_AMP_COARSE_GAIN = False
 
 error_amp_freq_coarse, error_amp_gain_coarse = {}, {}
 for stor in stor_modes_for_error_amp:
@@ -489,7 +497,7 @@ for stor in stor_modes_for_error_amp:
 # %% [markdown]
 # ### Fine
 
-# %%
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
 span_divisor = 2
 error_amp_freq_fine, error_amp_gain_fine = {}, {}
 for stor in stor_modes_for_error_amp:
@@ -529,6 +537,9 @@ for stor in stor_modes_for_error_amp:
         expts=60,
         **routing_and_reset,
     )
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+station.update_all_station_snapshots()
 
 # %% [markdown]
 # ## 3. Phase accumulation
@@ -591,7 +602,7 @@ phase_expts = {}
 
 # %%
 # Measure how a pulse on S_B shifts the phase of the M–S_A swap.
-man_modes_for_phase = [2]
+man_modes_for_phase = [1, 2]
 phase_pairs = [(stor_a, stor_b) for man in man_modes if man in man_modes_for_phase
                for stor_a in storage_modes_by_man[man]
                for stor_b in storage_modes_by_man[man] if stor_a != stor_b]

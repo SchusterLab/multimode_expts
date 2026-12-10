@@ -76,10 +76,10 @@ from fitting.qsim import calibration as qsim_cal
 
 # %%
 # The config versions this campaign ran against.
-config_dict = {'hardware_config': 'CFG-HW-20261112-00051',
+config_dict =  {'hardware_config': 'CFG-HW-20261208-00037',
  'multiphoton_config': 'CFG-MP-20260121-00001',
- 'man1_storage_swap': 'CFG-M1-20261112-00020',
- 'floquet_storage_swap': 'CFG-FL-20261112-00030'}
+ 'man1_storage_swap': 'CFG-M1-20261208-00071',
+ 'floquet_storage_swap': 'CFG-FL-20261203-00054'}
 
 station = MultimodeStation(
     user="jonginn",
@@ -1042,9 +1042,9 @@ CLOCK_US = station.soccfg.cycles2us(1, gen_ch=flux_ch)
 RESET_FLOQUET_DATASET = True
 
 # Requested envelope lengths below are quantized to DAC clocks; the next cell includes sync timing too.
-preload_flat_length_us = 0.01#3 * CLOCK_US#0.004
+preload_flat_length_us = 0.06#3 * CLOCK_US#0.004
 preload_ramp_sigma_us = 0.002#1*CLOCK_US#0
-preload_pi_frac = 20
+preload_pi_frac = 40
 
 if RESET_FLOQUET_DATASET:
     station.ds_floquet.import_from_swap_dataset(
@@ -1061,7 +1061,7 @@ floquet_default_dict['scramble_sync_cycles'] = 2
 # %%
 from experiments.floquet_timing import station_floquet_hardware
 
-TROTTER_MODES_IN_USE = [4, 5, 6, 7]  # Use the same modes as the intended scramble.
+TROTTER_MODES_IN_USE = [2, 3, 6, 7]  # Use the same modes as the intended scramble.
 # Same DAC-envelope and integer tProc sync timing as the spectroscopy program.
 floquet_timing = station_floquet_hardware(
     station, TROTTER_MODES_IN_USE, floquet_default_dict['scramble_sync_cycles'],

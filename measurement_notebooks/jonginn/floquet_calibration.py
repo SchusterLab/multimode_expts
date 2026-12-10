@@ -73,14 +73,14 @@ from experiments.qsim.floquet_gain_chevron import (
 RUN = run_settings()
 
 # %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
-floquet_default_dict['scramble_sync_cycles'] = 3 #2
+floquet_default_dict['scramble_sync_cycles'] = 2 #2
 
 # %%
 # The config versions this campaign ran against.
-config_dict = {'hardware_config': 'CFG-HW-20261112-00051',
+config_dict = {'hardware_config': 'CFG-HW-20261208-00110',
  'multiphoton_config': 'CFG-MP-20260121-00001',
- 'man1_storage_swap': 'CFG-M1-20261112-00020',
- 'floquet_storage_swap': 'CFG-FL-20261113-00001'}
+ 'man1_storage_swap': 'CFG-M1-20261208-00112',
+ 'floquet_storage_swap': 'CFG-FL-20261208-00250'}
 
 station = MultimodeStation(
     user="jonginn",
@@ -90,6 +90,22 @@ station = MultimodeStation(
     **RUN.station_configs(config_dict),
 )
 client = JobClient()
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+from experiments.floquet_timing import station_floquet_hardware
+
+def calculate_effective_g(station, stor_list, man=1, floquet_default_dict=floquet_default_dict):
+    hw = station_floquet_hardware(station, stor_list, floquet_default_dict['scramble_sync_cycles'],
+                                  storage_man_modes={s: man for s in stor_list})
+    g_kHz = (1e3 * hw.couplings_MHz).tolist()
+    print(f"Floquet cycle {hw.floquet_cycle_us:.6f} us; g/2pi (kHz): {g_kHz}")
+    return g_kHz
+    
+
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+calculate_effective_g(station,
+                      [2, 3, 6, 7])
 
 # %% [markdown] jupyterlab_notify.notify={"defaultThreshold": "30s", "mode": "default"}
 # # Single shot
@@ -150,6 +166,9 @@ ss = ss_runner.execute(
 #
 # ## 1. Gain chevron
 
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+# station.ds_floquet.update_freq("M1-S6", 1246.3764)
+
 # %%
 floquet_gain_chev_defaults = AttrDict(dict(
     expts = 1,
@@ -205,7 +224,7 @@ def floquet_gain_chev_postproc(station, expt):
     station.snapshot_floquet_storage_swap(update_main=False)
 
 # %%
-stor_modes_to_run = [4] #list(range(1,8))
+stor_modes_to_run = [7] #list(range(1,8))
 you_have_to_do_amp_chev = True
 if you_have_to_do_amp_chev == True:
     # Note the postprocessor is intentionally not attached here; cell 102
@@ -231,7 +250,7 @@ if you_have_to_do_amp_chev == True:
             detunes=np.linspace(-detune_span, detune_span, 21).tolist(),
             reps=50,
             gain_expts=21,
-            max_gain=30000,
+            max_gain=7000,
             relax_delay=200,  # 8000 without active reset
             active_reset=True,
             man_reset=True,
@@ -240,13 +259,29 @@ if you_have_to_do_amp_chev == True:
             debug=False,
         )
 
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+# station.ds_floquet.update_freq("M1-S4", 868.660604)
+
 # %%
 floquet_gain_chev_postproc(station, freq_len_expt[0])
 
 # %% tags=["suite-skip"]
 # Suite: skipped. Hand-entered values.
 # station.ds_floquet.update_gain("M1-S6", 13648)
-station.ds_floquet.update_gain("M1-S4", 17000)
+FLOQUET_GAIN_CHEVRON_MANUAL_GAIN_UPDATE = False
+# FLOQUET_GAIN_CHEVRON_MANUAL_GAIN_UPDATE = True
+_________________________mode_to_update = 7
+________________________value_to_update = 4500
+
+
+
+i = _________________________mode_to_update
+if FLOQUET_GAIN_CHEVRON_MANUAL_GAIN_UPDATE:
+    _key = f"M1-S{i}"
+    _old = station.ds_floquet.get_gain(_key)
+    station.ds_floquet.update_gain(_key, 
+                                   ________________________value_to_update)
+    print(f"updated gain of {_key} from {_old} to {station.ds_floquet.get_gain(_key)}")
 # station.ds_floquet.update_freq("M1-S4", 871.7731)
 
 # station.ds_floquet.update_freq("M1-S4", 873.5242589230924)
@@ -343,16 +378,13 @@ error_amp_floquet_runner = CharacterizationRunner(
 # stor_modes_to_run = [1, 2, 5, 6, 7] #list(range(1,8))
 # stor_modes_to_run = [4, 5, 6, 7] #list(range(1,8))
 
-stor_modes_to_run = [4, 5, 6, 7]
+stor_modes_to_run = [2]
 
 # Both span lists are indexed by stor-1; None falls back to the default below.
-freq_span_list = [0.1,  0.07, 0.07, 0.3,  0.1,   0.1, 0.1] # set for the Coarse
+freq_span_list = [0.1,  0.07, 0.07, 0.1,  0.1,   0.1, 0.1] # set for the Coarse
 gain_span_list = [None, None, None, 0.2,  0.25,  0.25, 0.25]
 freq_span_default = 0.1
 gain_span_default = 0.3
-
-# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
-station.ds_floquet.update_freq('M1-S4', 872.77)
 
 # %%
 # Source cell 109. Unlike the flat-top coarse pass, this one derives
@@ -362,13 +394,16 @@ relax_delay = 200
 if not do_active_reset:
     relax_delay = 8000
 
-stor_modes_to_run = [4]
+stor_modes_to_run = [1, 2, 3, 4, 5, 6, 7]
 
 span_divisor = 1
 error_amp_freq1 = [None] * len(stor_modes_to_run)
 error_amp_gain1 = [None] * len(stor_modes_to_run)
 
 RUN_ERROR_AMP_COARSE_FREQ = False
+RUN_ERROR_AMP_COARSE_GAIN = False
+
+RUN_ERROR_AMP_COARSE_FREQ = True
 RUN_ERROR_AMP_COARSE_GAIN = True
 
 for i, stor_i in enumerate(stor_modes_to_run):
@@ -408,7 +443,8 @@ for i, stor_i in enumerate(stor_modes_to_run):
         )
 
 # %%
-station.ds_floquet.update_freq("M1-S4", 873.4)
+# station.ds_floquet.update_freq("M1-S6", 1236.2)
+# station.ds_floquet.update_gain("M1-S5", 4300)
 
 # %%
 station.update_all_station_snapshots()
@@ -521,7 +557,7 @@ sideband_stark_error_amp_runner = CharacterizationRunner(
 
 # %%
 # Source cell 116. From here on the buffer flag and sync cycles are forwarded.
-stor_modes_to_run = [1, 2, 4, 5, 7] #list(range(1,8))
+stor_modes_to_run = [1, 2, 3, 4, 5, 6, 7] #list(range(1,8))
 # stor_modes_to_run = RUN.pick([4, 5, 6, 7], smoke=[1, 2]) #list(range(1,8))
 
 do_active_reset = True
@@ -550,6 +586,9 @@ for init_storA in stor_modes_to_run:
         )
 
 # %%
+station.ds_floquet.df
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
 station.update_all_station_snapshots()
 
 # %% [markdown]
@@ -585,8 +624,8 @@ phase_expts[init_storA - 1][init_storB - 1] = sideband_stark_error_amp_runner.ex
 
 # %% tags=["suite-skip"]
 # Suite: skipped. Extends a campaign already calibrated by hand.
-stor_modes_to_add = [3] #list(range(1,8))
-pre_existing_store_modes = [1, 5, 7]
+stor_modes_to_add = [2] #list(range(1,8))
+pre_existing_store_modes = [ 5, 6, 7]
 
 total_stor_modes = list(set(pre_existing_store_modes + stor_modes_to_add))
 
@@ -668,12 +707,12 @@ dmscramble_runner = CharacterizationRunner(
 
 # %%
 # One job per chunk of Floquet cycles (the tProc instruction memory).
-max_cycle = RUN.pick(300, smoke=300)
-cycles_per_job = RUN.pick(300, smoke=300)
+max_cycle = RUN.pick(1000, smoke=300)
+cycles_per_job = RUN.pick(100, smoke=300)
 floquet_cycles_list = [np.arange(first, min(first + cycles_per_job, max_cycle), 1)
                        for first in range(0, max_cycle, cycles_per_job)]
 
-swap_stors = [4]
+swap_stors = [2, 3, 5, 7]
 # meas_stors = [0, 2, 6]
 # meas_stors = [0]
 meas_stors = RUN.pick([0] + swap_stors, smoke=[0, 1])
@@ -690,7 +729,7 @@ for meas_stor in tqdm(meas_stors):
     scramble_sub_expts = []
     for floquet_cycles in floquet_cycles_list:
         scramble_sub_expts.append(dmscramble_runner.execute(
-            reps=RUN.pick(300, smoke=100),
+            reps=RUN.pick(100, smoke=100),
             init_fock=True,
             init_stor=0,
             ro_stor=meas_stor,

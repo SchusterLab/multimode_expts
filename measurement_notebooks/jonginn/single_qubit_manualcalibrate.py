@@ -53,10 +53,10 @@ user = 'Jonginn'
 print(f"Welcome {user}!")
 
 # %%
-config_dict = {'hardware_config': 'CFG-HW-20261123-00028',
+config_dict = {'hardware_config': 'CFG-HW-20261208-00110',
  'multiphoton_config': 'CFG-MP-20260121-00001',
- 'man1_storage_swap': 'CFG-M1-20261124-00032',
- 'floquet_storage_swap': 'CFG-FL-20261120-00001'}
+ 'man1_storage_swap': 'CFG-M1-20261208-00110',
+ 'floquet_storage_swap': 'CFG-FL-20261208-00249'}
 
 # Initialize station to retrieve soc and configs
 station = MultimodeStation(
@@ -93,6 +93,19 @@ def man_photon_pulses(station, man_mode_no):
         base.get_prepulse_creator(one_photon_prep_sequence[-1:-3:-1]).pulse.tolist(),
     )
 
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+current_to_change = 0.15e-3
+CHANGE_CURRENT = False
+if CHANGE_CURRENT == True:
+    if current_to_change > 1e-3:
+        raise ValueError("TOO HIGH")
+    else:
+        _old_value = station.hardware_cfg.hw.yoko_coupler.current
+        station.hardware_cfg.hw.yoko_coupler.current = current_to_change
+        print(f"Coupler current changed from {_old_value} to {station.hardware_cfg.hw.yoko_coupler.current}")
+else:
+     print(f"Coupler current is {station.hardware_cfg.hw.yoko_coupler.current}")
+
 # %% [markdown]
 # ## Experiments to run
 #
@@ -113,7 +126,7 @@ expts_to_run = {# readout
                 'amplitude_ef': True,
                 't1_ef': True,
                 # manipulate 
-                'man_modes': [2], # [2] for M2, [1, 2] for both
+                'man_modes': [1], # [2] for M2, [1, 2] for both
                 'pulse_probe_f0g1': True,
                 'length_rabi_sweep':True,
                 'length_rabi':False, # this will run automatically if the length_rabi_sweep is set to True
@@ -125,7 +138,7 @@ expts_to_run = {# readout
                 'RB': False,
 
                 #storage
-                'stor_modes': [2, 3, 4], # [1,2, .., 7] if also want to run  all modes 
+                'stor_modes': [1, 2, 3, 4, 5, 6, 7], # [1,2, .., 7] if also want to run  all modes 
                 # 'stor_modes': [3, 4, 5], # [1,2, .., 7] if also want to run  all modes 
                 'stor_spectroscopy': True,
                 'dump_spectroscopy': True,
@@ -156,7 +169,7 @@ def m1_only(measurement_name):
 # ## Update main configs
 
 # %%
-# When ready uncomment:
+# # When ready uncomment:
 # station.update_all_station_snapshots(update_main=True)
 
 # %% [markdown]
@@ -188,7 +201,7 @@ def resspec_preproc(station, default_expt_cfg, **kwargs):
 
     span = kwargs.pop('span', 1.5)  # MHz
     center = kwargs.pop('center', station.hardware_cfg.device.readout.frequency[0])
-    center = 749.9
+    center = 750.4
     expts = kwargs.get('expts', default_expt_cfg.expts)
 
     expt_cfg.start = center - span / 2
@@ -909,7 +922,7 @@ if expts_to_run['amplitude_ef']:
                 expts = 500
     )           
     amprabi_ef.display()
-    
+
 # %%
 # Verify the EF frequency after the gain update.
 if expts_to_run['amplitude_ef']:
@@ -1006,7 +1019,7 @@ def ef_error_amp_postproc(station, expt, state_fin='g'):
         old_val = station.hardware_cfg.device.qubit.pulses[pulse_key]['gain'][0]
         station.hardware_cfg.device.qubit.pulses[pulse_key]['gain'][0] = optimal_val
         print(f'Updated qubit {pulse_key} {parameter}: {old_val} -> {optimal_val}')
-        
+
 
 # %% [markdown]
 # #### Frequency
@@ -1419,9 +1432,6 @@ def ensure_mode_slot(manipulate, parameter, man_mode_index):
 # %% [markdown]
 # ## Spectroscopy
 
-# %% jupyterlab_notify.notify={"defaultThreshold": "30s", "mode": "default"}
-station.ds_storage.df
-
 # %%
 f0g1spec_defaults = AttrDict(dict(
     start=None,  # Will be computed in preprocessor from ds_storage
@@ -1476,7 +1486,8 @@ f0g1spec_runner = CharacterizationRunner(
 )
 
 man_specs = {}
-f0g1_start_mhz_by_man_mode = {2: 1800}
+f0g1_start_mhz_by_man_mode = {1: 1960,
+                              2: 1800}
 
 for man_mode_no in man_modes:
     if expts_to_run['pulse_probe_f0g1']:
@@ -1746,11 +1757,16 @@ for man_mode_no in man_modes:
 # %%
 # Define defaults, smart config preprocessing and post-measurement updates
 # =====================================
+
+DO_LENGTH_RABI_ACTIVE_RESET = True
+PI_NUM = 2
+
+
 lenrabi_f0g1_defaults = AttrDict(dict(
     start=0.0,
     step=None,  # Set from the saved pi length and number of points.
     qubits=[0],
-    expts=500,  # Time points in the 4-pi manipulate sweep.
+    expts=100,  # Time points in the 4-pi manipulate sweep.
     reps=500,
     rounds=1,
     gain=None,
@@ -1760,7 +1776,7 @@ lenrabi_f0g1_defaults = AttrDict(dict(
     pi_ef_before=True,
     pi_ge_after=True,
     normalize=False,
-    active_reset=False,
+    active_reset=DO_LENGTH_RABI_ACTIVE_RESET,
     man_reset=True,
     stor_reset=True,
     check_man_reset=[False, 0],
@@ -1769,7 +1785,7 @@ lenrabi_f0g1_defaults = AttrDict(dict(
     prepulse=False,
     pre_sweep_pulse=[],
     err_amp_reps=0,
-    relax_delay=5000,
+    relax_delay=5000 if not DO_LENGTH_RABI_ACTIVE_RESET else 100,
 ))
 
 def lenrabi_f0g1_preproc(station, default_expt_cfg, man_mode_no=1, **kwargs):
@@ -1792,7 +1808,7 @@ def lenrabi_f0g1_preproc(station, default_expt_cfg, man_mode_no=1, **kwargs):
             raise ValueError("A 4-pi length sweep needs at least two points.")
         if not np.isfinite(pi_length_us) or pi_length_us <= 0:
             raise ValueError(f"M{man_mode_no} needs a positive saved pi length for this sweep.")
-        stop_us = 4 * pi_length_us
+        stop_us = PI_NUM * pi_length_us
         if expt_cfg.start == 0:
             sideband_ch = int(np.atleast_1d(station.hardware_cfg.hw.soc.dacs.sideband.ch)[0])
             first_step_us = stop_us / (expt_cfg.expts - 1)
@@ -1861,6 +1877,9 @@ for man_mode_no in man_modes:
             go_kwargs=dict(progress=True),
         )
         man_f0g1_length_rabi[man_mode_no].display()
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+station.update_all_station_snapshots()
 
 
 # %% [markdown]
@@ -2121,6 +2140,9 @@ t1_manipulate_defaults = AttrDict(dict(
     reps=500,
     rounds=1,
     man_mode_no=1,
+    active_reset = True,
+    reset_dump_mode = 2,
+    relax_delay = 200,
     f0g1_param=None,
     cavity_prepulse=[False, 300, 1.5],
     f0g1_prep=True,
@@ -2459,7 +2481,7 @@ man_self_kerr_runner = CharacterizationRunner(
     job_client=client,
 )
 
-self_kerr_gain_sweep_by_man_mode = {1: (1000, 4000, 500), 2: (500, 2000, 200)}  # start, stop, step
+self_kerr_gain_sweep_by_man_mode = {1: (1000, 3500, 250), 2: (500, 2000, 200)}  # start, stop, step
 self_kerr_g_fit_indices_by_man_mode = {}  # Optional mode-to-index-list overrides for the g-state traces.
 man_self_kerr = {}
 if expts_to_run['man_self_kerr']:
@@ -2500,6 +2522,9 @@ if 2 in man_self_kerr:
                              debug=False)
     man_self_kerr[2].display(save_fig=False)
 
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+station.update_all_station_snapshots()
+
 # %% [markdown]
 # ## Multiphoton calibration
 #
@@ -2513,7 +2538,7 @@ if 2 in man_self_kerr:
 # %%
 import numpy as np
 
-initial_m1_photon_number = 0  # M1 can hold 10 photons while measuring M2.
+initial_m1_photon_number = 1  # M1 can hold 10 photons while measuring M2.
 initial_m2_photon_number = 0  # 0–9 photons in M2
 save_multiphoton_fits = True
 
@@ -2539,6 +2564,58 @@ if man_modes_for_sideband:
     multiphoton_cfg.pi['gn-en'].gain[0] = qubit_cfg.pulses.pi_ge.gain[0]
     multiphoton_cfg.pi['en-fn'].frequency[0] = qubit_cfg.f_ef[0]
     multiphoton_cfg.pi['en-fn'].gain[0] = qubit_cfg.pulses.pi_ef.gain[0]
+
+# %% [markdown] jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+# ### Initialize Config
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+from experiments.MM_base import multiphoton_slot, multiphoton_table
+
+initialize_man_modes = [2]  # [1], [2], or [1, 2]
+hardware_cfg = station.hardware_cfg
+
+if 1 in initialize_man_modes:
+    qubit = hardware_cfg.device.qubit
+    m1_pi = hardware_cfg.device.multiphoton.pi
+
+    for transition, frequency, gain in (
+        ('gn-en', qubit.f_ge[0], qubit.pulses.pi_ge.gain[0]),
+        ('en-fn', qubit.f_ef[0], qubit.pulses.pi_ef.gain[0]),
+    ):
+        pulse = m1_pi[transition]
+        pulse.frequency[:] = [frequency] * len(pulse.frequency)
+        pulse.gain[:] = [gain] * len(pulse.gain)
+
+    for field in ('frequency', 'gain', 'length'):
+        values = m1_pi['fn-gn+1'][field]
+        values[:] = [values[0]] * len(values)
+
+if 2 in initialize_man_modes:
+    m1_photons = initial_m1_photon_number
+    qubit_pi = multiphoton_table(
+        hardware_cfg, mode=2, other_mode_photon_number=m1_photons,
+    ).pi
+    m2_f0g1 = multiphoton_table(hardware_cfg, mode=2).pi['fn-gn+1']
+
+    m2_initial_values = {
+        'gn-en': dict(frequency=qubit_pi['gn-en'].frequency[0], gain=qubit_pi['gn-en'].gain[0]),
+        'en-fn': dict(frequency=qubit_pi['en-fn'].frequency[0], gain=qubit_pi['en-fn'].gain[0]),
+        'fn-gn+1': dict(frequency=m2_f0g1.frequency[0], gain=m2_f0g1.gain[0], length=m2_f0g1.length[0]),
+    }
+
+    if any(None in fields.values() for fields in m2_initial_values.values()):
+        raise ValueError('Missing GE/EF or M2 f0-g1 settings for M2 initialization.')
+
+    for transition, fields in m2_initial_values.items():
+        # GE/EF at (M1, 0) is shared with M1. Copy it only to M2 counts 1–9.
+        first_m2_photon = 0 if transition == 'fn-gn+1' else 1
+        for m2_photons in range(first_m2_photon, 4):
+            for field, value in fields.items():
+                values, key = multiphoton_slot(
+                    hardware_cfg, 2, 'pi', transition, field,
+                    m1_photons=m1_photons, m2_photons=m2_photons,
+                )
+                values[key] = value
 
 # %% [markdown]
 # ### Shared multiphoton setup
@@ -2761,7 +2838,7 @@ from experiments.single_qubit.pulse_probe_f0g1_spectroscopy import PulseProbeF0g
 
 sideband_spec_center_mhz = {}  # Optional sweep center for each selected mode.
 multiphoton_spec_defaults = AttrDict(dict(
-    step=0.1, expts=500, reps=500, rounds=1, length=1, gain=1000,
+    step=0.1, expts=500, reps=500, rounds=1, length=1, gain=3000,
     pulse_type='gaussian', qubit_f=False, qubits=[0], relax_delay=200, avoid_yoko=False,
 ))
 
@@ -2963,7 +3040,8 @@ for man_mode_no in man_modes_for_sideband:
         man_mode_no=man_mode_no, initial_m1_photon_number=initial_m1_photon_number,
         initial_m2_photon_number=initial_m2_photon_number,
         transition_key='fn-gn+1', parameter_to_test='frequency', half_span=0.3,
-        expts=50, n_pulses=7, n_step=1, postprocess=False, go_kwargs=dict(analyze=False, display=False),
+        expts=50, 
+        n_pulses=7, n_step=1, postprocess=False, go_kwargs=dict(analyze=False, display=False),
     )
     multiphoton_sideband_freq[man_mode_no] = sideband_frequency_error_amp
     sideband_frequency_error_amp.analyze(state_fin='e', periodic=False)
@@ -2999,6 +3077,11 @@ for man_mode_no in man_modes_for_sideband:
     )
     final_sideband_length_rabi.display()
     multiphoton_rabi_postproc(station, final_sideband_length_rabi, save=save_multiphoton_fits)
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+station.update_all_station_snapshots()
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
 
 # %% [markdown]
 # # Storage
@@ -3106,8 +3189,18 @@ stor_spec_runner = CharacterizationRunner(
 
 
 # %%
+OVERRIDE_MANSTORSPEC_STORS = True
+stor_ppsepc_multiplicity = 1
+if OVERRIDE_MANSTORSPEC_STORS:
+    old_stor_modes = deepcopy(stor_modes)
+    stor_modes = [1, 2, 3, 4, 5, 6, 7]
+
+
+stor_ppsepc_resolution = 400
+stor_ppsepc_bw_base = 40
+
 # Execute for all storage modes
-storage_spec_gain_override_by_man_storage_pair = {(2, 1): None}  # (man_mode_no, stor_mode_no)
+storage_spec_gain_override_by_man_storage_pair = {(1, 3): None}  # (man_mode_no, stor_mode_no)
 update_storage_frequency_from_spectroscopy = True
 if expts_to_run.get('stor_spectroscopy', False):
     storage_spectra_by_man_storage_pair = {}
@@ -3123,13 +3216,39 @@ if expts_to_run.get('stor_spectroscopy', False):
                 flux_drive_gain=storage_spec_gain_override_by_man_storage_pair.get((man_mode_no, stor_mode_no)),
                 flux_drive_duration=2,
                 postprocess=update_storage_frequency_from_spectroscopy,
-                # expts = 800,
-                reps = 400,
+                expts = stor_ppsepc_resolution * stor_ppsepc_multiplicity,
+                reps = 100,
                 # relax_delay = 800,
-                bw = 20, #80
-                # center_freq = 522
+                bw = stor_ppsepc_bw_base * stor_ppsepc_multiplicity, #80
+                # center_freq = 1050
             )
             storage_spectra_by_man_storage_pair[man_mode_no, stor_mode_no].display()
+
+if OVERRIDE_MANSTORSPEC_STORS:
+    stor_modes = old_stor_modes
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+storage_spectra_by_man_storage_pair[1,3].display()
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+MANUALLY_UPDATE_STORAGE_SIDEBANDS = False
+list_to_update = {1: [None, None, None, None, None, None, None]}
+gain_list_to_update = {1: [None, None, 3000, None, None, None, None]}
+
+if MANUALLY_UPDATE_STORAGE_SIDEBANDS:
+    for man_no in expts_to_run["man_modes"]:
+        # Optional: check if man_no exists in list_to_update to prevent a KeyError
+        if man_no in list_to_update:
+            for idx, value in enumerate(list_to_update[man_no]):
+                gain_value = gain_list_to_update[man_no][idx]
+                key = f"M{man_no}-S{idx+1}"
+                if value is not None:
+                    print(f"Update frequency for {key} from {station.ds_storage.get_freq(key)} to {value}")
+                    station.ds_storage.update_freq(key, value)
+                if gain_value is not None:
+                    print(f"Update gain for {key} from {station.ds_storage.get_gain(key)} to {gain_value}")
+                    station.ds_storage.update_gain(key, gain_value)
+
 
 # %%
 station.update_all_station_snapshots()
@@ -3159,7 +3278,7 @@ def get_dump_mode_parameters(station, man_mode_no, dump_mode_no):
 
 # %%
 if 1 in man_modes:  # M1-only hand-tuned dump check
-    station.ds_storage.get_freq('M1-D1')
+    print(station.ds_storage.get_freq('M1-D1'))
 
 # %% [markdown]
 # ### Spectroscopy
@@ -3250,11 +3369,11 @@ if expts_to_run['dump_spectroscopy']:
             flux_length=20,
             # step=0.05,  # bw/expts = 100/200
             # span=30.0,
-            # expts=600,
+            # expts=200,
             span=10, #originally 20
             expts=200,
             # reps=300,
-            # center_freq = 2265,
+            center_freq = 2262,
             # span=100, #originally 20
             # expts=400,
             reps=100,
@@ -3453,8 +3572,8 @@ if expts_to_run['dump_chevron']:
         # Get current frequency for sweep range
         dump_name = f'M{man_mode_no}-D{dump_mode_no}'
         center_freq = station.ds_storage.get_freq(dump_name)
-        # center_freq = 2263.309186693316
-        freq_bw = 2 #10  # MHz bandwidth for frequency sweep
+        # center_freq = 2313
+        freq_bw = 10 #10  # MHz bandwidth for frequency sweep
         # freq_bw = 30  # MHz bandwidth for frequency sweep
 
         dump_chevron[man_mode_no] = dump_sideband_chevron_runner.execute(
@@ -3466,7 +3585,7 @@ if expts_to_run['dump_chevron']:
             pi_len_sweep=60.0,#100.0,
             expts=20,
             reps=100,
-            gain=6000 if man_mode_no == 1 else station.ds_storage.get_gain(dump_name),
+            gain=station.ds_storage.get_gain(dump_name),
             # coupler_current=coupler_current,
             batch=True, postprocess=False,
             # relax_delay=8000,
@@ -3477,10 +3596,22 @@ if expts_to_run['dump_chevron']:
 for expt in dump_chevron.values():
     dump_sideband_chevron_postproc(station, expt)
 
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+# station.ds_storage.update_gain('M1-D2', 9000)
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+# station.ds_storage.get_freq('M1-D1')
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+# station.ds_storage.update_freq('M1-D2', 2313.348929964947)
+# station.ds_storage.update_gain('M1-D2', 6000)
+
 # %%
-# if 1 in man_modes:  # M1-only hand-tuned dump check
-# station.ds_storage.update_pi('M2-D2', 40)
-# station.ds_storage.update_h_pi('M2-D2', 20)
+station.ds_storage.update_pi('M1-D2', 50)
+station.ds_storage.update_h_pi('M1-D2', 25)
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+station.preview_config_update()
 
 # %%
 station.update_all_station_snapshots()
@@ -3575,7 +3706,7 @@ for man_mode_no in man_modes:
         active_reset=True,
         man_reset=True,
         storage_reset=False,
-        reset_dump_mode=1 if man_mode_no == 1 else reset_dump_mode_by_man_mode[man_mode_no],
+        reset_dump_mode=reset_dump_mode_by_man_mode[man_mode_no],
     )
 
 # %%
@@ -3659,6 +3790,9 @@ for man_mode_no, with_man_reset in with_man_reset_by_man_mode.items():
 
     fig.tight_layout()
     plt.show()
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+station.update_all_station_snapshots()
 
 # %% [markdown]
 # ### Check dump reset at short shot delay
@@ -3957,6 +4091,9 @@ if m1_only('Legacy coupler spectroscopy'):
     spec.display()
 
 
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+station.ds_storage.df
+
 # %% [markdown]
 # ## Freq Chevron
 
@@ -4057,9 +4194,13 @@ sideband_chevron_runner = SweepRunner(
 
 # %%
 storage_chevrons = {}
+CUSTOM_OVERRIDE = True
+
+stor_modes_for_chevron = stor_modes if not CUSTOM_OVERRIDE else [1,3,4,5,6,7]
+
 if expts_to_run['sideband_freq_sweep']:
     for man_mode_no in man_modes:
-        for stor_mode_no in stor_modes:
+        for stor_mode_no in stor_modes_for_chevron:
             stor_name = f'M{man_mode_no}-S{stor_mode_no}'
             rd = 3000
 
@@ -4101,7 +4242,7 @@ if expts_to_run['sideband_freq_sweep']:
                 expts=50, # num steps of time
                 gain=gain,
                 # freq = 1242.8,
-                skip_update = True,
+                skip_update = False,
                 batch = True,
 
                 relax_delay = rd
@@ -4110,9 +4251,6 @@ if expts_to_run['sideband_freq_sweep']:
             expt = storage_chevrons[man_mode_no, stor_mode_no]
             expt.analysis.display_results(title=expt.fname)
 
-
-# %%
-station.ds_storage.df
 
 # %%
 station.update_all_station_snapshots()
@@ -4318,6 +4456,12 @@ storage_length_rabi_runner = CharacterizationRunner(
 )
 
 # %%
+# station.ds_storage.update_gain('M1-S1', 4000)
+# station.ds_storage.update_gain('M1-S3', 5000)
+# station.ds_storage.update_gain('M1-S4', 9000)
+# station.ds_storage.update_gain('M1-S5', 9000)
+# station.ds_storage.update_gain('M1-S6', 9000)
+# station.ds_storage.update_gain('M1-S7', 9000)
 
 # %% [markdown]
 # ## Freq - Amplitude Chevron
@@ -4586,25 +4730,29 @@ error_amp_stor_runner = CharacterizationRunner(
 # ### Coarse
 
 # %%
-frequency_span_mhz_by_storage_mode = [0.2 ,  0.2,  0.2,  0.2,  0.2,  0.2, 0.2]
-gain_span_fraction_by_storage_mode = [None, None,  0.3,  0.3,  0.2, 0.15, 0.1] # should be less than 1.0
+frequency_span_mhz_by_storage_mode = [0.3 ,  0.2,  0.3,  0.2,  0.2,  0.2, 0.2]
+gain_span_fraction_by_storage_mode = [None, None,  None,  0.3,  0.15, 0.2, 0.1] # should be less than 1.0
 
 
 freq_scan_pulse_count_step_by_storage_mode = [None, None, None, None, None, None, None]
-gain_scan_pulse_count_step_by_storage_mode = [None, None, None, None,    2,    2,    2]
+gain_scan_pulse_count_step_by_storage_mode = [None, None,    2,   1,    1,    1,    1]
+
+do_freq_erroramp = False
+do_gain_erroramp = False
 
 do_freq_erroramp = True
 do_gain_erroramp = True
 
-storage_modes_for_coarse_error_amp = [7]
-relax_delay = 200
-active_reset=True
+storage_modes_for_coarse_error_amp = [2]
+
+active_reset= True
+relax_delay = 3000 if not active_reset else 10
 dump_mode_no = 2
 
 for man_mode_no in man_modes:
     for stor_mode_no in storage_modes_for_coarse_error_amp:
         if stor_mode_no not in stor_modes:
-            continue
+            print("storage_modes_for_coarse_error_amp is not in stor_modes")
         storage_mode_index = stor_mode_no - 1
 
         gain_span_fraction = gain_span_fraction_by_storage_mode[storage_mode_index]
@@ -4657,10 +4805,8 @@ for man_mode_no in man_modes:
 
 
 # %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
-# station.ds_storage.df
-
-# %%
-# station.ds_storage.update_gain('M2-S7', 13000)
+# station.ds_storage.update_gain('M1-S7', 6200)
+# station.ds_storage.update_freq('M1-S6', 1246.623)
 
 # %%
 station.update_all_station_snapshots()

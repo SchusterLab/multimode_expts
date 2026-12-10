@@ -6,7 +6,7 @@
 #       extension: .py
 #       format_name: percent
 #       format_version: '1.3'
-#       jupytext_version: 1.19.6
+#       jupytext_version: 1.19.3
 #   kernelspec:
 #     display_name: Python 3 (ipykernel)
 #     language: python
@@ -47,15 +47,16 @@ health = client.health_check()
 client.print_queue()
 
 # %%
-config_dict = {'hardware_config': 'CFG-HW-20261120-00001',
+config_dict = {'hardware_config': 'CFG-HW-20261208-00079',
  'multiphoton_config': 'CFG-MP-20260121-00001',
- 'man1_storage_swap': 'CFG-M1-20261119-00011',
- 'floquet_storage_swap': 'CFG-FL-20261119-00022'}
+ 'man1_storage_swap': 'CFG-M1-20261208-00102',
+ 'floquet_storage_swap': 'CFG-FL-20261208-00248'}
+
 
 # Initialize station to retrieve soc and configs
 station = MultimodeStation(
     user = 'Jonginn',
-    experiment_name = "261113_calibration_after_recooldown_for_overtheweekend_batch",
+    experiment_name = "261208_autocalib_after_thermalcycle",
     project = "AutoCalibrate",
     
     storage_man_file = config_dict['man1_storage_swap'],
@@ -79,9 +80,19 @@ def man_photon_pulses(station, man_mode_no):
     )
 
 # %%
-STORAGE_SIDEBAND_FREQ_SPAN= [0.2 ,  0.4,  0.4,  0.3,  0.3,  0.3, 0.2] #[0.2 ,  0.2,  0.2,  0.1,  0.15,  0.3, 0.2]
-STORAGE_SIDEBAND_GAIN_SPAN= [None,  0.2,  0.3,  0.1,  0.1, 0.15, 0.1] #[None, None,  0.3,  0.3,  0.1, 0.15, 0.1] # should be less than 1.0
-STORAGE_SIDEBAND_MAX_GAIN=  [None, 11000, None, None,None,None,None,]
+STORAGE_SIDEBAND_FREQ_SPAN= {1: [0.3 ,  0.2,  0.3,  0.2,  0.2,  0.2, 0.2], #[0.2 ,  0.2,  0.2,  0.1,  0.15,  0.3, 0.2]
+                             2: [0.2 ,  0.4,  0.4,  0.3,  0.3,  0.3, 0.2]}  
+STORAGE_SIDEBAND_GAIN_SPAN= {1: [None, None,  None,  0.3,  0.2, 0.2, 0.2], #[None, None,  0.3,  0.3,  0.1, 0.15, 0.1] # should be less than 1.0
+                             2: [None,  0.2,  0.3,  0.1,  0.1, 0.15, 0.1]}
+STORAGE_SIDEBAND_MAX_GAIN=  {1: [None, 11000, None, None,None,None,None,],
+                             2: [None, 11000, None, None,None,None,None,]}
+
+FLOQUET_ERROR_AMP_FREQ_SPAN = {1: [0.1,  0.07, 0.07, 0.1,  0.1,   0.1, 0.1],
+                               2: [0.1,  0.1,  None,  0.1,   0.1, None, None]}
+FLOQUET_ERROR_AMP_GAIN_SPAN = {1: [None, None, None, 0.2,  0.25,  0.25, 0.25],
+                               2: [None, None, None, None,  0.15, None, None]}
+READJUST_BY_GAINSTEP = True
+
 
 active_reset_default_dict = {
     "reset_dump_mode": 2,
@@ -139,13 +150,13 @@ expts_to_run = {# readout
                 'RB': False,
                 'parity_delay_slow': True,
                 'parity_delay_fast': False,
-                't1_man': False,
+                't1_man': True,
                 't2_man': False,
                 
 
                 #storage
-                'stor_modes': [4, 5, 6, 7], # [1,2, .., 7] if also want to run  all modes 
-                # 'stor_modes': [3, 4, 5], # [1,2, .., 7] if also want to run  all modes 
+                'storage_modes_by_man': {1: [1, 2, 3, 4], 2: []}, # outer key = man mode, value = stor modes
+                # 'storage_modes_by_man': {1: [3, 4, 5], 2: []}, # example alternative
                 'stor_spectroscopy': False,
 
                 'dump_spectroscopy': False, #dump should be reivewed
@@ -160,7 +171,6 @@ expts_to_run = {# readout
 
 
                 #Floquet
-                'floquet_stor_modes': [4, 5, 6, 7],
                 'floquet_chevron_coarse': False,
                 'floquet_chevron_fine': False,
                 'floquet_error_amplificaton_coarse': False,
@@ -172,6 +182,7 @@ expts_to_run = {# readout
                 
                 
                 #Multiphoton
+                'multiphoton_err_amp_active_reset': True,
                 'multiphoton_fetch_from_singlequbit': False,
                 # Final photon numbers (M1, M2). With man_modes=[1, 2], e.g.
                 # [(1, 3), (2, 3), (3, 2)] calibrates M1 first, then each M2 ladder.
@@ -185,7 +196,8 @@ expts_to_run = {# readout
                                             'f1-g2',
                                             'g2-e2',
                                             'e2-f2',
-                                            'f2-g3'],
+                                            'f2-g3'
+                ],
                 'sideband_pulse_probe_spectroscopy_multiphoton' : False,
                 'sideband_quick_chevron_and_length_rabi_multiphoton': False,
                 }
@@ -193,9 +205,14 @@ expts_to_run = {# readout
 man_modes = tuple(expts_to_run['man_modes'])
 if any(man_mode_no not in (1, 2) for man_mode_no in man_modes):
     raise ValueError("man_modes supports M1 and M2")
+storage_modes_by_man = expts_to_run['storage_modes_by_man']
 man_storage_mode_pairs = [
-    (man_mode_no, stor_mode_no) for man_mode_no in man_modes for stor_mode_no in expts_to_run['stor_modes']
+    (man, stor) for man, stors in storage_modes_by_man.items() for stor in stors
 ]
+if (expts_to_run['multiphoton_fetch_from_singlequbit'] or 
+    expts_to_run['sideband_pulse_probe_spectroscopy_multiphoton'] or
+    expts_to_run['sideband_quick_chevron_and_length_rabi_multiphoton']):
+    expts_to_run['multiphoton_err_amp_active_reset'] = False 
 
 # %% [markdown]
 # # Qubit characterization
@@ -652,7 +669,7 @@ def ge_error_amp_postproc(station, expt, state_fin='g'):
         old_val = station.hardware_cfg.device.qubit.pulses[pulse_key]['gain'][0]
         station.hardware_cfg.device.qubit.pulses[pulse_key]['gain'][0] = optimal_val
         print(f'Updated qubit {pulse_key} {parameter}: {old_val} -> {optimal_val}')
-        
+
 
 # %%
 expts = 50 #50
@@ -1010,7 +1027,7 @@ def ef_error_amp_postproc(station, expt, state_fin='g'):
         old_val = station.hardware_cfg.device.qubit.pulses[pulse_key]['gain'][0]
         station.hardware_cfg.device.qubit.pulses[pulse_key]['gain'][0] = optimal_val
         print(f'Updated qubit {pulse_key} {parameter}: {old_val} -> {optimal_val}')
-        
+
 
 # %%
 expts = 50 #50
@@ -2647,7 +2664,7 @@ if expts_to_run['sideband_erroramp']:
     for man_mode_no, stor_mode_no in man_storage_mode_pairs:
         storage_mode_index = stor_mode_no - 1
         
-        gain_span_fraction = gain_span_fraction_by_storage_mode[storage_mode_index]
+        gain_span_fraction = gain_span_fraction_by_storage_mode[man_mode_no][storage_mode_index]
         if gain_span_fraction is None:
             gain_span_fraction = 0.3
         
@@ -2659,6 +2676,9 @@ if expts_to_run['sideband_erroramp']:
             n_step_gain = 1
         n_pulses_freq = 5 * n_step_freq
         n_pulses_gain = 5 * n_step_gain
+        
+        if READJUST_BY_GAINSTEP:
+            gain_span_fraction /= n_step_gain
         man_storage_pair = (man_mode_no, stor_mode_no)
         stor_name = f'M{man_mode_no}-S{stor_mode_no}'
         # The existing active-reset sequence starts with the M1 dump.
@@ -2669,7 +2689,7 @@ if expts_to_run['sideband_erroramp']:
                 man_mode_no=man_mode_no,
                 stor_mode_no=stor_mode_no,
                 parameter_to_test='frequency',
-                span=frequency_span_mhz_by_storage_mode[storage_mode_index], #0.1
+                span=frequency_span_mhz_by_storage_mode[man_mode_no][storage_mode_index], #0.1
                 expts=100,
                 n_step = n_step_freq,
                 n_pulses = n_pulses_freq,
@@ -2689,7 +2709,7 @@ if expts_to_run['sideband_erroramp']:
                 n_step = n_step_gain,
                 n_pulses=n_pulses_gain,
                 
-                max_gain = max_gain_by_storage_mode[storage_mode_index], #add to autocalib nb
+                max_gain = max_gain_by_storage_mode[man_mode_no][storage_mode_index], #add to autocalib nb
 
                 
                 active_reset=use_active_reset,
@@ -2704,16 +2724,17 @@ if expts_to_run['sideband_erroramp']:
 # # Floquet
 
 # %%
-floquet_storage_modes = expts_to_run['floquet_stor_modes'] if 1 in man_modes else []
-if 2 in man_modes and any(expts_to_run[flag] for flag in (
-    'floquet_chevron_coarse',
-    'floquet_chevron_fine',
-    'floquet_error_amplificaton_coarse',
-    'floquet_error_amplificaton_fine',
-    'floquet_phase_accumulation_matrix_coarse',
-    'floquet_phase_accumulation_matrix_fine',
-)):
-    print('Skipping M2 Floquet calibration. The Floquet train and phase calibration use M1.')
+storage_man_modes = {}
+for man in man_modes:
+    for storage in storage_modes_by_man.get(man, []):
+        if storage in storage_man_modes:
+            raise ValueError(f"S{storage} appears more than once in storage_modes_by_man")
+        storage_man_modes[storage] = man
+swap_stors = list(storage_man_modes)
+floquet_storage_modes = swap_stors
+floquet_man_storage_mode_pairs = [
+    (man, stor) for man, stors in storage_modes_by_man.items() if man in man_modes for stor in stors
+]
 
 # %%
 from experiments.MM_dual_rail_base import MM_dual_rail_base
@@ -2993,14 +3014,14 @@ error_amp_floquet_runner = CharacterizationRunner(
 )
 
 # %%
-floquet_coarse_gain_error_amp_experiments = [None] * len(floquet_storage_modes)
-floquet_coarse_frequency_error_amp_experiments = [None] * len(floquet_storage_modes)
-floquet_fine_gain_error_amp_experiments = [None] * len(floquet_storage_modes)
-floquet_fine_frequency_error_amp_experiments = [None] * len(floquet_storage_modes)
+floquet_coarse_gain_error_amp_experiments = {}
+floquet_coarse_frequency_error_amp_experiments = {}
+floquet_fine_gain_error_amp_experiments = {}
+floquet_fine_frequency_error_amp_experiments = {}
 
 
-frequency_span_mhz_by_storage_index = [0.1,  0.1,  None,  0.1,   0.1, None, None] # set for the Coarse
-gain_span_fraction_by_storage_index = [None, None, None, None,  0.15, None, None]
+frequency_span_mhz_by_storage_index = FLOQUET_ERROR_AMP_FREQ_SPAN # set for the Coarse
+gain_span_fraction_by_storage_index = FLOQUET_ERROR_AMP_GAIN_SPAN
 
 # %% [markdown]
 # ### Coarse
@@ -3013,50 +3034,58 @@ do_freq_erroramp = True
 do_gain_erroramp = True
 
 if expts_to_run['floquet_error_amplificaton_coarse']:
-    for selected_storage_index, storage_mode_no in enumerate(floquet_storage_modes):
+    for man_mode_no, storage_mode_no in floquet_man_storage_mode_pairs:
         storage_config_index = storage_mode_no - 1
-        floquet_dataset_row = 'M1-S' + str(storage_mode_no)
-        
-        frequency_span_mhz = default_frequency_span_mhz if frequency_span_mhz_by_storage_index[storage_config_index] is None else frequency_span_mhz_by_storage_index[storage_config_index]
-        gain_span_fraction = default_gain_span_fraction if gain_span_fraction_by_storage_index[storage_config_index] is None else gain_span_fraction_by_storage_index[storage_config_index]
-        
+
+        frequency_span_mhz = frequency_span_mhz_by_storage_index[man_mode_no][storage_config_index]
+        if frequency_span_mhz is None:
+            frequency_span_mhz = default_frequency_span_mhz
+
+        gain_span_fraction = gain_span_fraction_by_storage_index[man_mode_no][storage_config_index]
+        if gain_span_fraction is None:
+            gain_span_fraction = default_gain_span_fraction
+
+        man_storage_pair = (man_mode_no, storage_mode_no)
+        floquet_dataset_row = f'M{man_mode_no}-S{storage_mode_no}'
         if do_freq_erroramp:
-            floquet_coarse_frequency_error_amp_experiments[selected_storage_index] = error_amp_floquet_runner.execute(
+            floquet_coarse_frequency_error_amp_experiments[man_storage_pair] = error_amp_floquet_runner.execute(
+                man_mode_no=man_mode_no,
                 stor_mode_no=storage_mode_no,
                 parameter_to_test='frequency',
                 go_kwargs=dict(analyze=False, progress=True, display=False),
-                span = frequency_span_mhz, # 0.2 is default, but we want to be more precise since we are already close
-                
+                span=frequency_span_mhz, # 0.2 is default, but we want to be more precise since we are already close
+
                 # relax_delay=8000,
-                relax_delay = 200,
+                relax_delay=200,
                 active_reset=True,
-                man_reset=True, 
+                man_reset=True,
                 storage_reset=[storage_mode_no],
-                reset_dump_mode = active_reset_default_dict["reset_dump_mode"],
-                dump_reset_iter_num = active_reset_default_dict["dump_reset_iter_num"],
+                reset_dump_mode=active_reset_default_dict["reset_dump_mode"],
+                dump_reset_iter_num=active_reset_default_dict["dump_reset_iter_num"],
             )
             if not station.log_measurements:
-                floquet_coarse_frequency_error_amp_experiments[selected_storage_index].display()
+                floquet_coarse_frequency_error_amp_experiments[man_storage_pair].display()
         if do_gain_erroramp:
-            floquet_coarse_gain_error_amp_experiments[selected_storage_index] = error_amp_floquet_runner.execute(
+            floquet_coarse_gain_error_amp_experiments[man_storage_pair] = error_amp_floquet_runner.execute(
+                man_mode_no=man_mode_no,
                 stor_mode_no=storage_mode_no,
-                parameter_to_test='gain',   
+                parameter_to_test='gain',
                 go_kwargs=dict(analyze=False, progress=True, display=False),
                 span=int(station.ds_floquet.get_gain(floquet_dataset_row) * gain_span_fraction), #0.7 is default
                 # span = 59,
-                expts = 60,
+                expts=60,
                 # expts=60,
-                
+
                 # relax_delay=8000,
-                relax_delay = 200,
+                relax_delay=200,
                 active_reset=True,
-                man_reset=True, 
+                man_reset=True,
                 storage_reset=[storage_mode_no],
-                reset_dump_mode = active_reset_default_dict["reset_dump_mode"],
-                dump_reset_iter_num = active_reset_default_dict["dump_reset_iter_num"],
+                reset_dump_mode=active_reset_default_dict["reset_dump_mode"],
+                dump_reset_iter_num=active_reset_default_dict["dump_reset_iter_num"],
             )
             if not station.log_measurements:
-                floquet_coarse_gain_error_amp_experiments[selected_storage_index].display()
+                floquet_coarse_gain_error_amp_experiments[man_storage_pair].display()
 
 # %% [markdown]
 # ### Fine
@@ -3069,50 +3098,58 @@ do_freq_erroramp = True
 do_gain_erroramp = True
 
 if expts_to_run['floquet_error_amplificaton_fine']:
-    for selected_storage_index, storage_mode_no in enumerate(floquet_storage_modes):
+    for man_mode_no, storage_mode_no in floquet_man_storage_mode_pairs:
         storage_config_index = storage_mode_no - 1
-        floquet_dataset_row = 'M1-S' + str(storage_mode_no)
-        
-        frequency_span_mhz = default_frequency_span_mhz if frequency_span_mhz_by_storage_index[storage_config_index] is None else frequency_span_mhz_by_storage_index[storage_config_index]
-        gain_span_fraction = default_gain_span_fraction if gain_span_fraction_by_storage_index[storage_config_index] is None else gain_span_fraction_by_storage_index[storage_config_index]
-        
+
+        frequency_span_mhz = frequency_span_mhz_by_storage_index[man_mode_no][storage_config_index]
+        if frequency_span_mhz is None:
+            frequency_span_mhz = default_frequency_span_mhz
+
+        gain_span_fraction = gain_span_fraction_by_storage_index[man_mode_no][storage_config_index]
+        if gain_span_fraction is None:
+            gain_span_fraction = default_gain_span_fraction
+
+        man_storage_pair = (man_mode_no, storage_mode_no)
+        floquet_dataset_row = f'M{man_mode_no}-S{storage_mode_no}'
         if do_freq_erroramp:
-            floquet_fine_frequency_error_amp_experiments[selected_storage_index] = error_amp_floquet_runner.execute(
+            floquet_fine_frequency_error_amp_experiments[man_storage_pair] = error_amp_floquet_runner.execute(
+                man_mode_no=man_mode_no,
                 stor_mode_no=storage_mode_no,
                 parameter_to_test='frequency',
                 go_kwargs=dict(analyze=False, progress=True, display=False),
-                span = frequency_span_mhz / 2, # 0.2 is default, but we want to be more precise since we are already close
-                
+                span=frequency_span_mhz / 2, # 0.2 is default, but we want to be more precise since we are already close
+
                 # relax_delay=8000,
-                relax_delay = 200,
+                relax_delay=200,
                 active_reset=True,
-                man_reset=True, 
+                man_reset=True,
                 storage_reset=[storage_mode_no],
-                reset_dump_mode = active_reset_default_dict["reset_dump_mode"],
-                dump_reset_iter_num = active_reset_default_dict["dump_reset_iter_num"],
+                reset_dump_mode=active_reset_default_dict["reset_dump_mode"],
+                dump_reset_iter_num=active_reset_default_dict["dump_reset_iter_num"],
             )
             if not station.log_measurements:
-                floquet_fine_frequency_error_amp_experiments[selected_storage_index].display()
+                floquet_fine_frequency_error_amp_experiments[man_storage_pair].display()
         if do_gain_erroramp:
-            floquet_fine_gain_error_amp_experiments[selected_storage_index] = error_amp_floquet_runner.execute(
+            floquet_fine_gain_error_amp_experiments[man_storage_pair] = error_amp_floquet_runner.execute(
+                man_mode_no=man_mode_no,
                 stor_mode_no=storage_mode_no,
-                parameter_to_test='gain',   
+                parameter_to_test='gain',
                 go_kwargs=dict(analyze=False, progress=True, display=False),
                 span=int(station.ds_floquet.get_gain(floquet_dataset_row) * gain_span_fraction / 2), #0.7 is default
                 # span = 59,
-                expts = 60,
+                expts=60,
                 # expts=60,
-                
+
                 # relax_delay=8000,
-                relax_delay = 200,
+                relax_delay=200,
                 active_reset=True,
-                man_reset=True, 
+                man_reset=True,
                 storage_reset=[storage_mode_no],
-                reset_dump_mode = active_reset_default_dict["reset_dump_mode"],
-                dump_reset_iter_num = active_reset_default_dict["dump_reset_iter_num"],
+                reset_dump_mode=active_reset_default_dict["reset_dump_mode"],
+                dump_reset_iter_num=active_reset_default_dict["dump_reset_iter_num"],
             )
             if not station.log_measurements:
-                floquet_fine_gain_error_amp_experiments[selected_storage_index].display()
+                floquet_fine_gain_error_amp_experiments[man_storage_pair].display()
 
 # %% [markdown]
 # ## Phase Accumulation
@@ -3272,6 +3309,7 @@ if expts_to_run['multiphoton_fetch_from_singlequbit'] and 1 in man_modes:
 # %%
 from copy import deepcopy
 
+
 from experiments import CharacterizationRunner
 from experiments.MM_base import multiphoton_slot, multiphoton_table
 from experiments.autocal import _checks as fit_checks
@@ -3280,7 +3318,8 @@ from slab import AttrDict
 
 multiphoton_error_amp_defaults = AttrDict(dict(
     reps=100, rounds=1, qubit=0, qubits=[0], n_pulses=10, pulse_name='pi',
-    active_reset=False, man_reset=True, storage_reset=True, relax_delay=2500,
+    active_reset=expts_to_run['multiphoton_err_amp_active_reset'], man_reset=True, storage_reset=False, relax_delay=2500 if not expts_to_run['multiphoton_err_amp_active_reset'] else 200,
+    reset_dump_mode = active_reset_default_dict["reset_dump_mode"],
     avoid_yoko=False,
 ))
 
@@ -3351,7 +3390,7 @@ from experiments.autocal._util import fit_line
 from experiments.single_qubit.pulse_probe_f0g1_spectroscopy import PulseProbeF0g1SpectroscopyExperiment
 
 multiphoton_spec_defaults = AttrDict(dict(
-    step=0.1, expts=500, reps=500, rounds=1, length=1, gain=1000,
+    step=0.1, expts=500, reps=500, rounds=1, length=1, gain=3000,
     pulse_type='gaussian', qubit_f=False, qubits=[0], relax_delay=200, avoid_yoko=False,
 ))
 
@@ -3467,10 +3506,11 @@ def multiphoton_chevron_postproc(station, expt, *, save=True):
 
 # %%
 multiphoton_rabi_defaults = AttrDict(dict(
-    expts=200, reps=500, rounds=1, qubits=[0], relax_delay=2500, use_arb_waveform=False,
+    expts=200, reps=500, rounds=1, qubits=[0], relax_delay=2500 if not expts_to_run['multiphoton_err_amp_active_reset'] else 200, use_arb_waveform=False,
     pi_ge_before=False, pi_ef_before=False, pi_ge_after=False, postpulse=False, normalize=False,
-    active_reset=False, man_reset=True, stor_reset=True, check_man_reset=[False, 0],
+    active_reset=expts_to_run['multiphoton_err_amp_active_reset'], man_reset=True, stor_reset=True, check_man_reset=[False, 0],
     swap_lossy=False, check_man_reset_pi=[], err_amp_reps=0, avoid_yoko=False,
+    reset_dump_mode = active_reset_default_dict["reset_dump_mode"]
 ))
 
 
@@ -3697,11 +3737,20 @@ for man_mode_no, initial_m1_photon_number, initial_m2_photon_number, transition_
     final_sideband_length_rabi.display()
     multiphoton_rabi_postproc(station, final_sideband_length_rabi)
 
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+# station.hardware_cfg.device.multiphoton.pi['fn-gn+1'].frequency[1] = 1985.842786101987
+
 # %% [markdown]
 # # Config Update
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+station.ds_floquet.df
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+# station.hardware_cfg.device.multiphoton.pi['fn-gn+1'].gain = [8000, 16000, 16000, 8000]
 
 # %%
 station.update_all_station_snapshots(update_main=False)
 
 # %%
-# station.hardware_cfg.device.multiphoton.pi['fn-gn+1']['gain'][2] = 10000
+# station.hardware_cfg.device.multiphoton.pi['fn-gn+1'].frequency[2] = 1989.0075114248627

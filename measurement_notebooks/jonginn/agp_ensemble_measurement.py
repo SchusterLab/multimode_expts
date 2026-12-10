@@ -5,6 +5,12 @@
 #     text_representation:
 #       extension: .py
 #       format_name: percent
+#       format_version: '1.3'
+#       jupytext_version: 1.19.3
+#   kernelspec:
+#     display_name: Python 3 (ipykernel)
+#     language: python
+#     name: python3
 # ---
 
 # %% [markdown]
@@ -36,12 +42,11 @@ from job_server import JobClient
 # before submitting a new measurement. Constructing the runners submits no JOBs.
 
 # %%
-config_versions = dict(
-    hardware_config="CFG-HW-20261113-00052",
-    multiphoton_config="CFG-MP-20260121-00001",
-    man1_storage_swap="CFG-M1-20261113-00028",
-    floquet_storage_swap="CFG-FL-20261113-00028",
-)
+config_versions = {'hardware_config': 'CFG-HW-20261116-00030',
+ 'multiphoton_config': 'CFG-MP-20260121-00001',
+ 'man1_storage_swap': 'CFG-M1-20261116-00011',
+ 'floquet_storage_swap': 'CFG-FL-20261116-00021'}
+
 station = MultimodeStation(user="jonginn", project="AGP",
                           experiment_name="agp_disorder_ensemble",
                           log_measurements=True,
@@ -51,15 +56,17 @@ station = MultimodeStation(user="jonginn", project="AGP",
                           floquet_file=config_versions["floquet_storage_swap"])
 client = JobClient()
 
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+
 STORAGE_MODES = [1, 2, 4, 5]
 TOTAL_PHOTONS = 3
-AGP_DIRECTION = STORAGE_MODES[-1]  # 0: M1 Kerr; otherwise a storage ID.
+AGP_DIRECTION = 0  # 0: M1 Kerr; otherwise a storage ID.
 DISORDER_RMS_KHZ = [0, 10, 20, 30]
 NUMBER_OF_REALIZATIONS = 500
 DISORDER_SEED = 20261116
 FLOQUET_CYCLES = list(range(0, 800, 4))
 MU_KHZ = None  # None: g L/D; a number or list specifies cutoffs in kHz.
-HERALD = False
+HERALD = True
 SCAN_NAME = f"n{TOTAL_PHOTONS}_direction{AGP_DIRECTION}_seed{DISORDER_SEED}"
 
 common_defaults = AttrDict(dict(
@@ -122,7 +129,7 @@ print("Confusion matrix condition number:",
 WALK_OCCUPATIONS = [TOTAL_PHOTONS] + [0] * len(STORAGE_MODES)
 WALK_DETUNINGS_MHZ = [0.0] * len(STORAGE_MODES)
 WALK_CYCLES = list(range(0, 100, 4))
-WALK_REPS = 1000
+WALK_REPS = 200
 WALK_KERR_KHZ = -30.0  # Independent physical Kerr; match the current setup.
 
 # %% tags=["walk_acquire"]
@@ -231,3 +238,7 @@ display(scan.display()[0])
 reloaded_scan = CentralBosonAGPEnsembleDisorderScan.from_manifest(manifest_path)
 reloaded_scan.analyze(mu=[2, 5.915, 10])
 display(reloaded_scan.display()[0])
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}

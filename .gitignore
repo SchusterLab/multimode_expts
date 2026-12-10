@@ -82,6 +82,10 @@ cover/
 
 # Jupyter Notebook
 .ipynb_checkpoints
+# jonginn's notebooks are jupytext pairs (py:percent,ipynb): git keeps the .py only. The older
+# unpaired .ipynb files in these folders were tracked before this rule, so they stay tracked.
+measurement_notebooks/jonginn/**/*.ipynb
+analysis_notebooks/jonginn/**/*.ipynb
 
 # IPython
 profile_default/

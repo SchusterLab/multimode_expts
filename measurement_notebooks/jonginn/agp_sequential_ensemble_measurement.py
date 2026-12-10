@@ -58,10 +58,10 @@ from theory.qsim.central_boson import fixed_n_hamiltonian, fock_number_traces
 
 # %% tags=["station"]
 user = "jonginn"
-config_dict = {'hardware_config': 'CFG-HW-20261113-00052',
+config_dict = {'hardware_config': 'CFG-HW-20261208-00110',
  'multiphoton_config': 'CFG-MP-20260121-00001',
- 'man1_storage_swap': 'CFG-M1-20261113-00028',
- 'floquet_storage_swap': 'CFG-FL-20261113-00028'}
+ 'man1_storage_swap': 'CFG-M1-20261208-00112',
+ 'floquet_storage_swap': 'CFG-FL-20261208-00250'}
 
 client = JobClient()
 health = client.health_check()
@@ -86,7 +86,7 @@ FLOQUET_DEFAULTS['scramble_sync_cycles'] = 2
 # The calibration and population JOBs use the same preparation-herald condition.
 HERALD = True
 
-STORAGE_MODES = [1, 2, 4, 5]
+STORAGE_MODES = [2, 3, 5, 7]
 RO_STORS = [0, *STORAGE_MODES]
 common_defaults = AttrDict(dict(
     expts=1, reps=1, rounds=1, qubits=[0], f0g1_cavity=1,
@@ -152,7 +152,7 @@ ensemble_runner = CharacterizationRunner(
 
 # %% tags=["calibration"]
 calibration_expt = confusion_matrix_runner.execute(
-    reps=6000, postprocess=False,
+    reps=10000, postprocess=False,
     go_kwargs=dict(analyze=True, save=True),
 )
 print(calibration_expt.fname)
@@ -181,7 +181,7 @@ swap_stors = list(STORAGE_MODES)
 meas_stors = list(RO_STORS)
 occupations = [3] + [0] * len(STORAGE_MODES)
 detunings = [0.0] * len(STORAGE_MODES)  # MHz
-floquet_cycles = list(range(0, 100, 4))
+floquet_cycles = list(range(0, 400, 4))
 
 # %% tags=["walk_acquire"]
 walk_expt = population_runner.execute(
@@ -214,7 +214,7 @@ print(walk_expt.fname)
 # the measured population or AGP estimate.
 
 # %% tags=["theory_settings"]
-KERR_KHZ = -30.0  # Signed physical Kerr for the independent theory comparison.
+KERR_KHZ = -47.0  # Signed physical Kerr for the independent theory comparison.
 
 # %% tags=["walk_theory"]
 settings = walk_expt.cfg.expt
@@ -256,14 +256,14 @@ display(walk_fig)
 # Its physical units and the separately scaled AGP values are stored explicitly.
 
 # %% tags=["agp_settings"]
-BASE_FILE_NAME = 'agp_sequential_disorder_ensemble' + ('_herald' if HERALD else '')
+BASE_FILE_NAME = 'agp_sequential_disorder_ensemble_addendum_Kerr_28kHz_ultrafine' + ('_herald' if HERALD else '')
 
 TOTAL_PHOTONS = 3
 AGP_DIRECTIONS = [0, *STORAGE_MODES]
-DISORDER_RMS_KHZ = [0, 10, 20, 30]
+DISORDER_RMS_KHZ = [0, 20, 40, 60, 80]
 NUMBER_OF_REALIZATIONS = 500  # One hardware shot per realization, time and Fock state.
 DISORDER_SEED = 20261116
-AGP_CYCLES = list(range(0, 800, 4))
+AGP_CYCLES = list(range(0, 1600, 4))
 AGP_BATCH_SIZE = 1
 AGP_MU_KHZ = None  # None: g L/D; set a number or list of cutoffs in cyclic kHz.
 BOOTSTRAP_SAMPLES = 300  # Resampling for error bars; no additional measurements.
@@ -346,7 +346,20 @@ display(scan.display_correlation(raw=False)[0])
 
 # %% tags=["reload"]
 reloaded_scan = CentralBosonAGPSequentialEnsembleDisorderScan.from_manifest(manifest_path)
-reloaded_scan.analyze(mu=[2, 5.915, 10], bootstrap_samples=BOOTSTRAP_SAMPLES,
+
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+reloaded_scan.analyze(mu=[2, 5.915, 10, 20], bootstrap_samples=BOOTSTRAP_SAMPLES,
                       kerr_mhz=KERR_KHZ / 1000)
+
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
 display(reloaded_scan.display()[0])
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
 display(reloaded_scan.display_metric()[0])
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+reloaded_scan.display_spectrum(directions = [5])
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}

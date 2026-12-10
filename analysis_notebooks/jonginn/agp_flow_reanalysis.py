@@ -30,6 +30,9 @@
 # closed-system theory is only a comparison and never determines the subtraction.
 
 # %%
+# %load_ext autoreload
+# %autoreload 2
+
 from fnmatch import fnmatch
 from pathlib import Path
 import json
@@ -59,19 +62,19 @@ from fitting.qsim.agp import cosine_transform_weights, spectrum_frequencies_khz
 # If several saved copies reference identical JOBs, use the newest created copy.
 
 # %%
-SAVE_ASSEMBLED_DATA = False
+SAVE_ASSEMBLED_DATA = True
 BASE_DIR = Path(r"C:\experiments\agp_sequential_disorder_ensemble")
 
 SELECT_BY_JOB_ID = True
-JOB_ID_RANGES = [("JOB-20261116-00273", "JOB-20261118-00118")]
-DATE_RANGE = ("2026-11-16", "2026-11-18")
+JOB_ID_RANGES = [("JOB-20261120-00161", "JOB-20261121-00102")]
+DATE_RANGE = ("2026-11-20", "2026-11-21")
 EXPERIMENT_NAME = "agp_sequential_disorder_ensemble*"
 
-MU_KHZ = [5.915, 10., 20., 30., 50, 70]  # Cyclic frequency: tau_us = 1000 / (2*pi*mu_kHz).
-BACKGROUND_START_US = 30.0  # Fit t >= this time; None disables background subtraction.
-ASSEMBLED_NAME = "agp_flow_reanalysis_20261118"  # Choose a new name for each save.
+MU_KHZ = [5.915, 10., 20., 30., 40, 50, 70]  # Cyclic frequency: tau_us = 1000 / (2*pi*mu_kHz).
+BACKGROUND_START_US = 10.0 #30 # Fit t >= this time; None disables background subtraction.
+ASSEMBLED_NAME = "agp_flow_at_Kerr_28KHz_20261121_longer"  # Choose a new name for each save.
 SPECTRUM_MAX_KHZ = 150.
-SPECTRUM_WINDOW = "hann"
+SPECTRUM_WINDOW = "raw"
 
 # %% [markdown]
 # ## Load completed per-W results
@@ -166,6 +169,22 @@ scans = load_assembled_scans(selected_results)
 parts = [part for scan in scans for part in scan.children]
 print(f"Selected {len(parts)} completed W points in {len(scans)} scan series.")
 
+# %% [markdown] jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+# ### if want to override this with the already assembled YAML
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+# SCAN_YAML = "CentralBosonAGPSequentialEnsembleDisorderScan_agp_flow_reanalysis_20261118_series1.yaml"
+
+# scan_manifest = read_manifest(BASE_DIR / "assembled_data" / SCAN_YAML)
+# selected_results = [
+#     (Path(path), read_manifest(path))
+#     for path in scan_manifest["raw_files"]
+# ]
+
+# scans = load_assembled_scans(selected_results)
+# parts = [part for scan in scans for part in scan.children]
+# print("Loaded W (kHz):", [part.disorder_khz for part in parts])
+
 # %% [markdown]
 # ## Analyze saved correlations
 #
@@ -205,14 +224,13 @@ def display_background_fit(point_index):
             status = "subtraction disabled"
             if bool(data["C_metric_background_enabled"]):
                 axis.axvspan(float(data["C_metric_background_start_us"]), data["time_us"][-1], color="0.93")
-                axis.plot(data["time_us"], data["C_metric_background"][:, first, second], "k--", label="fitted background")
+                axis.plot(data["time_us"], data["C_metric_background"][:, first, second], "k--", label="applied background")
                 axis.plot(data["time_us"], data["C_metric_background_subtracted"][:, first, second], label="background subtracted")
-                status = "valid fit" if data["C_metric_background_fit_valid"][first, second] else "invalid fit"
+                status = "valid fit" if data["C_metric_background_fit_valid"][first, second] else "invalid fit; original retained"
             axis.set(xlabel="Time (us)", ylabel=rf"$C_{{{label}}}(t)$", title=f"{label}: {status}")
         axes[0].legend(fontsize=8)
         figure.suptitle(f"Background fit: W={part.disorder_khz:g} kHz")
         plt.show()
-
 
 display(widgets.interactive(display_background_fit,
                             point_index=widgets.Dropdown(options=point_options, description="Point")))
@@ -261,6 +279,7 @@ def display_agp(mu_khz):
 display(widgets.interactive(display_agp, mu_khz=widgets.SelectionSlider(
     options=MU_KHZ, value=MU_KHZ[-1], description="mu (kHz)")))
 
+
 # %% [markdown]
 # ## 2. Spectral function
 #
@@ -301,6 +320,174 @@ def display_spectrum(point_index, mu_khz):
 display(widgets.interactive(
     display_spectrum, point_index=widgets.Dropdown(options=point_options, description="Point"),
     mu_khz=widgets.SelectionSlider(options=MU_KHZ, value=MU_KHZ[-1], description="mu (kHz)")))
+
+# %% [markdown] jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+# ### 2-1. Spectral functions in a loglog scale
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+from theory.qsim.agp_ensemble import ensemble_metric_prediction
+
+SCAN_INDEX = 0  # Index in the notebook's existing scans list
+
+points = scans[SCAN_INDEX].children
+kerr_khz = 1000 * float(points[0].data["recorded_kerr_mhz"])
+time_us = np.asarray(points[0].data["time_us"])
+
+# Positive n/T bins through Nyquist. Exclude DC and use no Hann window.
+frequency_khz = np.arange(1, (len(time_us) - 1) // 2 + 1) * 1000 / time_us[-1]
+transform = cosine_transform_weights(time_us, frequency_khz / 1000, window="raw") / 1000
+
+
+def spectrum_components(correlation):
+    """Return KK, KW, WW and the two eigenvalues of the signed spectrum at each frequency."""
+    kk, kw, ww = (transform @ correlation[:, [0, 0, 1], [0, 1, 1]]).T
+    center = (kk + ww) / 2
+    splitting = np.hypot((kk - ww) / 2, kw)
+    return np.array([kk, kw, ww, center - splitting, center + splitting])
+
+
+spectra = {}
+for part in points:
+    data = part.data
+    w = float(part.disorder_khz)
+    print(f"K = {kerr_khz:.2f} kHz, W = {w:g} kHz", flush=True)
+
+    theory = data.get("C_metric_theory")
+    if (theory is None or theory.shape != data["C_metric"].shape
+            or not np.isclose(data.get("theory_kerr_mhz", np.nan),
+                              data["recorded_kerr_mhz"], rtol=0, atol=1e-12)):
+        theory = ensemble_metric_prediction(
+            part.photon_sector_number, data["disorder_detunings_mhz"],
+            data["couplings_mhz"], float(data["recorded_kerr_mhz"]),
+            [0, *part.swap_stors], part.swap_stors, data["disorder_patterns"],
+            time_us, data["agp_mu"][:1],  # Required by the API; C_metric_theory is independent of mu.
+        )["C_metric_theory"]
+
+    spectra[w] = {
+        "Raw": spectrum_components(data["C_metric"]),
+        "Theory": spectrum_components(theory),
+    }
+    if data.get("C_metric_background_enabled", False):
+        spectra[w]["Background subtracted"] = spectrum_components(data["C_metric_background_subtracted"])
+
+    # At W=0, equal couplings and zero-sum patterns give zero theoretical KW.
+    if (w == 0 and np.ptp(data["couplings_mhz"]) == 0
+            and np.allclose(np.sum(data["disorder_patterns"], axis=1), 0, rtol=0, atol=1e-13)):
+        spectra[w]["Theory"][1] = np.nan  # Zero has no position on a log axis.
+
+print(f"Ready to plot {len(spectra)} W points.")
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+TRACE = "Background subtracted"#"Background subtracted"   # "Raw" or "Background subtracted"
+SHOW_THEORY = True                # Same color as experiment, dashed line
+DISPLAY_MU = False                # Show a vertical dotted line at MARKER_MU_KHZ
+MARKER_MU_KHZ = 30
+ERROR_SHADE = True
+
+W_TO_PLOT = [0, 20, 40, 60]                  # None = all W; examples: [55] or [55, 65]
+OVERLAY_W = True                  # False = one figure per W
+X_LIM = (None, None)                  # kHz; None = automatic
+Y_LIM_KK = (0.5e-4, 2e-2) #None                      # Example: (1e-5, 1e-1)
+Y_LIM_KW = (0.1e-4, 5e-2)
+Y_LIM_WW = (0.1e-4, 5e-1)
+Y_LIM_DICT = {"KK": Y_LIM_KK,
+              "KW": Y_LIM_KW,
+              "WW": Y_LIM_WW}
+all_w = sorted(spectra)
+selected_w = all_w if W_TO_PLOT is None else W_TO_PLOT
+colors = dict(zip(all_w, plt.cm.turbo(np.linspace(0.05, 0.90, len(all_w)))))
+sources = [(TRACE, "-"), ("Theory", "--")] if SHOW_THEORY else [(TRACE, "-")]
+titles = ["KK", "KW", "WW"]#, r"$\lambda_{\min}[S(f)]$", r"$\lambda_{\max}[S(f)]$"]
+
+fig, axes = plt.subplots(2, 3, figsize=(12, 6.5), constrained_layout=True)
+panels = [axes[0, 0], axes[0, 1], axes[0, 2]]
+# panels = [axes[0, 0], axes[0, 1], axes[0, 2], axes[1, 0], axes[1, 2]]
+for channel, (ax, title) in enumerate(zip(panels, titles)):
+    for w in selected_w:
+        for source, style in sources:
+            values = spectra[w][source][channel]
+            ax.loglog(frequency_khz, np.abs(values), style, color=colors[w], lw=1.5,
+                      nonpositive="mask", label=f"{w:g}" if source == TRACE else "_nolegend_",
+                      # marker="v", markevery=np.flatnonzero(values < 0).tolist(),
+                      fillstyle="none", markersize=4)
+            # ax.axvline([5, 28])
+            if source == "Background subtracted":
+                part = next(
+                    part for part in parts
+                    if np.isclose(part.disorder_khz, w)
+                    and np.isclose(1000 * float(part.data["recorded_kerr_mhz"]), kerr_khz)
+                )
+                data = part.data
+                component = [(0, 0), (0, 1), (1, 1)][channel]
+                covariance = data["C_metric_background_covariance"][component]
+
+                if data["C_metric_background_fit_valid"][component] and np.isfinite(covariance).all():
+                    time_us = data["time_us"]
+                    amplitude = data["C_metric_background_amplitude"][component]
+                    rate = data["C_metric_background_rate_per_us"][component]
+                    decay = np.exp(-rate * time_us)
+                    transform = cosine_transform_weights(
+                        time_us, frequency_khz / 1000, SPECTRUM_WINDOW
+                    ) / 1000
+
+                    jacobian = transform @ np.column_stack(
+                        (decay, -amplitude * time_us * decay)
+                    )
+                    variance = np.sum((jacobian @ covariance) * jacobian, axis=1)
+                    error = np.sqrt(np.maximum(variance, 0.0))
+
+                    magnitude = np.abs(values)
+                    upper = magnitude + error
+                    valid = (frequency_khz > 0) & np.isfinite(upper)
+
+                    if ERROR_SHADE:
+                        y_floor = Y_LIM_DICT[title][0]
+                        ax.fill_between(
+                            frequency_khz,
+                            np.maximum(magnitude - error, y_floor),
+                            np.maximum(upper, y_floor),
+                            where=valid, color=colors[w], alpha=0.18, linewidth=0,
+                        )
+                    else:
+                        two_sided = valid & (magnitude > error)
+                        reaches_zero = valid & (magnitude <= error) & (upper > 0)
+                        bar_style = dict(
+                            fmt="none", ecolor=colors[w], alpha=0.5,
+                            elinewidth=0.8, capsize=2,
+                        )
+                        ax.errorbar(
+                            frequency_khz[two_sided], magnitude[two_sided],
+                            yerr=error[two_sided], **bar_style,
+                        )
+                        ax.errorbar(
+                            frequency_khz[reaches_zero], upper[reaches_zero],
+                            yerr=0.25 * upper[reaches_zero], uplims=True, **bar_style,
+                        )
+        if X_LIM is not None:
+            try:
+                ax.set_xlim(X_LIM)
+            except:
+                pass
+        if Y_LIM_DICT is not None:
+            try:
+                ax.set_ylim(Y_LIM_DICT[title])
+            except:
+                pass
+
+    ax.set(title=title, xlabel="Frequency (kHz)", ylabel="Magnitude (1/kHz)")
+    if DISPLAY_MU:
+        ax.axvline(MARKER_MU_KHZ, color="0.4", ls=":", lw=1)
+
+    axes[1, 1].axis("off")
+    handles, labels = panels[0].get_legend_handles_labels()
+    axes[1, 1].legend(handles, labels, title="W (kHz)", loc="center", ncol=2, frameon=False)
+
+    caption = f"K = {kerr_khz:.2f} kHz   |   {TRACE} (solid)"
+    if SHOW_THEORY:
+        caption += "   |   Theory (dashed)"
+    fig.suptitle(caption)
+plt.show()
+
 
 # %% [markdown]
 # ## 3. AGP flow directions
@@ -363,5 +550,9 @@ display(widgets.interactive(
     background_subtracted=widgets.Checkbox(value=any(bool(part.data["C_metric_background_enabled"]) for part in parts),
                                            disabled=not any(bool(part.data["C_metric_background_enabled"]) for part in parts),
                                            description="Subtract background")))
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
 
 # %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}

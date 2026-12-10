@@ -53,15 +53,16 @@ from job_server import JobClient
 
 # %% tags=["station"]
 user = "jonginn"
-config_dict = {'hardware_config': 'CFG-HW-20261113-00052',
+config_dict = {'hardware_config': 'CFG-HW-20261208-00110',
  'multiphoton_config': 'CFG-MP-20260121-00001',
- 'man1_storage_swap': 'CFG-M1-20261113-00028',
- 'floquet_storage_swap': 'CFG-FL-20261113-00028'}
+ 'man1_storage_swap': 'CFG-M1-20261208-00112',
+ 'floquet_storage_swap': 'CFG-FL-20261208-00250'}
 
 client = JobClient()
 health = client.health_check()
 print(f"Server status: {health['status']}")
 client.print_queue()
+
 
 station = MultimodeStation(
     user=user,
@@ -81,9 +82,9 @@ FLOQUET_DEFAULTS['scramble_sync_cycles'] = 2
 # HERALD = True: one qubit readout after each Fock ladder (prep_herald="end"). The population
 # jobs and the confusion matrix then use only the shots where it reads g; all shots stay in
 # the files. HERALD = False: the measurement as before.
-HERALD = False
+HERALD = True
 
-STORAGE_MODES = [1, 2, 4, 5]
+STORAGE_MODES = [2, 3, 5, 7]
 common_defaults = AttrDict(dict(
     expts=1, reps=1, rounds=1, qubits=[0], f0g1_cavity=1,
     normalize=False, active_reset=True, man_reset=True,
@@ -138,7 +139,7 @@ population_runner = CharacterizationRunner(
 # and the kept shots of each row in data["multiparity_confusion_matrix_shot_counts"].
 
 # %% tags=["calibration"]
-calibration_expt = confusion_matrix_runner.execute(reps=6000, postprocess=False)
+calibration_expt = confusion_matrix_runner.execute(reps=8000, postprocess=False)
 print(calibration_expt.fname)
 
 # %% tags=["calibration_display"]
@@ -163,7 +164,7 @@ swap_stors = list(STORAGE_MODES)
 meas_stors = [0] + swap_stors
 occupations = [3, 0, 0, 0, 0]
 detunings = [0.0, 0.0, 0.0, 0.0]  # MHz
-floquet_cycles = list(range(0, 100, 4))
+floquet_cycles = list(range(0, 300, 1))
 
 # %% tags=["walk_acquire"]
 walk_expts = []
@@ -214,7 +215,7 @@ for walk_expt in walk_expts:
 # energies -detuning. For the N=3 input above, number and number modulo 4 agree.
 
 # %% tags=["theory_settings"]
-KERR_KHZ = -30.0  # K / (2*pi), including its sign.
+KERR_KHZ = -47.0  # K / (2*pi), including its sign.
 
 # %% tags=["walk_theory"]
 theory_axis = walk_axes[1]
@@ -278,20 +279,36 @@ display(walk_fig)
 # time window. The stored agp is g^2 ||A_mu||^2, without a fit or decay correction.
 
 # %% tags=["agp_settings"]
-BASE_FILE_NAME = '261112_Storage_and_Kerr_directions_at_25e-3mA' + ('_herald' if HERALD else '')
+BASE_FILE_NAME = '261114_Storage_and_Kerr_directions_at_45e-3mA' + ('_herald' if HERALD else '')
 name_genrator = lambda string: BASE_FILE_NAME+str(string)
 
 TOTAL_PHOTONS = 3
-AGP_DIRECTIONS = [5, 7, 0]  # 0: M1 Kerr; storage number: e.g. 7. Both: [0, 7].
-# DISORDER_RMS_KHZ = np.arange(0, 41, 4)# [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200] #for kerr it was [20, 40, 60, 80, 100, 120, 140, 160, 180, 200]
+# AGP_DIRECTIONS = [2, 5, 1, 4]  # 0: M1 Kerr; storage number: e.g. 7. Both: [0, 7].
+# # DISORDER_RMS_KHZ = np.arange(0, 41, 4)# [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200] #for kerr it was [20, 40, 60, 80, 100, 120, 140, 160, 180, 200]
+# DISORDER_RMS_KHZ_DICT = {
+#     0: [0, 6, 13, 17, 22, 28, 31, 33, 34, 35, 37, 41, 47, 57, 70, 88, 110, 140, 170, 200],
+#     2: [0, 4, 6, 8, 9, 10, 11, 13, 16, 20, 26, 33, 42, 60, 85, 120],
+#     5: [0, 5, 10, 13, 15, 16, 17, 18, 19, 20, 22, 25, 30, 35, 50, 75, 110],
+#     1: [0, 5, 9, 11, 13, 14, 15, 16, 19, 23, 28, 36, 45, 60, 85, 120],
+#     4: [0, 4, 8, 11, 14, 18, 23, 28, 33, 38, 44, 50, 56, 63, 72, 85, 110],
+# }
+AGP_DIRECTIONS = [2, 5, 1, 4]  # 0 (Kerr) is complete
 DISORDER_RMS_KHZ_DICT = {
-    
-    5 : [0, 4, 7, 9, 10, 11, 12, 13, 15, 17, 21, 26, 33, 40],
-    7: [0, 4, 8, 11, 13, 14, 15, 16, 17, 18, 20, 22, 25, 29, 35, 40],
-    0: [0, 10, 25, 38, 48, 54, 57, 59, 60, 61, 63, 66, 72, 82, 95, 110], #[10, 30, 47, 55, 59, 61, 65, 73, 90, 110]
-    # 4: [0, 4, 8, 11, 14, 18, 25, 35, 50],
-    # 6: [0, 4, 9, 15, 22, 29, 36, 46, 60],
+    # 0: done, JOB-20261114-00021 – 00120
+    2: [33, 42, 60, 85, 120],  # 0–26 done, JOB-20261114-00121 – 00285
+    5: [0, 5, 10, 13, 15, 16, 17, 18, 19, 20, 22, 25, 30, 35, 50, 75, 110],
+    1: [0, 5, 9, 11, 13, 14, 15, 16, 19, 23, 28, 36, 45, 60, 85, 120],
+    4: [0, 4, 8, 11, 14, 18, 23, 28, 33, 38, 44, 50, 56, 63, 72, 85, 110],
 }
+
+# {
+    
+#     5 : [0, 4, 7, 9, 10, 11, 12, 13, 15, 17, 21, 26, 33, 40],
+#     7: [0, 4, 8, 11, 13, 14, 15, 16, 17, 18, 20, 22, 25, 29, 35, 40],
+#     0: [0, 10, 25, 38, 48, 54, 57, 59, 60, 61, 63, 66, 72, 82, 95, 110], #[10, 30, 47, 55, 59, 61, 65, 73, 90, 110]
+#     # 4: [0, 4, 8, 11, 14, 18, 25, 35, 50],
+#     # 6: [0, 4, 9, 15, 22, 29, 36, 46, 60],
+# }
 AGP_REPS = 500 #for Kerr it was 1000
 AGP_CYCLES = list(range(0, 800, 4)) #for Kerr it was (0, 800, 1)
 AGP_BATCH_SIZE = 1
@@ -502,4 +519,15 @@ population_2d_expt.display()
 plt.show()
 
 # %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
-station.update_
+from pathlib import Path
+from experiments.qsim.agp import CentralBosonAGPDisorderScan
+
+
+DIRECTORY = Path(r'C:\experiments\261111AGPlowKerr\assembled_data')
+s2 = CentralBosonAGPDisorderScan.from_saved_parts(
+    '261114_Storage_and_Kerr_directions_at_45em3mA_herald2', DIRECTORY,  # "45em3mA", not "45e-3mA"
+    notes="S2, all 16 W: W 0-26 before the stop (matrix JOB-20261114-00015), W 33-120 after (JOB-20261114-00298)")
+s2.analyze(mu=10); s2.display()
+s2.save('261114_Storage_and_Kerr_directions_at_45e-3mA_herald2_all', directory=DIRECTORY)
+
+# %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
