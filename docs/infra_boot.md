@@ -52,6 +52,16 @@ so it would run our v1 programs on the v2 firmware. A kernel that imported qick 
 has the v2 qick: restart it after `fw v1`. `infra status` shows both sides (`FW=v2, PC qick v2`).
 Do not use the launch cell of the board notebook any more.
 
+## Autostart at boot
+
+The Task Scheduler task "Multimode infra autostart" runs at Windows startup (1 min delay), as slab
+without a logon (S4U), `uv run python -m job_server.infra up --retries 5 --retry-wait 120` in
+the main checkout. Log: `C:\python\infra_logs\autostart.log`. Pippin has no auto-logon, so a
+logon trigger would not fire after a crash or an update restart. The task is made by
+`tools/register_infra_autostart.ps1` (run once, elevated; S4U needs admin to register). A worker
+that the task started runs with other rights: `stop` then uses Ctrl+C in its psmux session. The
+per-person Lab servers are not part of it.
+
 ## Firewall
 
 The board connects to the nameserver on pippin (TCP 9090). Windows Firewall allows that with a

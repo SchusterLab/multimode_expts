@@ -332,7 +332,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
-    sub.add_parser("up")
+    u = sub.add_parser("up")
+    u.add_argument("--retries", type=int, default=0,
+                   help="try again this many times when a piece does not come up (boot autostart)")
+    u.add_argument("--retry-wait", type=float, default=120, help="seconds between tries")
     for name in ("stop", "restart"):
         p = sub.add_parser(name)
         p.add_argument("piece", choices=PIECES)
@@ -346,7 +349,15 @@ def main():
     if args.cmd == "status":
         sys.exit(status())
     if args.cmd == "up":
-        up()
+        for attempt in range(args.retries + 1):
+            try:
+                up()
+                break
+            except SystemExit as exc:  # a piece did not come up in time
+                print(f"  [{time.strftime('%Y-%m-%d %H:%M:%S')}] up, try {attempt + 1}: {exc}", flush=True)
+                if attempt == args.retries:
+                    break
+                time.sleep(args.retry_wait)
         sys.exit(status())
     if args.cmd == "stop":
         stop(args.piece, args.force)
