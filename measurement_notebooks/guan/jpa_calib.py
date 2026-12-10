@@ -61,7 +61,7 @@ station = MultimodeStation(
 
     hardware_config="CFG-HW-20260528-00032",
     storage_man_file="CFG-M1-20260528-00055",
-    floquet_file="C:/python/multimode_expts/configs/versions/floquet_storage_swap/CFG-FL-20260216-00024.csv",
+    floquet_file="CFG-FL-20260216-00024",
     # multiphoton_config="C:/python/multimode_expts/configs/versions/multiphoton_config/CFG-MP-20260115-00001.yml",
     log_measurements=True,
 )

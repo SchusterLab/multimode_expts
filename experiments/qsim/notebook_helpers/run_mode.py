@@ -23,17 +23,15 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
-from experiments.local_env import load_env
+from job_server.local_env import load_env
+from job_server.runtime_paths import JOBS_DB_VAR, jobs_db
 from experiments.qsim.mbr_campaign import archived
 
 USE_QUEUE_VAR = "MULTIMODE_RUN_USE_QUEUE"
 PROFILE_VAR = "MULTIMODE_RUN_PROFILE"
 CONFIGS_VAR = "MULTIMODE_RUN_CONFIGS"
-MAIN_DB_VAR = "MULTIMODE_MAIN_JOBS_DB"
 
 PROFILES = ("full", "smoke")
-
-DEFAULT_MAIN_DB = "C:/python/multimode_expts/job_server/jobs.db"
 
 # config_dict key -> MultimodeStation keyword.
 _STATION_KWARG = {
@@ -133,13 +131,12 @@ def main_config_ids(db_path: str | Path | None = None) -> dict:
     """-> the current main config version IDs, read from the main job database.
 
     Read-only: the database belongs to the main checkout's server and worker.
-    $MULTIMODE_MAIN_JOBS_DB overrides the measurement PC's default location.
+    The location is ``runtime_paths.jobs_db()`` ($MULTIMODE_JOBS_DB overrides it).
     """
-    load_env()
-    path = Path(db_path or os.environ.get(MAIN_DB_VAR, DEFAULT_MAIN_DB))
+    path = Path(db_path) if db_path else jobs_db()
     if not path.is_file():
         raise FileNotFoundError(
-            f"main job database not found at {path}; set {MAIN_DB_VAR}"
+            f"main job database not found at {path}; set {JOBS_DB_VAR}"
         )
     query = "SELECT config_type, version_id FROM main_configs"
     try:

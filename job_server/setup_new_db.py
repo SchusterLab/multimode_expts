@@ -10,8 +10,9 @@ The worker requires main config versions to be set in order to bootstrap
 its station. Without this initialization, `pixi run worker` will fail with
 an error about missing main config.
 
-Note: jobs.db and configs/versions/ are gitignored, so each machine needs
-to run this setup independently.
+The database and the version archive are at job_server/runtime_paths.py's paths:
+on the measurement PC in C:\experiments, elsewhere the gitignored places in the
+checkout. Each machine runs this setup once.
 
 Usage:
     cd /path/to/multimode_expts
@@ -26,6 +27,7 @@ from pathlib import Path
 
 from job_server.database import get_database
 from job_server.config_versioning import ConfigVersionManager
+from job_server.runtime_paths import config_archive, jobs_db
 
 
 def setup_main_configs(config_dir: Path, updated_by: str = "setup_new_db"):
@@ -36,8 +38,10 @@ def setup_main_configs(config_dir: Path, updated_by: str = "setup_new_db"):
         config_dir: Path to the configs directory containing default config files
         updated_by: Username to record as the creator of these versions
     """
-    db = get_database()
-    manager = ConfigVersionManager(config_dir)
+    # Explicit paths: this is the one place that may start a new database and archive.
+    db = get_database(jobs_db())
+    manager = ConfigVersionManager(config_dir, archive_dir=config_archive())
+    print(f"Database: {db.db_path}\nArchive:  {manager.version_base_dir}")
 
     # Default config filenames
     hardware_config = config_dir / "hardware_config.yml"

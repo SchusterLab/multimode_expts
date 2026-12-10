@@ -35,6 +35,7 @@ from slab import AttrDict
 from experiments import MultimodeStation, CharacterizationRunner, SweepRunner
 
 from job_server import JobClient
+from job_server.runtime_paths import config_archive
 from job_server.database import get_database
 from job_server.config_versioning import ConfigVersionManager
 
@@ -74,7 +75,7 @@ mm_base_calib = MM_dual_rail_base(station.hardware_cfg, station.soccfg)
 # manually importing new readout config after tuning up JPA
 import yaml
 
-with open(station.repo_root / 'configs/versions/hardware_config/CFG-HW-20260212-00078.yml', 'r') as f:
+with open(config_archive() / 'hardware_config/CFG-HW-20260212-00078.yml', 'r') as f:
     new_readout = AttrDict(yaml.safe_load(f))
 
 station.hardware_cfg.device.readout = new_readout.device.readout

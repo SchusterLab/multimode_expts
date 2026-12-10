@@ -1,6 +1,6 @@
 # Where things stand
 
-**Last updated: 2026-12-09** (QICK daemon as a board service and `pixi run infra`; 12-02: nightly NAS backup is a push from pippin; 12-01: descriptions of
+**Last updated: 2026-12-09** (runtime files in `C:\experiments`; QICK daemon as a board service and `pixi run infra`; 12-02: nightly NAS backup is a push from pippin; 12-01: descriptions of
 branches and worktrees removed: use `git worktree list` and `git branch`; 11-13: M1 Fock prep follow-up; 11-10: `C:\experiments` emptied, test failures, branch clean-up; 11-03: required names for assembled data sets; 10-28: M1 Fock prep item; 10-24: `theory/` package and the jonginn AGP item; AGP layers as of
 2026-10-23; the rest as of 2026-10-15). This file holds only what is
 shared across themes: the branch rules and the cross-theme items. Each theme has its own status
@@ -29,6 +29,14 @@ Rules:
 
 ## Cross-theme items
 
+- **The runtime files are in `C:\experiments`, not in the checkout (since 2026-12-09, all users).**
+  On pippin the config archive is `C:\experiments\config_versions\` and the job DB and worker
+  lock are in `C:\experiments\job_server\`; the nightly backup of `C:\experiments` covers them. A
+  new worktree needs no link and no `.env` for them. Get the paths from
+  `job_server.runtime_paths` (`config_archive()`, `jobs_db()`, `worker_lock()`); do not write
+  `configs/versions` or `job_server/jobs.db` into code or notebooks. `experiments.local_env` is
+  now `job_server.local_env`. Old worktrees still have a link: see AGENTS.md before you remove
+  one. Record: `docs/log/2026-12-09_runtime-paths.md`.
 - **The QICK daemon on the board is a systemd service (since 2026-12-09, all users).** Do not run
   the launch cell of the board notebook `QickInstrumentServer_SLAC_Bf5.ipynb`: it now stops if the
   service runs. Check and start everything with `pixi run infra status` / `pixi run infra up`;

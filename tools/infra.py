@@ -37,12 +37,14 @@ from pathlib import Path
 import psutil
 import Pyro4
 
+from job_server.runtime_paths import worker_lock
+
 REPO = Path(__file__).resolve().parents[1]
 NS_HOST, NS_PORT = "192.168.137.26", 9090
 SOC_NAME = "Qick101"
 SERVER_URL = "http://127.0.0.1:8000"
 SERVER_PORT = 8000
-WORKER_LOCK = REPO / "job_server" / "worker.lock"
+WORKER_LOCK = worker_lock()
 BOARD_SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "rfsoc"]
 PIECES = ["nameserver", "board", "server", "worker"]
 SESSIONS = {"nameserver": "mm-nameserver", "server": "mm-server", "worker": "mm-worker"}
@@ -124,7 +126,7 @@ def worker_pid():
 def check_worker():
     pid = worker_pid()
     if pid is None:
-        return False, "not running (no live PID in job_server/worker.lock)"
+        return False, f"not running (no live PID in {WORKER_LOCK})"
     started = time.strftime("%m-%d %H:%M", time.localtime(psutil.Process(pid).create_time()))
     return True, f"PID {pid}, started {started}"
 

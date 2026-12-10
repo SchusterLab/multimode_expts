@@ -7,7 +7,7 @@ import os
 
 import pytest
 
-from experiments import local_env
+from job_server import local_env
 
 
 @pytest.fixture(autouse=True)

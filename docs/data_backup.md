@@ -1,6 +1,6 @@
 # Data backup on pippin
 
-Last checked: 2026-12-02. This file tells what on pippin has a backup, where it goes, how to
+Last checked: 2026-12-09 (runtime state moved into `C:\experiments`). This file tells what on pippin has a backup, where it goes, how to
 check a run and how to restore. The script is `tools/backup_to_nas.py` (its docstring has the
 technical details).
 
@@ -8,14 +8,18 @@ technical details).
 
 | On pippin | On the NAS (`slabnas`, `/volume1/slab/Multimode/`) | Rule |
 |---|---|---|
-| `C:\experiments` (HDF5 data, logs, pickles) | `BF5_expts_autosync` | Only new or changed files. Files written in the last hour wait for the next night. |
-| `configs\versions` (config-version archive) | `BF5_config_versions` | Only new or changed files. |
-| `job_server\jobs.db` | `BF5_jobs_db_pippin/jobs.db` | A consistent snapshot (SQLite online backup). It replaces last night's copy. |
-| Retired `jobs*.db*` files in `C:\python` and `job_server\` | `BF5_jobs_db_pippin/` | Copied once and never overwritten. |
+| `C:\experiments` (HDF5 data, logs, pickles, and the config-version archive `config_versions\`) | `BF5_expts_autosync` | Only new or changed files. Files written in the last hour wait for the next night. The live job DB files in `job_server\` are left out (next row). |
+| `C:\experiments\job_server\jobs.db` | `BF5_jobs_db_pippin/jobs.db` | A consistent snapshot (SQLite online backup). It replaces last night's copy. |
+| Retired `jobs*.db*` files in `C:\python` | `BF5_jobs_db_pippin/` | Copied once and never overwritten. |
+
+Until 2026-12-09 the config archive was in the checkout (`configs\versions`) and went to
+`BF5_config_versions`. That NAS folder is kept as it is; new versions go to
+`BF5_expts_autosync/config_versions`.
 
 - **Copy only.** A file deleted on pippin stays on the NAS. So you can empty old folders of
   `C:\experiments` by hand when the disk is full (this was done on 2026-11-09). After that, the
-  NAS has the only copy of those folders.
+  NAS has the only copy of those folders. **Never remove `config_versions\` or `job_server\`:**
+  they are the live config archive and the live job DB (`job_server/runtime_paths.py`).
 - **How it runs:** the Windows Task Scheduler task `Multimode NAS backup` runs
   `tools/backup_to_nas.py`, which runs rclone over sftp (`ssh slabnas`, through Tailscale). The
   task runs only when slab is logged on; a disconnected RDP session is enough. If slab is not

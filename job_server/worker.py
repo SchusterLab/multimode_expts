@@ -39,6 +39,7 @@ from job_server.database import get_database
 from job_server.id_generator import IDGenerator
 from job_server.models import Job, JobOutput, JobStatus
 from job_server.output_capture import OutputCapture
+from job_server.runtime_paths import worker_lock
 from slab.datamanagement import AttrDict
 
 # Patch tqdm_notebook to use regular tqdm (tqdm_notebook uses IPython widgets, not stdout)
@@ -50,8 +51,6 @@ tqdm_module.notebook.tqdm_notebook = tqdm_module.tqdm
 tqdm_module.notebook.tqdm = tqdm_module.tqdm
 
 
-# Default lock file location (in the job_server directory)
-DEFAULT_LOCK_FILE = Path(__file__).parent / "worker.lock"
 
 
 class WorkerLock:
@@ -71,8 +70,8 @@ class WorkerLock:
     remains. The next worker will detect the stale lock and clean it up.
     """
 
-    def __init__(self, lock_file: Path = DEFAULT_LOCK_FILE):
-        self.lock_file = lock_file
+    def __init__(self, lock_file: Optional[Path] = None):
+        self.lock_file = Path(lock_file) if lock_file is not None else worker_lock()
         self._acquired = False
 
     def _is_process_running(self, pid: int) -> bool:

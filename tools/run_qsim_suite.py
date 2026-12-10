@@ -44,6 +44,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from job_server.runtime_paths import WORKER_LOCK_VAR, worker_lock
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
@@ -72,8 +74,6 @@ SUITES = {
     ],
 }
 
-MAIN_WORKER_LOCK_VAR = "MULTIMODE_MAIN_WORKER_LOCK"
-DEFAULT_MAIN_WORKER_LOCK = "C:/python/multimode_expts/job_server/worker.lock"
 
 
 SKIPPED_TAGS = {"suite-skip", "hardware-skip"}
@@ -172,10 +172,9 @@ def hold_worker_lock():
     """Take the main checkout's worker lock, or exit if a worker holds it."""
     from job_server.worker import WorkerLock
 
-    lock_path = Path(os.environ.get(MAIN_WORKER_LOCK_VAR, DEFAULT_MAIN_WORKER_LOCK))
+    lock_path = worker_lock()
     if not lock_path.parent.is_dir():
-        sys.exit(f"main checkout's job_server/ not found at {lock_path.parent}; "
-                 f"set {MAIN_WORKER_LOCK_VAR}")
+        sys.exit(f"the worker lock folder {lock_path.parent} does not exist; set {WORKER_LOCK_VAR}")
     lock = WorkerLock(lock_file=lock_path)
     try:
         lock.acquire()

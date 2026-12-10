@@ -5,10 +5,14 @@ because the SLAC jump host stopped accepting the key. Same steps, same NAS folde
 each run copies only what changed:
 
     1. C:\\experiments                              -> Multimode/BF5_expts_autosync
-    2. the config-version archive                   -> Multimode/BF5_config_versions
-    3. job_server\\jobs.db (SQLite online snapshot)  -> Multimode/BF5_jobs_db_pippin/jobs.db
-    4. retired jobs*.db* files in C:\\python and job_server\\ -> Multimode/BF5_jobs_db_pippin/
+       It holds the config version archive too (config_versions\\, since 2026-12-09;
+       job_server/runtime_paths.py). The live job DB files are left out: step 2.
+    2. the job DB (SQLite online snapshot)          -> Multimode/BF5_jobs_db_pippin/jobs.db
+    3. retired jobs*.db* files in C:\\python        -> Multimode/BF5_jobs_db_pippin/
        (copied once, never overwritten)
+
+Before 2026-12-09 the config archive was in the checkout and went to Multimode/BF5_config_versions;
+that NAS folder stays as it is, with the versions up to then.
 
 Copy only: files deleted on pippin stay on the NAS.
 
@@ -51,13 +55,12 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from job_server.runtime_paths import config_archive, jobs_db
+
 NAS = "slabnas:/slab/Multimode"
 EXPERIMENTS = Path(r"C:\experiments")
-CONFIG_ARCHIVE = Path(os.environ.get("MULTIMODE_CONFIG_ARCHIVE",
-                                     r"C:\python\multimode_expts\configs\versions"))
 PYTHON_DIR = Path(r"C:\python")
-JOB_SERVER_DIR = Path(r"C:\python\multimode_expts\job_server")
-JOBS_DB = JOB_SERVER_DIR / "jobs.db"
+JOBS_DB = jobs_db()
 SNAPSHOT = Path(r"C:\python\jobs_db_snapshot\jobs.db")
 LOG_DIR = Path(r"C:\python\backup_logs")
 DAILY_LOGS = [LOG_DIR / "daily.log", EXPERIMENTS / "backup_daily.log"]
@@ -68,9 +71,12 @@ RCLONE_OPTS = ["--sftp-disable-hashcheck", "--transfers", "2", "--checkers", "4"
                "--retries", "3", "--low-level-retries", "20", "--stats", "10m",
                "--stats-one-line", "--log-level", "INFO"]
 
-# Source folder of each summarized step, for the "newest" file of the run.
-SOURCES = {"experiments": EXPERIMENTS, "config versions": CONFIG_ARCHIVE}
-SHORT = {"experiments": "expts", "config versions": "cfg"}
+# The config archive inside EXPERIMENTS, for the "cfg" count of the summary line.
+CONFIG_PREFIX = config_archive().relative_to(EXPERIMENTS).as_posix() + "/"
+# The live job DB inside EXPERIMENTS: never copied as a file (step 2 snapshots it).
+LIVE_DB = JOBS_DB.relative_to(EXPERIMENTS).as_posix()
+LIVE_DB_FILTERS = [x for name in ("", "-wal", "-shm") for x in ("--filter", f"- /{LIVE_DB}{name}")]
+LIVE_DB_FILTERS += ["--filter", f"- /{JOBS_DB.parent.relative_to(EXPERIMENTS).as_posix()}/worker.lock"]
 
 
 def rclone_exe():
@@ -161,7 +167,7 @@ def summary(path):
         best = None
         for rel in steps[name]["new"]:
             try:
-                t = (SOURCES[name] / rel).stat().st_mtime
+                t = (EXPERIMENTS / rel).stat().st_mtime
             except OSError:
                 continue
             if best is None or t > best[0]:
@@ -173,15 +179,12 @@ def summary(path):
     start = f"{first:%Y-%m-%d %H:%M}" if first else path.name
     dur = f"{round((last - first).total_seconds() / 60)}m" if first and last else "?"
     parts = [f"{start} {dur} exit={exit_code} errors={nbad}"]
-    for name in ("experiments", "config versions"):
-        if name not in steps:
-            parts.append(f"{SHORT[name]} MISSING")
-            continue
-        d = steps[name]
-        p = f"{SHORT[name]} +{len(d['new'])} new {d['upd']} upd {d['bytes']}"
-        if name == "experiments":
-            p += ", " + newest(name)
-        parts.append(p)
+    if "experiments" in steps:
+        d = steps["experiments"]
+        parts.append(f"expts +{len(d['new'])} new {d['upd']} upd {d['bytes']}, " + newest("experiments"))
+        parts.append(f"cfg +{sum(rel.startswith(CONFIG_PREFIX) for rel in d['new'])} new")
+    else:
+        parts.append("expts MISSING")
     parts.append("jobs.db " + (snap or "FAILED"))
     return " | ".join(parts)
 
@@ -194,11 +197,7 @@ def run(dry_run):
     log(path, "experiments")
     # --min-age 1h: skip files that may still be open for writing.
     ok &= rclone(path, "copy", str(EXPERIMENTS), f"{NAS}/BF5_expts_autosync", "--min-age", "1h",
-                 dry_run=dry_run)
-
-    log(path, "config versions")
-    ok &= rclone(path, "copy", str(CONFIG_ARCHIVE), f"{NAS}/BF5_config_versions", "--min-age", "1m",
-                 dry_run=dry_run)
+                 *LIVE_DB_FILTERS, dry_run=dry_run)
 
     log(path, "jobs.db snapshot")
     if dry_run:
@@ -212,14 +211,11 @@ def run(dry_run):
             ok = False
 
     log(path, "rotated jobs DB archives")
-    # Retired DB files (e.g. jobs.db.bak-<date>): copy once, never overwrite. The live
-    # jobs.db and its -wal/-shm are step 3.
-    for src in (PYTHON_DIR, JOB_SERVER_DIR):
-        ok &= rclone(path, "copy", str(src), f"{NAS}/BF5_jobs_db_pippin", "--max-depth", "1",
-                     "--ignore-existing", "--min-age", "1h",
-                     "--filter", "- /jobs.db", "--filter", "- /jobs.db-wal",
-                     "--filter", "- /jobs.db-shm", "--filter", "+ /jobs*.db*", "--filter", "- *",
-                     dry_run=dry_run)
+    # Retired DB files in C:\python (e.g. jobs.db.bak-<date>): copy once, never overwrite.
+    # Retired DB files beside the live one in C:\experiments go with step 1.
+    ok &= rclone(path, "copy", str(PYTHON_DIR), f"{NAS}/BF5_jobs_db_pippin", "--max-depth", "1",
+                 "--ignore-existing", "--min-age", "1h",
+                 "--filter", "+ /jobs*.db*", "--filter", "- *", dry_run=dry_run)
 
     log(path, f"exit code: {0 if ok else 1}")
     line = summary(path)

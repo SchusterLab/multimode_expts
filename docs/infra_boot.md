@@ -10,7 +10,12 @@ Status: current (2026-12-09). Replaces `start_all.bat`, `job_server/start_server
 | 1 | Pyro nameserver | pippin, 0.0.0.0:9090 (`pixi run nameserver`) | `Pyro4.locateNS("192.168.137.26", 9090)` |
 | 2 | QICK daemon `Qick101` | RFSoC board, systemd `qick-daemon` (`tools/board/README.md`) | `Qick101` on the nameserver and its port open |
 | 3 | Job server | pippin, 127.0.0.1:8000 (`pixi run server`) | `GET /health` |
-| 4 | Job worker | pippin (`pixi run worker`), main checkout only | live PID in `job_server/worker.lock` |
+| 4 | Job worker | pippin (`pixi run worker`), main checkout only | live PID in `C:\experiments\job_server\worker.lock` |
+
+The runtime files are outside the checkout, in `C:\experiments` (`job_server/runtime_paths.py`):
+`config_versions\` (the config archive), `job_server\jobs.db` and `job_server\worker.lock`. A
+laptop uses the in-repo paths; a variable in `.env` overrides either default
+(`MULTIMODE_CONFIG_ARCHIVE`, `MULTIMODE_JOBS_DB`, `MULTIMODE_WORKER_LOCK`).
 
 Each piece needs the one before it. The board daemon retries until the nameserver is up; the
 worker needs the job server's database and `Qick101` at its start (the station reads the soc
