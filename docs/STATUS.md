@@ -1,6 +1,6 @@
 # Where things stand
 
-**Last updated: 2026-12-09** (pixi to uv; runtime files in `C:\experiments`; QICK daemon as a board service and `uv run mm-infra`; 12-08/12-01: rebuilt analysis files, data set notes, data roots (branch `theory`, merged 12-09); 12-02: nightly NAS backup is a push from pippin; 12-01: descriptions of
+**Last updated: 2026-12-09** (old analysis notebooks deleted, tag `raqm-paper-notebooks`; pixi to uv; runtime files in `C:\experiments`; QICK daemon as a board service and `uv run mm-infra`; 12-08/12-01: rebuilt analysis files, data set notes, data roots (branch `theory`, merged 12-09); 12-02: nightly NAS backup is a push from pippin; 12-01: descriptions of
 branches and worktrees removed: use `git worktree list` and `git branch`; 11-13: M1 Fock prep follow-up; 11-10: `C:\experiments` emptied, test failures, branch clean-up; 11-03: required names for assembled data sets; 10-28: M1 Fock prep item; 10-24: `theory/` package and the jonginn AGP item; AGP layers as of
 2026-10-23; the rest as of 2026-10-15). This file holds only what is
 shared across themes: the branch rules and the cross-theme items. Each theme has its own status
@@ -148,8 +148,13 @@ Rules:
     and the closed system within about 10% at mu = 10 kHz; for S7 the envelope lifetime is 240-520 us
     and rises with W, so a fixed 200 us is wrong there (negative at W >= 60 kHz). Fit T per W.
 - **`simulation/` deleted (2026-10-24, seb).** The RAQM-era QuTiP notebooks; nothing imported
-  them. Git tag `raqm-simulation-notebooks` is the last commit with them (local; push with the
-  branch). guan: FYI.
+  them. Git tag `raqm-simulation-notebooks` is the last commit with them. guan: FYI.
+- **Old analysis notebooks deleted (2026-12-09, guan's decision).** `analysis_notebooks/RAQM paper/`
+  (RAQM paper figures, with their .npy and PDF files), `analysis_notebooks/Old/` and the top-level
+  `Qubit_RB`, `active_reset`, `coherence_analysis` and `sideband_analysis` notebooks (no content
+  change since 2025) and `man1_storage_swap_dataset.csv` (the live copy is in `configs/`). Git tag
+  `raqm-paper-notebooks` is the last commit with them: `git checkout raqm-paper-notebooks -- <path>`.
+  The files stay in the git history, so the clone is not smaller.
 
 - **M1 reset with 3 dump pulses (2026-11-05, guan's decision; all users).** `MM_base.man_reset`
   plays one M-D2 pulse per qubit state at -chi_f, -chi_ge, 0, and it is now the only copy (the
