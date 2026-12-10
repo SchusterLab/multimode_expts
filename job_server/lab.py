@@ -16,6 +16,9 @@ Usage:
 
 e.g. uv run mm-lab guan
 
+For a server that runs for days, start it as `uv run python -m job_server.lab <name>`: Windows
+locks a running mm-lab.exe, and `uv sync` cannot install the project again while it runs.
+
 The one rule: each person connects ONLY to their own port (their ssh -L tunnel
 should forward exactly that port). Two people on one server share a workspace
 and collide -- which is the bug this setup exists to avoid.

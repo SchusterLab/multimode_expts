@@ -67,6 +67,23 @@ files. Later runs: 5:18, the same as pixi.
 - Still on pixi: four VS Code kernels in the RDP session (since 12-07). `.pixi` stays until they
   are closed; `_guan` (v2) stays on pixi until the v2 decision.
 
+## Later the same evening: Dependabot, and a lesson about `uv sync` on Windows
+
+- Dependabot (now that GitHub can read `uv.lock`): jupyterlab-git 0.51.4 -> 0.54.1 (two high:
+  stored XSS to code execution, excluded-path bypass); litellm 1.97 -> 1.113.1 by a constraint
+  (high, but only in the LiteLLM proxy, which we do not run; it brings boto3, and python-dateutil
+  goes 4.0 -> 2.9 because botocore needs <3). setuptools stays 80.0.0: pynqutils 0.1.3 (qick)
+  needs `<=80`; its two alerts (low, medium) are for source builds. Tests: no new failures.
+- Found on the way: the uv lock had `mcp` 2.3, and notebook-intelligence 4.8 needs mcp 1.x
+  (pixi had 1.27), so the Lab AI extension did not load since the cut-over. Now `mcp<2`.
+- **`uv sync` cannot install the project again while a console script runs:** Windows locks a
+  running `.exe`, and a change to `pyproject.toml` makes uv replace `Scripts\mm-*.exe`. The
+  first sync stopped half way (mm-infra.exe removed, mcp half installed); `uv sync
+  --no-install-project --inexact` repaired the packages. Now the long-running pieces start as
+  `uv run python -m job_server.<module>` (`mm-infra`), jonginn's Lab as `uv run python -m
+  job_server.lab jonginn`, and `nb.ps1` as `uv run python -m jupyter lab`. The `mm-*` commands
+  stay for short commands typed by people.
+
 ## uv on pippin
 
 uv 0.13.13 in `C:\Users\slab\.local\bin` (on PATH). winget downloaded and checked the zip but

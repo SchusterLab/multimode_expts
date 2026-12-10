@@ -56,7 +56,10 @@ WORKER_LOCK = worker_lock()
 BOARD_SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "rfsoc"]
 PIECES = ["nameserver", "board", "server", "worker"]
 SESSIONS = {"nameserver": "mm-nameserver", "server": "mm-server", "worker": "mm-worker"}
-ENTRY_POINTS = {"nameserver": "mm-nameserver", "server": "mm-server", "worker": "mm-worker"}
+# Long-running pieces run as `python -m`, not as the mm-*.exe console scripts: Windows locks a
+# running .exe, and `uv sync` must replace those when it installs the project again (2026-12-09).
+ENTRY_POINTS = {"nameserver": "python -m job_server.nameserver", "server": "python -m job_server.server",
+                "worker": "python -m job_server.worker"}
 WAIT_S = {"nameserver": 30, "board": 120, "server": 60, "worker": 90}
 QICK_REPO = REPO.parent / "qick"
 QICK_COMMITS = {"v1": "645f8905cc51cfa335c530d1cfc432fb1740c006",  # qick 0.2.291
