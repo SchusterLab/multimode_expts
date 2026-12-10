@@ -152,7 +152,8 @@ Rules:
 - **Old analysis notebooks deleted (2026-12-09, guan's decision).** `analysis_notebooks/RAQM paper/`
   (RAQM paper figures, with their .npy and PDF files), `analysis_notebooks/Old/` and the top-level
   `Qubit_RB`, `active_reset`, `coherence_analysis` and `sideband_analysis` notebooks (no content
-  change since 2025) and `man1_storage_swap_dataset.csv` (the live copy is in `configs/`). Git tag
+  change since 2025), `man1_storage_swap_dataset.csv` (the live copy is in `configs/`),
+  `analysis_notebooks/temperature/` and `analysis_notebooks/RAM_paper_results/` (2024-11 to 2025-02). Git tag
   `raqm-paper-notebooks` is the last commit with them: `git checkout raqm-paper-notebooks -- <path>`.
   The files stay in the git history, so the clone is not smaller.
 
