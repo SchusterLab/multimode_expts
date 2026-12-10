@@ -348,6 +348,9 @@ class JobWorker:
             # Update station config from job's serialized config
             self._update_station_from_job_config(job.station_config)
 
+            # Follow a board daemon restart (new Pyro URI) before the job uses the soc.
+            self.station.refresh_soc_proxy()
+
             # Create log directory for output capture (after config update so experiment_path is current)
             log_dir = self.station.experiment_path / "logs"
 

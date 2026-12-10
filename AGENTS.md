@@ -73,6 +73,8 @@ see `docs/data_backup.md` for what has a backup, how to check a run and how to r
 There is further an Obsidian vault under Google Drive (`G:\Shared drives\SLab\Multimode\Lab\`) that stores automatically logged measurement summaries and plots.
 
 On prod, we typically use a job server and worker for multi-user job submission. The worker monopolizes hardware connections and executes jobs in sequence.
+To check or start the infrastructure (Pyro nameserver, the QICK daemon on the board, job server, worker), use
+`pixi run infra status` and `pixi run infra up` (`docs/infra_boot.md`). The board is reachable as `ssh rfsoc`.
 However, there are mock modes offered in station to use mocked hardware on/off prod to test new or buggy measurement code. One can also choose to bypass the job queue and directly dispatch code execution to connected hardware *if one knows this to be safe*.
 
 Other checkouts might have their own, local env files or memory notes explaining how to access various resources on prod.

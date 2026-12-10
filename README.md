@@ -9,8 +9,9 @@ Then `pixi run jupyter lab` or set up a Jupyter kernel to allow VS Code to execu
 
 On Pippin:
 
-- Just double click `start_all.bat` and follow the instructions to start the Pyro nameserver, the job server and the worker.
-- Or go inside `job_server` and double click the `.sh` executables to start server/worker individually.
+- `pixi run infra status` shows the Pyro nameserver, the QICK daemon on the board, the job server and the worker.
+- `pixi run infra up` starts what is down, in that order. See `docs/infra_boot.md`.
+  The QICK daemon on the board is a systemd service now (`tools/board/README.md`), not a notebook.
 
 On Pippin or your own machine:
 

@@ -1,0 +1,21 @@
+[Unit]
+Description=QICK Pyro daemon (Qick101) for the multimode BF5 setup
+# Source and docs: multimode_expts repo, tools/board/README.md
+After=network-online.target
+Wants=network-online.target
+# Keep trying while the nameserver on pippin is down: no start limit.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=root
+EnvironmentFile=/etc/default/qick-daemon
+WorkingDirectory=/home/xilinx
+ExecStart=/opt/qick-daemon/run.sh
+Restart=always
+RestartSec=10
+# Pyro and the FPGA driver can take some time to stop cleanly.
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

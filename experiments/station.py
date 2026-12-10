@@ -45,6 +45,7 @@ from typing import Optional, List
 import socket
 
 import numpy as np
+import Pyro4
 import yaml
 
 from qick import QickConfig
@@ -419,6 +420,40 @@ class MultimodeStation:
                     print(f"[STATION] Updated soccfg snapshot: {SOCCFG_SNAPSHOT_PATH}")
             except Exception as e:
                 print(f"[STATION] WARNING: could not update soccfg snapshot ({e!r})")
+
+    def refresh_soc_proxy(self) -> bool:
+        """Point the QICK proxy at the URI that the nameserver has now.
+
+        The board daemon (``tools/board/``) gets a new port and object id each time it
+        starts. A proxy made before a daemon restart refuses every call, so a long-lived
+        station (the worker) calls this before each job. Cheap: one lookup on the local
+        nameserver; the proxy and ``soccfg`` are made again only when the URI changed.
+        The new ``soccfg`` also follows a firmware change on the board.
+
+        Returns True if the proxy was replaced. No-op in mock mode.
+
+        Raises:
+            RuntimeError: the soc name is not on the nameserver (board daemon not running).
+        """
+        if self._is_mock:
+            return False
+        alias = self.hardware_cfg["aliases"]["soc"]
+        try:
+            uri = Pyro4.locateNS(self.im.ns_address, self.im.ns_port).lookup(alias)
+        except Pyro4.errors.NamingError as e:
+            raise RuntimeError(
+                f"{alias} is not on the Pyro nameserver: the board daemon is not running "
+                f"(`pixi run infra status`; board: `systemctl status qick-daemon`)."
+            ) from e
+        old = self.im.get(alias)
+        if old is not None and str(old._pyroUri) == str(uri):
+            return False
+        if old is not None:
+            old._pyroRelease()
+        self.im[alias] = Pyro4.Proxy(uri)
+        self.soccfg = QickConfig(self.im[alias].get_cfg())
+        print(f"[STATION] {alias} proxy renewed: {uri}")
+        return True
 
     def _initialize_output_paths_mock(self):
         """Create output directories for mock mode.

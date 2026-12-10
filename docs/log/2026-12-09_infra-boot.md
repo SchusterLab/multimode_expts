@@ -1,0 +1,53 @@
+# Infra boot: QICK daemon as a board service, `pixi run infra`, worker follows board restarts
+
+guan and Claude. First item of the infra clean-up (guan has the machine to himself).
+
+## Why
+
+- The boot was in `start_all.bat` (from the RDP era) and in the heads of the users. The QICK
+  daemon on the RFSoC board was started by hand: log in to the board Jupyter
+  (192.168.137.101:9090), run the cells of `QickInstrumentServer_SLAC_Bf5.ipynb`.
+- On 12-09 the board daemon was started again at about 12:26 (by a person; board clock is UTC).
+  It registered `Qick101` on a new port and with a new object id. The worker keeps the proxy that
+  it made at its start (`MultimodeStation._initialize_hardware_real`), so every job after that
+  failed with "connection refused" (`JOB-20261209-00152..00172`, a jitter monitor; no data).
+
+## What was done
+
+- **Board:** `tools/board/` holds the daemon (`qick_daemon.py`, `run.sh`, `set_fw.sh`), the
+  systemd unit `qick-daemon.service`, a sudoers file and `install.sh`. Installed on the board
+  (backups of replaced files are dated), enabled at boot, started with `FW=v1`. The daemon
+  needs root and the `/etc/profile.d` environment, the same as PYNQ's Jupyter; that is the
+  whole reason the notebook was needed. A thread registers `Qick101` again when the nameserver
+  lost it (tested: back after 4 s). Details: `tools/board/README.md`.
+- **Board access:** key `~/.ssh/id_ed25519_rfsoc`, host `rfsoc` in `~/.ssh/config` (pippin's
+  slab user), host key checked against the board's own key file. Sudo without a password only
+  for start/stop/restart of `qick-daemon` and `set_fw.sh v1|v2`.
+- **Board notebook:** backup `QickInstrumentServer_SLAC_Bf5.ipynb.bak-20261209-before-service`;
+  a note at the top, and its launch cell stops if the service is active (two daemons would load
+  the FPGA).
+- **Worker:** `MultimodeStation.refresh_soc_proxy()` looks up `Qick101` on the nameserver and
+  makes the proxy and `soccfg` again when the URI changed; the worker calls it before each job.
+  If `Qick101` is not registered, the job fails at once with a clear message. Test:
+  `tests/test_refresh_soc_proxy.py`.
+- **`tools/infra.py`** (`pixi run infra status|up|stop|restart|board fw|board log`): the order is
+  nameserver, board, job server, worker (guan). `up` starts what is down in psmux sessions
+  `mm-nameserver`, `mm-server`, `mm-worker`, and waits for each. Doc: `docs/infra_boot.md`.
+  `stop server` stops only Python processes on port 8000: tailscaled also listens there.
+- `.gitattributes`: `tools/board/**` always LF (the checkout has `core.autocrlf=true`).
+- `README.md` and `AGENTS.md` point to `pixi run infra`.
+
+## Decisions (guan)
+
+- Boot scope: nameserver, board daemon, job server, worker. The per-user Jupyter servers,
+  Tailscale serve and the closed-loop service stay as they are (labdev replaces them later).
+- Work on `main` directly.
+- `start_all.bat` and `job_server/start_*.sh` are deleted (guan ran `infra up` on 12-09).
+
+## Open
+
+- `infra stop` was not run by the agent: it was not allowed to stop
+  processes that it had not started (the running nameserver, job server and worker from 12-08).
+- A logon task that runs `infra up` (Task Scheduler, like `Multimode NAS backup`): put off by guan
+  until the move from pixi to uv.
+- The board root disk is 88 % full (1.7 GB free).

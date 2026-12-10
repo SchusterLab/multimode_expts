@@ -1,0 +1,10 @@
+# /etc/sudoers.d/qick-daemon: xilinx may start, stop and restart the QICK daemon and select its
+# firmware without a password, and nothing else. Status and logs need no sudo
+# (`systemctl status qick-daemon --no-pager`, `journalctl -u qick-daemon --no-pager`; xilinx is in adm).
+# No pager commands here on purpose: a pager run as root can start a shell.
+Cmnd_Alias QICK_DAEMON = /bin/systemctl start qick-daemon, \
+                         /bin/systemctl stop qick-daemon, \
+                         /bin/systemctl restart qick-daemon, \
+                         /opt/qick-daemon/set_fw.sh v1, \
+                         /opt/qick-daemon/set_fw.sh v2
+xilinx ALL=(root) NOPASSWD: QICK_DAEMON

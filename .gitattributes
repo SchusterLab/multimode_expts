@@ -1,0 +1,2 @@
+# Files that run on the RFSoC board (Linux): always LF, also in a Windows checkout with core.autocrlf.
+tools/board/** text eol=lf
