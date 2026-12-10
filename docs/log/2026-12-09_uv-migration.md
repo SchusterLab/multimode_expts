@@ -20,10 +20,14 @@ plain venv (no conda env).
   that, `tools/infra.py`, `launch_lab.py` and `start_nameserver.py` moved to `job_server/`
   (`infra.py`, `lab.py`, `nameserver.py`). `pole-report` is now `uv run python tools/pole_report.py`.
   `mm-server` keeps the task's 127.0.0.1:8000; `mm-worker` sets line buffering (was `python -u`).
-- **Kernels:** `kernel_launcher.py` keeps only the interrupt patches: the DLL search path was
-  for the conda env. `kernel_launcher_local.py` is deleted (it did only the DLL part); its
-  kernelspec runs `python -m ipykernel_launcher`. The per-person kernelspec of `nb.ps1` is now
-  `uv-cwd` (`uv run python -m ipykernel_launcher`); `tools/kernel_exec.py` asks for it.
+- **Kernels:** the kernelspecs `multimode-direct` and `multimode-local` and their launchers
+  `kernel_launcher.py` / `kernel_launcher_local.py` are deleted. They set the DLL search path of
+  the conda env; in VS Code, select `.venv\Scripts\python.exe` as the kernel instead (once per
+  person). Lost with them: the patch of `kernel_launcher.py` (2026-05-24) that made interrupt in
+  VS Code stop a running cell on Windows. If interrupt does not work any more, bring it back
+  from git. The per-person kernelspec of `nb.ps1` (shared Lab server) is now `uv-cwd`
+  (`uv run python -m ipykernel_launcher`: the venv of the kernel's folder, so a worktree kernel
+  runs the worktree's code); `tools/kernel_exec.py` asks for it.
 - **Text:** "pixi run ..." changed to the uv commands in 110 files (docs, docstrings, notebook
   headers). Not in `docs/log` and `docs/archive`: they are history.
 - **`PYTHONUTF8=1`:** pixi set it at activation; uv cannot. On pippin it is a Windows user
@@ -36,7 +40,8 @@ Full suite without `slow`, against main under pixi: same failures except 4 new o
 `test_agp_experiment.py::test_correlations_and_errors_from_the_moments`. Cause: in that case the
 model has all its weight in DC; the other weights are 0 in exact math. Conda numpy (MKL) gives
 8e-35 for one of them, PyPI numpy (OpenBLAS) gives 0.0, and `agp_display.py` then takes `.max()`
-of an empty selection. A bug that the round-off hid. One test passes now that failed under pixi
+of an empty selection. A bug that the round-off hid; fixed (a line with no weight above 0 is
+skipped). One test passes now that failed under pixi
 (`test_matrix_pencil_regression.py::test_matches_saved_outputs[quickplot-disorder]`).
 
 The first run in a new venv is slow (about 3 times): the first imports write all the `.pyc`

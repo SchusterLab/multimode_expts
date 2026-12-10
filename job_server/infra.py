@@ -174,7 +174,8 @@ def start_local(piece):
     session = SESSIONS[piece]
     if psmux("has-session", "-t", session).returncode == 0:
         psmux("kill-session", "-t", session)  # a leftover session whose process has exited
-    cmd = f"Set-Location '{REPO}'; uv run {ENTRY_POINTS[piece]}"
+    # PYTHONUTF8: also when the psmux server is older than the user variable (docs/infra_boot.md).
+    cmd = f"$env:PYTHONUTF8 = '1'; Set-Location '{REPO}'; uv run {ENTRY_POINTS[piece]}"
     r = psmux("new-session", "-d", "-s", session, "--", "pwsh", "-NoLogo", "-NoExit", "-Command", cmd)
     if r.returncode != 0:
         sys.exit(f"psmux could not start {session}: {r.stderr.strip()}")

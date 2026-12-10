@@ -287,7 +287,7 @@ class AGPDisplayMixin:
                  for row in range(len(strengths)) for column in range(len(directions))}
         lines = {index: _without_dc(pair) for index, pair in model.items() if pair is not None}
         if max_khz is None:
-            top = max((f[w > 1e-3 * w.max()].max() for f, w in lines.values() if len(f)),
+            top = max((f[w > 1e-3 * w.max()].max() for f, w in lines.values() if len(f) and w.max() > 0),
                       default=None)
             max_khz = nyquist_khz if top is None else min(nyquist_khz, self.SPECTRUM_MARGIN * top)
         cutoffs = self.shown_cutoffs(mu)
