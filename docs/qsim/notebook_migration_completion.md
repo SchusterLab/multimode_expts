@@ -6,8 +6,8 @@ Authority: Guan requested completing the migration from Jonginn's explanations.
 [Jonginn's issue 7 answers](https://github.com/SchusterLab/multimode_expts/issues/7)
 resolve the physics and deletion decisions; his later correction requires interleaved
 single-shot calibration because active reset cannot be fixed in postprocessing.
-`docs/job_list_and_nb_labeling/Notebook_Program_Labeling.md` remains the historical
-calibration expectations list. Other calibration limitations are outside this migration.
+`docs/job_list_and_nb_labeling/Notebook_Program_Labeling.md` was the historical
+calibration expectations list (deleted 2026-12-09; git tag `raqm-paper-notebooks` has it). Other calibration limitations are outside this migration.
 
 | Item from Sept 30 inventory | Destination / decision |
 |---|---|

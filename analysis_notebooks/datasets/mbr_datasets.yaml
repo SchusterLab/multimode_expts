@@ -5,8 +5,8 @@
 # docs/job_list_and_nb_labeling/Job_list.md. Built 2026-10-02 by tools/build_mbr_dataset_catalog.py
 # from jonginn's catalog at commit 91da3f7 (branch job_id_sorting_out) merged with the JSON; every
 # job ID below has an HDF5 file under the stated folder and a record in
-# tests/data/job_provenance.json. The human-readable vault with plots stays:
-# docs/spectroscopy job id compilation/Human-Friendly Job ID classification doc/.
+# tests/data/job_provenance.json. The human-readable catalog with plots is in the vault since
+# 2026-12-09: datasets/MBR/_archive/ (the data set notes in datasets/MBR/ replace it).
 #
 # Job IDs are literal lists, never ranges: the queue is one global counter shared by every user.
 #

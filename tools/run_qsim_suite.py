@@ -25,8 +25,9 @@ Cell tags (jupytext: ``# %% tags=["suite-skip"]``):
   this instead"), and cells that need a person's judgement first.
 - ``hardware-skip``: known not to work on the device, so not run by the
   suite; the mock dry run (``tools/dryrun_qsim_notebook.py``) and the
-  notebook ASM pin still run it. The list is
-  ``docs/job_list_and_nb_labeling/Notebook_Program_Labeling.md``.
+  notebook ASM pin still run it. The list was jonginn's
+  ``docs/job_list_and_nb_labeling/Notebook_Program_Labeling.md`` (deleted
+  2026-12-09; git tag ``raqm-paper-notebooks`` has it).
 - ``raises-exception`` (nbclient's own tag) marks a known failure: the cell
   may raise and the run continues. The summary counts these as xfail, and a
   tagged cell that ran clean as xpass, so a fixed bug shows up.

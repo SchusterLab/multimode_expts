@@ -155,7 +155,9 @@ Rules:
   change since 2025), `man1_storage_swap_dataset.csv` (the live copy is in `configs/`),
   `analysis_notebooks/temperature/` and `analysis_notebooks/RAM_paper_results/` (2024-11 to 2025-02). Git tag
   `raqm-paper-notebooks` is the last commit with them: `git checkout raqm-paper-notebooks -- <path>`.
-  The files stay in the git history, so the clone is not smaller.
+  The files stay in the git history, so the clone is not smaller. Also deleted: the docs
+  `job_list_and_nb_labeling/` and `spectroscopy job id compilation/`; jonginn's MBR job vault with
+  its plots is now in the vault, `datasets/MBR/_archive/` (linked from `MBR.md`).
 
 - **M1 reset with 3 dump pulses (2026-11-05, guan's decision; all users).** `MM_base.man_reset`
   plays one M-D2 pulse per qubit state at -chi_f, -chi_ge, 0, and it is now the only copy (the
