@@ -42,7 +42,6 @@ import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, List
-import socket
 
 import numpy as np
 import Pyro4
@@ -62,17 +61,11 @@ from experiments.mock_hardware import MockInstrumentManager, MockYokogawa
 
 from job_server.database import get_database
 from job_server.config_versioning import ConfigVersionManager, ConfigType
+from job_server.runtime_paths import PIPPIN_HOSTNAME, is_production_pc
 
-PIPPIN_HOSTNAME = 'pippin-meas'
-
-def is_production_pc() -> bool:
-    """Whether we're running on the Pippin measurement PC.
-
-    Drives the off-prod-PC mock path: on the prod PC mock mode fetches the
-    soccfg live from the Pyro proxy (and refreshes the committed snapshot);
-    off it, the soccfg is loaded from the committed JSON snapshot instead.
-    """
-    return socket.gethostname() == PIPPIN_HOSTNAME
+# is_production_pc (from job_server.runtime_paths) drives the off-prod-PC mock path: on the
+# prod PC mock mode fetches the soccfg live from the Pyro proxy (and refreshes the committed
+# snapshot); off it, the soccfg is loaded from the committed JSON snapshot instead.
 
 
 # Committed snapshot of the FPGA firmware shape (a serialized qick.QickConfig).

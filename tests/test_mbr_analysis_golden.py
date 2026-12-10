@@ -40,7 +40,7 @@ Needs the raw HDF5 for those jobs. On the acquisition workstation that is
 automatic. Elsewhere point it at your mount::
 
     MULTIMODE_DATA_ROOT=/Volumes/pippin/experiments \
-    MULTIMODE_CONFIG_ARCHIVE=/Volumes/pippin/python/multimode_expts/configs/versions \
+    MULTIMODE_CONFIG_ARCHIVE=/Volumes/pippin/experiments/config_versions \
     pixi run python -m pytest tests/
 
 It fails rather than skips when the data is unreachable -- there is no CI here,

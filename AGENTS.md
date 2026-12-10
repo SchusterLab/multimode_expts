@@ -85,24 +85,21 @@ Ask the user how to access prod resources if this is needed and not instructions
 At any rate, remote job submission is not set up yet so off-prod runs are typically for data analysis, initial prototyping of new measurement code via mock station ASM compilers etc.
 Even on prod, job execution is still coupled to the canonical main branch at `C:\python\multimode_expts`. Worker will only pick up code there, not in other checked out worktrees.
 
-### Worktrees on prod: `configs\versions` is a link to the live archive
+### Live runtime state on prod: in `C:\experiments`, not in a checkout
 
-Extra worktrees on prod (`C:\python\multimode_expts_<name>`) have `configs\versions` as a
-junction or symbolic link to main's `C:\python\multimode_expts\configs\versions`: the live
-config-version archive. It is not in git; the only other copy is the daily Synology backup.
-Anything that deletes recursively inside a worktree can delete through the link and empty the
-archive. This happened on 2026-10-06 with `git worktree remove --force`
-(`docs/log/2026-10-07_config-archive-deletion.md`).
+Since 2026-12-09 the config-version archive, the job DB and the worker lock are in
+`C:\experiments\config_versions\` and `C:\experiments\job_server\` (`job_server/runtime_paths.py`;
+a `MULTIMODE_*` variable overrides each one; off prod the defaults are the gitignored places in the
+checkout). Every checkout and worktree uses them directly, so a worktree needs no link, and
+`git worktree remove` is a plain git operation again.
 
-- To remove a worktree, first remove the link only, then the worktree:
-  `cmd /c rmdir C:\python\multimode_expts_<name>\configs\versions` (no `/s`), then check
-  `Test-Path C:\python\multimode_expts\configs\versions` is still true, then
-  `git worktree remove C:\python\multimode_expts_<name>`.
-- Never run `git worktree remove --force`, `git clean -x`, `rm -rf`, or `Remove-Item -Recurse`
-  on a worktree while the link exists. Check `(Get-Item <path>).LinkType` before any recursive
-  delete; Git Bash `find` does not enter junctions, so "0 files" there does not mean empty.
-- To set up a new worktree, make the link with
-  `New-Item -ItemType Junction -Path <worktree>\configs\versions -Target C:\python\multimode_expts\configs\versions`.
+- Never delete `C:\experiments\config_versions\` or `C:\experiments\job_server\`. The only
+  other copy is the nightly NAS backup (`docs/data_backup.md`). On 2026-10-06 a recursive delete
+  through a worktree link emptied the archive (`docs/log/2026-10-07_config-archive-deletion.md`).
+- A worktree made before 2026-12-09 may still have the old links (`configs\versions` junction,
+  `job_server\jobs.db` symlink). Check `(Get-Item <path>).LinkType` before any recursive delete,
+  and remove a link with `cmd /c rmdir <link>` (no `/s`) or `Remove-Item <file link>` first. Git
+  Bash `find` does not enter junctions, so "0 files" there does not mean empty.
 
 ## Running on the real device
 

@@ -45,8 +45,9 @@ import experiments as meas
 from slab import AttrDict
 from experiments import CharacterizationRunner, MultimodeStation
 from job_server import JobClient
+from job_server.runtime_paths import config_archive
 
-VERSIONS = Path("../../configs/versions")
+VERSIONS = config_archive()
 BEFORE = {
     "hardware_config": "CFG-HW-20261120-00022",
     "multiphoton_config": "CFG-MP-20260121-00001",

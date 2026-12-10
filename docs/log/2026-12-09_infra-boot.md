@@ -1,6 +1,6 @@
 # Infra boot: QICK daemon as a board service, `pixi run infra`, worker follows board restarts
 
-guan and Claude. First item of the infra clean-up (guan has the machine to himself).
+guan and Claude. First item of the infra clean-up (guan has the machine alone).
 
 ## Why
 

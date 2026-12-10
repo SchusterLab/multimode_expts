@@ -5,7 +5,7 @@ plots/
 *.pkl
 
 # these are not gitted but backed up to S via a file sync
-configs/versions/
+configs/versions
 job_server/jobs.db*
 # lockfiles
 job_server/worker.lock

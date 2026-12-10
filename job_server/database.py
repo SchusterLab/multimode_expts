@@ -18,6 +18,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker, Session
 
 from .models import Base
+from .runtime_paths import JOBS_DB_VAR, is_production_pc, jobs_db
 
 
 def _enable_sqlite_concurrency(dbapi_connection, connection_record):
@@ -35,8 +36,6 @@ def _enable_sqlite_concurrency(dbapi_connection, connection_record):
     cursor.execute("PRAGMA synchronous=NORMAL")
     cursor.close()
 
-# Default database path (relative to this file's location)
-DEFAULT_DB_PATH = Path(__file__).parent / "jobs.db"
 
 
 class Database:
@@ -58,12 +57,22 @@ class Database:
 
         Args:
             db_path: Path to SQLite database file. Creates parent directories
-                     if they don't exist. Defaults to data/jobs.db
+                     if they don't exist. Default: ``runtime_paths.jobs_db()``.
+
+        Raises:
+            FileNotFoundError: on the measurement PC, the default database does not
+                exist. A missing live DB is a wrong path there, never a reason to start an
+                empty one (``setup_new_db`` passes its path explicitly).
         """
+        if db_path is None and is_production_pc() and not jobs_db().exists():
+            raise FileNotFoundError(
+                f"the job database {jobs_db()} does not exist. Set {JOBS_DB_VAR}, or make a "
+                f"new one with `python -m job_server.setup_new_db`."
+            )
         # Resolve links: SQLite keeps the WAL beside the path it is given, so a
-        # worktree's jobs.db link would otherwise read the main file without the
-        # main WAL (a stale, "malformed" view) and start a WAL of its own.
-        self.db_path = (Path(db_path) if db_path else DEFAULT_DB_PATH).resolve()
+        # jobs.db link would otherwise read the main file without the main WAL
+        # (a stale, "malformed" view) and start a WAL of its own.
+        self.db_path = (Path(db_path) if db_path else jobs_db()).resolve()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
 
         self.db_url = f"sqlite:///{self.db_path}"

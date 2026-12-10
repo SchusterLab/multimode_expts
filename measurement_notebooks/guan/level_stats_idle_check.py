@@ -45,6 +45,7 @@ import experiments as meas
 from slab import AttrDict
 from experiments import CharacterizationRunner, MultimodeStation
 from job_server import JobClient
+from job_server.runtime_paths import config_archive
 from experiments.qsim.notebook_helpers.defaults import (ACTIVE_RESET_DEFAULTS, FLOQUET_DEFAULTS,
                                                        MEASUREMENT_CONFIG_DEFAULTS)
 from experiments.qsim.mbr_calibration_set import MBRCalibrationSetExperiment
@@ -84,7 +85,7 @@ station = MultimodeStation(
     hardware_config=config_dict["hardware_config"], multiphoton_config=config_dict["multiphoton_config"],
     storage_man_file=config_dict["man1_storage_swap"], floquet_file=config_dict["floquet_storage_swap"],
 )
-seb_hw = yaml.safe_load(open(os.path.join(r"C:\python\multimode_expts\configs\versions\hardware_config",
+seb_hw = yaml.safe_load(open(os.path.join(config_archive() / "hardware_config",
                                           "CFG-HW-20261025-00020.yml")))
 ro = station.hardware_cfg.device.readout
 for key, value in seb_hw["device"]["readout"].items():

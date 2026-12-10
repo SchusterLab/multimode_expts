@@ -47,6 +47,7 @@ from sqlalchemy.orm import Session
 
 from .models import ConfigVersion, ConfigType, MainConfig
 from .id_generator import IDGenerator
+from .runtime_paths import CONFIG_ARCHIVE_VAR, config_archive, is_production_pc
 
 
 class ConfigVersionManager:
@@ -71,15 +72,24 @@ class ConfigVersionManager:
         ConfigType.MAN1_STORAGE_SWAP: "man1_storage_swap",
     }
 
-    def __init__(self, config_dir: Path):
+    def __init__(self, config_dir: Optional[Path] = None, archive_dir: Optional[Path] = None):
         """
         Initialize the config version manager.
 
         Args:
-            config_dir: Path to the configs directory (contains versions/ subdir)
+            config_dir: the checkout's configs directory. Kept for callers; the versions
+                are not in it (see job_server/runtime_paths.py).
+            archive_dir: the version archive. Default: ``runtime_paths.config_archive()``.
         """
-        self.config_dir = Path(config_dir)
-        self.version_base_dir = self.config_dir / "versions"
+        self.config_dir = Path(config_dir) if config_dir is not None else None
+        self.version_base_dir = Path(archive_dir) if archive_dir is not None else config_archive()
+        if archive_dir is None and is_production_pc() and not self.version_base_dir.is_dir():
+            # A missing live archive is a wrong path on the measurement PC, never a reason
+            # to start an empty one.
+            raise FileNotFoundError(
+                f"the config version archive {self.version_base_dir} does not exist; "
+                f"set {CONFIG_ARCHIVE_VAR} (job_server/runtime_paths.py)"
+            )
 
         # Ensure version directories exist
         for dir_name in self.TYPE_TO_DIR.values():
@@ -136,7 +146,7 @@ class ConfigVersionManager:
         existing = self._find_by_checksum(checksum, config_type, session)
         if existing:
             print(f"[CONFIG] Reusing existing version {existing.version_id} (same checksum)")
-            return existing.version_id, Path(existing.snapshot_path)
+            return existing.version_id, self.resolve_local_path(existing)
 
         # Generate new version ID
         version_id = IDGenerator.generate_config_version_id(config_type, session)
@@ -388,7 +398,7 @@ class ConfigVersionManager:
         existing = self._find_by_checksum(checksum, config_type, session)
         if existing:
             print(f"[CONFIG] Reusing existing {config_type.value} version {existing.version_id}")
-            return existing.version_id, Path(existing.snapshot_path)
+            return existing.version_id, self.resolve_local_path(existing)
 
         # Create new version
         version_id = IDGenerator.generate_config_version_id(config_type, session)
@@ -448,7 +458,7 @@ class ConfigVersionManager:
         existing = self._find_by_checksum(checksum, config_type, session)
         if existing:
             print(f"[CONFIG] Reusing existing {config_type.value} version {existing.version_id}")
-            return existing.version_id, Path(existing.snapshot_path)
+            return existing.version_id, self.resolve_local_path(existing)
 
         # Create new version
         version_id = IDGenerator.generate_config_version_id(config_type, session)

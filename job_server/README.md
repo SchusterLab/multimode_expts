@@ -517,8 +517,8 @@ with db.session() as session:
 
 | Item | Path |
 |------|------|
-| Database | `multimode_expts/job_server/jobs.db` |
-| Config versions | `multimode_expts/configs/versions/` |
+| Database | pippin: `C:\experiments\job_server\jobs.db`; elsewhere `job_server/jobs.db` (`MULTIMODE_JOBS_DB`) |
+| Config versions | pippin: `C:\experiments\config_versions\`; elsewhere `configs/versions/` (`MULTIMODE_CONFIG_ARCHIVE`) |
 | Data files | Configured in `hardware_config.yml` → `data_management.output_root` |
 
 ## Troubleshooting

@@ -32,6 +32,7 @@ from slab import AttrDict
 from experiments import CharacterizationRunner, MultimodeStation
 from experiments.branch_manager import BranchManager
 from job_server import JobClient
+from job_server.runtime_paths import config_archive
 
 config_dict = {
     "hardware_config": "CFG-HW-20261028-00035",
@@ -568,7 +569,7 @@ SET_POINT_CONFIGS = {"0.25 mA": "CFG-HW-20261026-00006", "0.30 mA": "CFG-HW-2026
 
 
 def transition_freqs(hw_version):
-    c = yaml.safe_load(open(os.path.join(r"C:\python\multimode_expts\configs\versions\hardware_config",
+    c = yaml.safe_load(open(os.path.join(config_archive() / "hardware_config",
                                          hw_version + ".yml"), encoding="utf-8"))
     q, s_n = c["device"]["qubit"], c["device"]["multiphoton"]["pi"]["fn-gn+1"]["frequency"]
     omega_m = q["f_ge"][0] + q["f_ef"][0] - s_n[0]

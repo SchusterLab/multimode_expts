@@ -36,7 +36,6 @@ never opens the job database, and never writes anything -- see spec section
 """
 
 import json
-import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -45,16 +44,16 @@ from qick import QickConfig
 from slab import AttrDict
 
 from experiments.dataset import FloquetStorageSwapDataset
-from experiments.local_env import load_env
+from job_server.local_env import load_env
+from job_server.runtime_paths import CONFIG_ARCHIVE_VAR
+from job_server.runtime_paths import config_archive as _archive_path
 
 # The archive location is per-machine; read it from the repo-root .env when the
-# environment does not already say. See experiments/local_env.py.
+# environment does not already say. See job_server/local_env.py.
 load_env()
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SOCCFG_SNAPSHOT = REPO_ROOT / "configs" / "soccfg_snapshot.json"
-ARCHIVE_ENV = "MULTIMODE_CONFIG_ARCHIVE"
-DEFAULT_ARCHIVE = REPO_ROOT / "configs" / "versions"
 
 # Above this the swap uses the high-frequency flux channel. Mirrors
 # QsimProgram.retrieve_swap_parameters.
@@ -156,13 +155,11 @@ class TimingResolutionError(RuntimeError):
 
 
 def config_archive() -> Path:
-    raw = os.environ.get(ARCHIVE_ENV)
-    root = Path(raw) if raw else DEFAULT_ARCHIVE
+    root = _archive_path()
     if not root.is_dir():
-        source = f"${ARCHIVE_ENV}={raw!r}" if raw else f"default {DEFAULT_ARCHIVE}"
         raise TimingResolutionError(
-            f"Config version archive not found: {root} (from {source}). "
-            f"Set {ARCHIVE_ENV} to a copy of configs/versions/."
+            f"Config version archive not found: {root}. "
+            f"Set {CONFIG_ARCHIVE_VAR} to a copy of the archive (job_server/runtime_paths.py)."
         )
     return root
 

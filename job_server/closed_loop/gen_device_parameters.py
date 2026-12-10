@@ -36,6 +36,7 @@ import yaml
 from job_server.closed_loop.batch_runner import DEFAULT_MAILBOX
 from job_server.config_versioning import ConfigType, ConfigVersionManager
 from job_server.database import get_database
+from job_server.runtime_paths import config_archive
 
 CONFIG_DIR = "configs"
 
@@ -49,7 +50,7 @@ def resolve_config_path(hardware_config: str | None) -> Path:
     """
     cm = ConfigVersionManager(CONFIG_DIR)
     if hardware_config:
-        p = Path(CONFIG_DIR) / "versions" / "hardware_config" / f"{hardware_config}.yml"
+        p = config_archive() / "hardware_config" / f"{hardware_config}.yml"
         if not p.exists():
             raise FileNotFoundError(f"no such hardware-config version: {p}")
         return p
