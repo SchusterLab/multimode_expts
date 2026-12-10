@@ -51,3 +51,20 @@ links only). Then `pixi run infra up`.
 - psutil `open_files()` did not see the server's and worker's handles on `jobs.db`. The script
   tests with a trial rename instead: Windows refuses to rename a file that is open. Tested: it
   gave all three DB files as busy while the server and worker ran.
+
+## The cut-over, 2026-12-09 at about 17:48
+
+- Done. `C:\experiments\config_versions\` (25298 files) and `C:\experiments\job_server\jobs.db`
+  (2.8 GiB, with its WAL). Markers at the old paths. The links in `_guan`, `_theory` and `_uv`
+  are removed. `pixi run infra up`: all four up; the server gives the old jobs, and the latest
+  version (CFG-M1-20261208-00112, stored with its old path) resolves to the new archive.
+- `pixi run infra stop worker` failed with "access denied": the worker and server ran in
+  session 0 with more rights than the agent's shell. Ctrl+C into the psmux sessions
+  `mm-worker` and `mm-server` stopped them cleanly.
+- The trial rename found the DB still open after that. The Windows Restart Manager
+  (`RmGetList`) gives the processes that hold a file: seven idle kernels of jonginn's Lab server
+  (port 2405, from 12-08) and the agent's own kernel. jonginn was away; with guan's yes the seven
+  kernel processes were stopped by PID. Their state is lost; their notebooks need a new run.
+- `_guan` (v2) and `_theory` do not have `runtime_paths` yet. Their old code looks for the archive
+  and the DB in their own checkout, now without links. Merge main into them before they read the
+  config archive or the job DB on pippin. `uv-migration` was moved forward to main.
