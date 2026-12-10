@@ -40,7 +40,9 @@ Rules:
 - **The QICK daemon on the board is a systemd service (since 2026-12-09, all users).** Do not run
   the launch cell of the board notebook `QickInstrumentServer_SLAC_Bf5.ipynb`: it now stops if the
   service runs. Check and start everything with `pixi run infra status` / `pixi run infra up`;
-  firmware change: `pixi run infra board fw v1|v2`. The worker follows a board restart by itself
+  firmware change: `pixi run infra board fw v2` at the start of a v2 slot (Brad, mornings) and
+  `pixi run infra board fw v1` at its end; it also stops the worker and checks out the matching
+  commit in `C:\python\qick`. The worker follows a board restart by itself
   (`MultimodeStation.refresh_soc_proxy`); a kernel with its own real station must call that method
   after a board restart. Docs: `docs/infra_boot.md`, `tools/board/README.md`; record:
   `docs/log/2026-12-09_infra-boot.md`.

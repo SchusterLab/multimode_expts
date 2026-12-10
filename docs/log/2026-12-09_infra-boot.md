@@ -51,3 +51,16 @@ guan and Claude. First item of the infra clean-up (guan has the machine alone).
 - A logon task that runs `infra up` (Task Scheduler, like `Multimode NAS backup`): put off by guan
   until the move from pixi to uv.
 - The board root disk is 88 % full (1.7 GB free).
+
+## Later: one command for the v2 slot
+
+- Brad uses v2 each morning. By hand that was: the board notebook cell with `FW=v2`, and a
+  checkout of `fc183845` in `C:\python\qick` (back to `645f8905` after the slot). The qick reflog
+  shows this every day at about 06:15 and 09:45; on 12-09 the way back was at 12:23, and the
+  board restart at about 12:26 is the one that broke the jitter jobs.
+- `pixi run infra board fw v2|v1` now does both sides. On v2 it also stops the worker: the worker
+  now follows a board restart, so a queued job would run v1 programs on v2. `fw v1` ends with
+  `up`. No guard in code for the tProc type: two users, decided by guan.
+- `infra stop` falls back to Ctrl+C in the psmux session when Windows refuses access.
+- Tested: v2 round trip with an empty queue (board and PC both 0.2.418, tProc
+  `qick_processor`), then v1 (worker up again, tProc v1).

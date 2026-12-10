@@ -4,7 +4,10 @@
     pixi run infra up                     start what is not up, in order, and wait for each
     pixi run infra restart worker         (or server, nameserver, board)
     pixi run infra stop worker            (or server, nameserver, board)
-    pixi run infra board fw v1|v2         select the board firmware (restarts the board daemon)
+    pixi run infra board fw v2            start of a v2 slot: stop the worker, v2 on the board and
+                                          in C:/python/qick
+    pixi run infra board fw v1            end of the slot: v1 on the board and in C:/python/qick,
+                                          then `up` (starts the worker again)
     pixi run infra board log              last lines of the board daemon log
 
 The pieces, in start order:
@@ -22,6 +25,11 @@ mm-server, mm-worker; attach with `psmux attach -t <name>`) and the board daemon
 `stop` and `restart` of the worker and the server refuse while a job runs (`--force` to override).
 
 Only the main checkout may start pieces: the worker runs the code of main.
+
+Firmware: the board daemon loads v1 or v2 (tools/board/README.md). The PC side must import the
+matching qick, and all checkouts import the one in C:/python/qick (pyproject: `../qick`), so
+`board fw` also checks out the matching qick commit there. The worker stays stopped while the
+board is on v2: it follows a board restart, so it would run our v1 programs on v2.
 Doc: docs/infra_boot.md.
 """
 
@@ -50,6 +58,9 @@ PIECES = ["nameserver", "board", "server", "worker"]
 SESSIONS = {"nameserver": "mm-nameserver", "server": "mm-server", "worker": "mm-worker"}
 PIXI_TASKS = {"nameserver": "nameserver", "server": "server", "worker": "worker"}
 WAIT_S = {"nameserver": 30, "board": 120, "server": 60, "worker": 90}
+QICK_REPO = REPO.parent / "qick"
+QICK_COMMITS = {"v1": "645f8905cc51cfa335c530d1cfc432fb1740c006",  # qick 0.2.291
+                "v2": "fc183845719958f05ee0fd8156ae9fe59b90a3ac"}  # qick 0.2.418
 
 Pyro4.config.SERIALIZER = "pickle"
 Pyro4.config.PICKLE_PROTOCOL_VERSION = 4
@@ -76,6 +87,17 @@ def check_nameserver():
     return True, f"{NS_HOST}:{NS_PORT}, names: {', '.join(n for n in names if n != 'Pyro.NameServer') or 'none'}"
 
 
+def qick_head():
+    r = subprocess.run(["git", "-C", str(QICK_REPO), "rev-parse", "HEAD"], capture_output=True, text=True)
+    return r.stdout.strip()
+
+
+def qick_fw():
+    """'v1' or 'v2' for the commit checked out in C:\\python\\qick, or its short hash."""
+    head = qick_head()
+    return next((fw for fw, commit in QICK_COMMITS.items() if commit == head), head[:8] or "?")
+
+
 def board_service_state():
     """systemctl state of qick-daemon on the board ('active', 'inactive', ...) or 'ssh failed'."""
     r = subprocess.run(BOARD_SSH + ["systemctl is-active qick-daemon; cat /etc/default/qick-daemon"],
@@ -92,6 +114,7 @@ def check_board():
         uri = Pyro4.locateNS(NS_HOST, NS_PORT).lookup(SOC_NAME)
     except Exception:
         return False, f"{SOC_NAME} not on the nameserver; board service: {service} {fw}"
+    fw = f"{fw}, PC qick {qick_fw()}"
     loc = uri.location  # "host:port"
     host, port = loc.rsplit(":", 1)
     if not tcp_open(host, int(port)):
@@ -196,7 +219,9 @@ def pids_listening(port):
     return {pid for pid in pids if psutil.Process(pid).name().lower().startswith("python")}
 
 
-def terminate(pids, what):
+def terminate(pids, what, session=None):
+    """Stop `pids`. If Windows refuses (the process runs with more rights, for example started
+    from an elevated or SSH shell), send Ctrl+C into its psmux `session` instead."""
     procs = []
     for pid in pids:
         try:
@@ -209,7 +234,14 @@ def terminate(pids, what):
                 parent.terminate()
         except psutil.NoSuchProcess:
             pass
-    psutil.wait_procs(procs, timeout=10)
+        except psutil.AccessDenied:
+            if session is None or psmux("has-session", "-t", session).returncode != 0:
+                sys.exit(f"access denied to {what} PID {pid}, and no psmux session to send Ctrl+C to")
+            print(f"  access denied to PID {pid}: sending Ctrl+C into psmux session {session}")
+            psmux("send-keys", "-t", session, "C-c")
+    _, alive = psutil.wait_procs(procs, timeout=20)
+    if alive:
+        sys.exit(f"{what} still runs (PID {', '.join(str(p.pid) for p in alive)})")
     print(f"  stopped {what} (PID {', '.join(str(p.pid) for p in procs) or '-'})")
 
 
@@ -222,13 +254,44 @@ def stop(piece, force=False):
         return
     if piece == "worker":
         pid = worker_pid()
-        terminate([pid] if pid else [], "worker")
+        terminate([pid] if pid else [], "worker", SESSIONS[piece])
     elif piece == "server":
-        terminate(pids_listening(SERVER_PORT), "server")
+        terminate(pids_listening(SERVER_PORT), "server", SESSIONS[piece])
     elif piece == "nameserver":
-        terminate(pids_listening(NS_PORT), "nameserver")
+        terminate(pids_listening(NS_PORT), "nameserver", SESSIONS[piece])
     if psmux("has-session", "-t", SESSIONS[piece]).returncode == 0:
         psmux("kill-session", "-t", SESSIONS[piece])
+
+
+def checkout_qick(fw):
+    dirty = subprocess.run(["git", "-C", str(QICK_REPO), "status", "--porcelain", "--untracked-files=no"],
+                           capture_output=True, text=True).stdout.strip()
+    if dirty:
+        sys.exit(f"{QICK_REPO} has changes in tracked files; not checking out a commit:\n{dirty}")
+    r = subprocess.run(["git", "-C", str(QICK_REPO), "checkout", "-q", QICK_COMMITS[fw]],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f"git checkout in {QICK_REPO} failed: {r.stderr.strip()}")
+    print(f"  {QICK_REPO} at {fw} ({QICK_COMMITS[fw][:8]})")
+
+
+def set_firmware(fw):
+    """v2: stop the worker, v2 on the board and in the qick repo. v1: the reverse, then `up`."""
+    if job_running():
+        sys.exit("a job is running: not changing the firmware now")
+    require_main_checkout()
+    if fw == "v2" and worker_pid() is not None:
+        stop("worker")
+    r = subprocess.run(BOARD_SSH + [f"sudo -n /opt/qick-daemon/set_fw.sh {fw}"], text=True)
+    if r.returncode != 0:
+        sys.exit(f"set_fw.sh {fw} on the board failed (exit {r.returncode})")
+    checkout_qick(fw)  # before the worker starts again: it imports qick at its start
+    time.sleep(5)
+    wait_up("board")
+    if fw == "v1":
+        up()
+        sys.exit(status())
+    print("  the worker stays stopped while the board is on v2. At the end: pixi run infra board fw v1")
 
 
 def up():
@@ -287,15 +350,7 @@ def main():
             start_local(args.piece)
         wait_up(args.piece)
     elif args.cmd == "board" and args.board_cmd == "fw":
-        if job_running():
-            sys.exit("a job is running: not changing the firmware now")
-        r = subprocess.run(BOARD_SSH + [f"sudo -n /opt/qick-daemon/set_fw.sh {args.fw}"], text=True)
-        if r.returncode != 0:
-            sys.exit(r.returncode)
-        print(f"  board firmware {args.fw}: the PC-side qick must match "
-              f"({'0.2.291, main env' if args.fw == 'v1' else '0.2.418, v2 env'})")
-        time.sleep(5)
-        wait_up("board")
+        set_firmware(args.fw)
     elif args.cmd == "board" and args.board_cmd == "log":
         subprocess.run(BOARD_SSH + [f"journalctl -u qick-daemon --no-pager -o short-iso -n {args.n}"])
 

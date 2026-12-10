@@ -28,7 +28,8 @@ pixi run infra status          # one line per piece; exit 0 only if all are up
 pixi run infra up              # start what is down, in order, wait for each
 pixi run infra restart worker  # or server, nameserver, board; refuses while a job runs (--force)
 pixi run infra stop worker
-pixi run infra board fw v1|v2
+pixi run infra board fw v2     # start of a v2 slot (see below)
+pixi run infra board fw v1     # end of the slot
 pixi run infra board log
 ```
 
@@ -37,11 +38,27 @@ pixi run infra board log
 key, then `d`). It leaves a piece alone that is already up, whoever started it. Run it from
 `C:\python\multimode_expts` (main): it refuses in a worktree.
 
+## Firmware v2 slot (Brad, mornings)
+
+```
+pixi run infra board fw v2     # stops the worker, v2 on the board, C:\python\qick at the v2 commit
+pixi run infra board fw v1     # v1 on the board, C:\python\qick at the v1 commit, then `up`
+```
+
+Both refuse while a job runs. All checkouts import the qick in `C:\python\qick` (`../qick` in
+`pyproject.toml`), so the command checks out the matching commit there: v1 = `645f8905`
+(0.2.291), v2 = `fc183845` (0.2.418). The worker stays stopped on v2: it follows a board restart,
+so it would run our v1 programs on the v2 firmware. A kernel that imported qick during the slot
+has the v2 qick: restart it after `fw v1`. `infra status` shows both sides (`FW=v2, PC qick v2`).
+Do not use the launch cell of the board notebook any more.
+
 ## Failures and what happens
 
 - **Board daemon restarts** (crash, firmware change, board reboot): it registers on a new port.
   The worker renews its proxy before the next job (`MultimodeStation.refresh_soc_proxy`). A job
   that runs while the daemon stops fails; the next job runs normally.
+- **`infra stop` gets "access denied":** the process runs with more rights (started from an
+  elevated or SSH shell). The command then sends Ctrl+C into its psmux session.
 - **Nameserver restarts:** the board daemon registers again within 30 s. The worker looks up the
   nameserver before each job.
 - **`Qick101` is not on the nameserver:** each job fails at once with "the board daemon is not
