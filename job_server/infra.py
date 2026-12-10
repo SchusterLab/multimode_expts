@@ -223,7 +223,7 @@ def pids_listening(port):
 def terminate(pids, what, session=None):
     """Stop `pids`. If Windows refuses (the process runs with more rights, for example started
     from an elevated or SSH shell), send Ctrl+C into its psmux `session` instead."""
-    procs = []
+    procs, denied = [], []
     for pid in pids:
         try:
             p = psutil.Process(pid)
@@ -240,10 +240,16 @@ def terminate(pids, what, session=None):
                 sys.exit(f"access denied to {what} PID {pid}, and no psmux session to send Ctrl+C to")
             print(f"  access denied to PID {pid}: sending Ctrl+C into psmux session {session}")
             psmux("send-keys", "-t", session, "C-c")
+            procs = [q for q in procs if q.pid != pid]
+            denied.append(pid)
     _, alive = psutil.wait_procs(procs, timeout=20)
-    if alive:
-        sys.exit(f"{what} still runs (PID {', '.join(str(p.pid) for p in alive)})")
-    print(f"  stopped {what} (PID {', '.join(str(p.pid) for p in procs) or '-'})")
+    deadline = time.time() + 20  # wait() on a process we may not open is refused: poll instead
+    while denied and time.time() < deadline:
+        denied = [pid for pid in denied if psutil.pid_exists(pid)]
+        time.sleep(0.5)
+    if alive or denied:
+        sys.exit(f"{what} still runs (PID {', '.join(str(x) for x in [p.pid for p in alive] + denied)})")
+    print(f"  stopped {what} (PID {', '.join(str(p) for p in pids) or '-'})")
 
 
 def stop(piece, force=False):

@@ -52,6 +52,15 @@ so it would run our v1 programs on the v2 firmware. A kernel that imported qick 
 has the v2 qick: restart it after `fw v1`. `infra status` shows both sides (`FW=v2, PC qick v2`).
 Do not use the launch cell of the board notebook any more.
 
+## Firewall
+
+The board connects to the nameserver on pippin (TCP 9090). Windows Firewall allows that with a
+port rule, "Pyro nameserver 9090 (RFSoC board)" (inbound TCP 9090 from 192.168.137.0/24). Until
+2026-12-09 it was a rule for the pixi `python.exe`; with uv the interpreter is in
+`AppData\Roaming\uv\python\`, and the board could not connect. If `infra status` shows the
+board DOWN with the service active, test from the board:
+`ssh rfsoc "timeout 5 bash -c 'echo > /dev/tcp/192.168.137.26/9090' && echo ok"`.
+
 ## Failures and what happens
 
 - **Board daemon restarts** (crash, firmware change, board reboot): it registers on a new port.
@@ -59,7 +68,9 @@ Do not use the launch cell of the board notebook any more.
   that runs while the daemon stops fails; the next job runs normally.
 - **`infra stop` gets "access denied":** the process runs with more rights (started from an
   elevated or SSH shell). The command then sends Ctrl+C into its psmux session.
-- **Nameserver restarts:** the board daemon registers again within 30 s. The worker looks up the
+- **Nameserver restarts:** the board daemon registers again within 30 s (its nameserver calls
+  have a 10 s time limit since 2026-12-09; before, a call to a stopped nameserver could hang the
+  watcher). The worker looks up the
   nameserver before each job.
 - **`Qick101` is not on the nameserver:** each job fails at once with "the board daemon is not
   running". `uv run mm-infra status`, then `uv run mm-infra up`.

@@ -31,6 +31,7 @@ FIRMWARE = {
     "v2": dict(lib="/home/xilinx/qick-v2/qick_lib", version="0.2.418", bit=FWDIR + "/qick_216_rfbv2.bit"),
 }
 WATCH_PERIOD_S = 30
+NS_TIMEOUT_S = 10
 
 
 def log(msg):
@@ -40,10 +41,14 @@ def log(msg):
 def watch_registration(Pyro4, name, ns_host, ns_port):
     """Keep `name` registered on the nameserver with the URI that start_server registered."""
     uri = None
+    ns = None
     while True:
         time.sleep(WATCH_PERIOD_S)
         try:
-            ns = Pyro4.locateNS(host=ns_host, port=ns_port)
+            # A proxy with a time limit, not locateNS: without one, a call to a nameserver that
+            # went away can wait forever, and the watcher stops (2026-12-09).
+            ns = Pyro4.Proxy("PYRO:Pyro.NameServer@{}:{}".format(ns_host, ns_port))
+            ns._pyroTimeout = NS_TIMEOUT_S
             try:
                 now = ns.lookup(name)
             except Pyro4.errors.NamingError:
@@ -62,6 +67,10 @@ def watch_registration(Pyro4, name, ns_host, ns_port):
                     "Is a second daemon running (the board notebook)?".format(name, now, uri))
         except Exception as exc:  # nameserver down: try again next period
             log("watcher: nameserver not reachable ({}: {})".format(type(exc).__name__, exc))
+        finally:
+            if ns is not None:
+                ns._pyroRelease()
+                ns = None
 
 
 def main():

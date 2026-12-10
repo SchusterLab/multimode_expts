@@ -47,6 +47,26 @@ skipped). One test passes now that failed under pixi
 The first run in a new venv is slow (about 3 times): the first imports write all the `.pyc`
 files. Later runs: 5:18, the same as pixi.
 
+## The cut-over, 2026-12-09 evening
+
+- Main moved to the branch (fast-forward), `uv sync` in main. `PYTHONUTF8=1` as a user variable.
+  The backup task runs `uv.exe run python tools\backup_to_nas.py` (with `set PYTHONUTF8=1`).
+  Kernelspecs `multimode-direct` and `multimode-local` deleted. `~/bin/nb.ps1` on uv (`uv-cwd`
+  spec, ports from `job_server/lab.py`, `-NoAttach`; backup `nb.ps1.bak-20261209-pixi`). Lab
+  8765 and 2405 restarted on uv; tested: a `uv-cwd` kernel in main and one in a worktree each run
+  their own `.venv`, UTF-8 mode on.
+- **Firewall:** after the nameserver restart on uv the board could not connect. The inbound Allow
+  rules were for the pixi `python.exe` only; uv's interpreter has none. Fix (admin): a port rule
+  for TCP 9090 from the board network (`docs/infra_boot.md`).
+- **Two bugs found on the way:** (1) the board watcher called the nameserver with no time limit,
+  and hung on the stopped nameserver: it now uses a proxy with a 10 s limit (installed on the
+  board, backup `qick_daemon.py.bak-20261209-nstimeout`). (2) `mm-infra stop` with the Ctrl+C
+  fallback then called `wait()` on a process it may not open: it now polls instead.
+- psmux panes take the environment of the psmux server, not of the user: `mm-infra` and
+  `nb.ps1` set `PYTHONUTF8` in each command they start.
+- Still on pixi: four VS Code kernels in the RDP session (since 12-07). `.pixi` stays until they
+  are closed; `_guan` (v2) stays on pixi until the v2 decision.
+
 ## uv on pippin
 
 uv 0.13.13 in `C:\Users\slab\.local\bin` (on PATH). winget downloaded and checked the zip but
