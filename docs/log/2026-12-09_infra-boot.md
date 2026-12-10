@@ -46,10 +46,8 @@ guan and Claude. First item of the infra clean-up (guan has the machine alone).
 
 ## Open
 
-- `infra stop` was not run by the agent: it was not allowed to stop
-  processes that it had not started (the running nameserver, job server and worker from 12-08).
-- A logon task that runs `infra up` (Task Scheduler, like `Multimode NAS backup`): put off by guan
-  until the move from pixi to uv.
+- Done later the same day: `infra stop` (with a Ctrl+C fallback when Windows refuses), and
+  the autostart task (see the end of this file).
 - The board root disk is 88 % full (1.7 GB free).
 
 ## Later: one command for the v2 slot
