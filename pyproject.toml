@@ -42,7 +42,7 @@ dependencies = [
   "jupyter-core",
   "jupyter-lsp>=2.3.0,<3",
   "jupyterlab>=4.6.2,<5",
-  "jupyterlab-git>=0.51.4,<0.52",
+  "jupyterlab-git>=0.54.0,<0.55",
   "jupyterlab-lsp>=5.3.0,<6",
   "jupyterlab-notify>=3.0.0,<4",
   "jupytext>=1.19.3,<2",
@@ -82,6 +82,9 @@ exclude = [ ]
 [tool.uv]
 # One lock for pippin (Windows) and the Apple-silicon laptops.
 environments = ["sys_platform == 'win32'", "sys_platform == 'darwin' and platform_machine == 'arm64'"]
+# Security floors (Dependabot, 2026-12-09) for packages that come only as dependencies.
+# notebook-intelligence 4.8 uses mcp 1.x (FastMCP) but does not cap it. setuptools stays <=80 (pynqutils).
+constraint-dependencies = ["litellm>=1.100.4", "mcp<2"]
 
 [tool.uv.sources]
 # The qick checkout beside this repo (C:\python\qick on pippin): `uv run mm-infra board fw` moves
