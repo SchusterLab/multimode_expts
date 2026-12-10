@@ -80,10 +80,12 @@ include = [
 exclude = [ ]
 
 [tool.uv]
-# One lock for pippin (Windows) and the Apple-silicon laptops.
-environments = ["sys_platform == 'win32'", "sys_platform == 'darwin' and platform_machine == 'arm64'"]
+# One lock for pippin (Windows x64) and the Apple-silicon laptops. Name the CPU: with plain
+# win32, uv also solves for Windows on ARM, where qick needs pynq, and the v2 qick then
+# needs a pynq 3.0 source build that fails on Windows (`mm-infra board fw` could not go back to v1).
+environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'", "sys_platform == 'darwin' and platform_machine == 'arm64'"]
 # Security floors (Dependabot, 2026-12-09) for packages that come only as dependencies.
-# notebook-intelligence 4.8 uses mcp 1.x (FastMCP) but does not cap it. setuptools stays <=80 (pynqutils).
+# notebook-intelligence 4.8 uses mcp 1.x (FastMCP) but does not cap it.
 constraint-dependencies = ["litellm>=1.100.4", "mcp<2"]
 
 [tool.uv.sources]
