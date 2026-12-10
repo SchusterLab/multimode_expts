@@ -19,9 +19,9 @@ the branch rules are in `docs/STATUS.md`.
   Known limit: Matrix Pencil poles of underdetermined fits depend on the machine (pippin and
   the Mac differ in 1 of 35 poles in 3 realizations of `sep02_pairs_K20_g15` and
   `sep02to04_pairs_K3p6_g15`; those 2 files are not rebuilt). Fixing pole extraction is out of
-  scope for now. Not done: the HamTomo files of 2026-11-30 to 12-04 (active project; ask
-  first; a file with the tomography is refused by `rebuild_settings`, its options are not
-  all saved).
+  scope for now. The 18 HamTomo files of 2026-11-18 to 12-04 (all measured; none pending)
+  rebuilt the same way, with the tomography stage: the file keeps the calibration's q = 0
+  self-returns, and `from_h5file` runs the tomography again and checks it.
 
 - **AGP ensemble scans: every stage in the scan file, figures on the notes (2026-12-08/09, guan
   with Claude; branch `theory`).** Spec `docs/qsim/dataset_stages.md`, record
