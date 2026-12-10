@@ -147,3 +147,27 @@ at `1d303b2`.
   to 12-04) is refused by `rebuild_settings`, as the finite-difference cycles are not saved.
   Those files are not touched.
 
+## 2026-12-09: the 18 HamTomo files rebuilt with the tomography stage
+
+- Every HamTomo file (2026-11-18 to 12-04; all measurements done) has q = [0, s, 2s], so the
+  defaults of `analyze_propagator_dynamics` (finite difference at [0, s, 2s], eigenphase at s)
+  are the settings that made them: a rebuild gives every saved array to 4e-15. The earlier
+  refusal in `rebuild_settings` was too careful; it now returns the saved `eigenphase_cycle`
+  (and `finite_difference_cycles` once a file records it).
+- The file now keeps the calibration's q = 0 self-returns (the only calibration input of the
+  tomography), the detunings and the M1 Kerr; `from_h5file` runs the tomography again from the
+  file alone and checks it (`17c188b`). 8 figures per note: readout, the 3 matrices, theory,
+  endpoint normalization, spectrum, `display()`. The theory is now `exp(-i 2 pi H q T)` of the
+  fixed-N Hamiltonian (`theory_hamiltonian`, `theory_propagator`) for every N, with the saved
+  detunings and Kerr; `august_N1_propagator` figures redrawn with it.
+- The first rewrite run wrote only `20261130Neq1pilotexpt`: I edited a doc during the run, and
+  the tool refused the dirty tree for the other 17. Committed, ran again: all 18 written to
+  pippin and slab (old files in `assembled_data_old_20261209/`).
+- Seen in the figures, rms of `|M_q|/sqrt(c_i c_j) - |U_q|` at the largest q: 0.02 to 0.06 for
+  16 of 18. Outliers: `20261204_1135_n1_check` 0.34 (M1 return 0.92 at q = 20, theory 0: M1
+  does not go to the storage modes, unlike `20261204_1135_2026-12-04-131221_n1_check` of the
+  same day, 0.05) and `20261203_2258_dis_n3_w60_check` 0.13 (the other two W = 60 checks: 0.05).
+  The semigroup residual `|M_2s - M_s M_0^-1 M_s|/|M_2s|` is 0.1 to 1.1: the model
+  `M_q = D U_q E` with fixed D, E does not hold well for most files; so the finite-difference
+  and eigenphase spectra differ (figure "spectrum").
+
