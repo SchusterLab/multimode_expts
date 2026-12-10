@@ -34,6 +34,7 @@ Doc: docs/infra_boot.md.
 """
 
 import argparse
+import ctypes
 import json
 import socket
 import subprocess
@@ -179,6 +180,10 @@ def start_local(piece):
         psmux("kill-session", "-t", session)  # a leftover session whose process has exited
     # PYTHONUTF8: also when the psmux server is older than the user variable (docs/infra_boot.md).
     cmd = f"$env:PYTHONUTF8 = '1'; Set-Location '{REPO}'; uv run {ENTRY_POINTS[piece]}"
+    # Clear the inherited "ignore Ctrl-C" flag (set when we run from SSH, rex or the Task
+    # Scheduler): psmux and its panes inherit it, and then Ctrl+C never reaches the piece.
+    if sys.platform == "win32":
+        ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False)
     r = psmux("new-session", "-d", "-s", session, "--", "pwsh", "-NoLogo", "-NoExit", "-Command", cmd)
     if r.returncode != 0:
         sys.exit(f"psmux could not start {session}: {r.stderr.strip()}")

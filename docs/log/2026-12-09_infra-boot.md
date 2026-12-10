@@ -71,3 +71,14 @@ guan and Claude. First item of the infra clean-up (guan has the machine alone).
   stopped, task run, worker up in real mode, still running after the task ended (Task Scheduler
   does not stop the psmux children); `infra stop worker` from a normal shell works through the
   Ctrl+C fallback. Not tested: a real reboot, where no psmux server runs before the task.
+
+## Later: Ctrl+C in the psmux panes
+
+- Ctrl+C (typed in an attached pane, or `send-keys C-c`) did not reach the pieces. Cause: the
+  Windows "ignore Ctrl-C" process flag, which children inherit. A process started from SSH, rex
+  or the Task Scheduler has it set; psmux and every pane got it from `infra`. Not a psmux bug
+  (psmux issue #812 is the same report), so a move to zellij would not fix it alone.
+- Fix: `start_local` in `job_server/infra.py` calls `SetConsoleCtrlHandler(None, False)` before
+  it starts psmux. Tested: a test pane gets `KeyboardInterrupt` from `send-keys C-c`; after a
+  restart of nameserver, server and worker, all their python processes have the flag clear.
+- Not changed: `~/bin/nb.ps1` (Lab sessions). Jupyter interrupts kernels by another path.
