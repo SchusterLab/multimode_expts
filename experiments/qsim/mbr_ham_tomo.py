@@ -355,9 +355,18 @@ class MBRHamTomoExperiment(AssembledExperiment):
     # (cycle, encoder, decoder, Ramsey pair).
     PART_READOUT_KEYS = ("avgi", "Pe", "readout_Ig", "readout_Ie", "reps")
 
+    # The saved arrays of the tomography, with the key in ``analyze_propagator_dynamics``.
+    TOMOGRAPHY_KEYS = dict(
+        endpoint_normalized_matrices=("endpoint_normalized_matrices",),
+        eigenphase_eigenfrequencies_MHz=("eigenphase", "eigenfrequencies_MHz"),
+        eigenphase_generalized_eigenvalues=("eigenphase", "generalized_eigenvalues"),
+        finite_difference_eigenfrequencies_MHz=("finite_difference", "eigenfrequencies_MHz"),
+        effective_hamiltonian_MHz=("finite_difference", "effective_hamiltonian_MHz"),
+    )
+
     def assembled_arrays(self):
         """The arrays of every stage: the readout of each part, the raw matrices, the matrices,
-        and with a calibration the tomography."""
+        and with a calibration the q = 0 self-returns it gives and the tomography."""
         data = self.data
         arrays = dict(
             cycles=data.cycles,
@@ -367,23 +376,20 @@ class MBRHamTomoExperiment(AssembledExperiment):
             analysis_phase_per_cycle_deg=data.analysis_phase_per_cycle_deg,
             couplings_MHz=np.asarray(data.hardware.couplings_MHz, dtype=float),
         )
+        detunings = getattr(self.children[0], "detunings", None) if self.children else None
+        if detunings is not None:
+            arrays["detunings"] = np.asarray(detunings, dtype=float)
         if self.children and all(part.children for part in self.children):
             readouts = [readout_arrays(part.children) for part in self.children]
             arrays["ramsey_phases"] = readouts[0]["ramsey_phases"]
             arrays.update({f"part_{key}": np.stack([r[key] for r in readouts])
                            for key in self.PART_READOUT_KEYS})
         if "eigenphase" in data:
-            arrays.update(
-                endpoint_normalized_matrices=data.endpoint_normalized_matrices,
-                eigenphase_eigenfrequencies_MHz=data.eigenphase.eigenfrequencies_MHz,
-                eigenphase_generalized_eigenvalues=data.eigenphase.generalized_eigenvalues,
-            )
-            if data.finite_difference is not None:
-                arrays.update(
-                    finite_difference_eigenfrequencies_MHz=(
-                        data.finite_difference.eigenfrequencies_MHz),
-                    effective_hamiltonian_MHz=data.finite_difference.effective_hamiltonian_MHz,
-                )
+            arrays["calibration_self_returns"] = data.calibration_self_returns
+            for name, path in self.TOMOGRAPHY_KEYS.items():
+                value = _get(data, path)
+                if value is not None:
+                    arrays[name] = value
         return arrays
 
     def assembled_attrs(self):
@@ -394,20 +400,25 @@ class MBRHamTomoExperiment(AssembledExperiment):
             mode_labels=list(data.mode_labels),
             matrix_orientation=str(data.matrix_orientation),
         )
+        if data.hardware.get("physical_kerr_MHz") is not None:
+            attrs["physical_kerr_MHz"] = float(data.hardware.physical_kerr_MHz)
         if "eigenphase" in data:
             attrs.update(eigenphase_cycle=int(data.eigenphase.cycle),
                          zero_cycle_condition_number=float(data.zero_cycle_condition_number))
+            if data.finite_difference is not None:
+                attrs["finite_difference_cycles"] = [int(c) for c in data.finite_difference.cycles]
         return attrs
 
     @classmethod
     def from_h5file(cls, path):
-        """-> the tomography from its top-level HDF5 alone, with the stacked matrices in ``data``
-        as ``reconstruction()`` leaves them, and each part's readout in ``data.readout``.
+        """-> the tomography from its top-level HDF5 alone, with ``data`` as ``analyze()``
+        leaves it, and each part's readout in ``data.readout``.
 
-        The raw matrices must follow from the saved Pe, and the matrices from the raw ones;
-        else ``ValueError``. A file with the tomography (made with a calibration) keeps its
-        saved tomography arrays in ``data.saved_tomography``; they are not checked here, as
-        they need the calibration set.
+        The raw matrices must follow from the saved Pe, the matrices from the raw ones, and the
+        tomography (``analyze_propagator_dynamics``, run again from the matrices and the saved
+        q = 0 self-returns of the calibration) must give the saved arrays; else ``ValueError``.
+        An older file with the tomography but without the self-returns keeps its saved
+        tomography arrays in ``data.saved_tomography``, not checked.
         """
         self = super().from_h5file(path)
         saved, attrs = self.data, self.attrs
@@ -427,31 +438,51 @@ class MBRHamTomoExperiment(AssembledExperiment):
                                               in zip(raw, correction, self.cycles)]), saved["matrices"])
         else:
             correction = None
-        hardware = AttrDict(dict(floquet_cycle_us=float(attrs["floquet_cycle_us"]),
+        floquet_cycle_us = float(attrs["floquet_cycle_us"])
+        hardware = AttrDict(dict(floquet_cycle_us=floquet_cycle_us,
                                  couplings_MHz=saved.get("couplings_MHz"),
+                                 physical_kerr_MHz=attrs.get("physical_kerr_MHz"),
                                  source=attrs.get("hardware_source", "")))
-        tomography = {key: saved[key] for key in saved
-                      if key not in ("cycles", "occupations", "raw_matrices", "matrices",
-                                     "analysis_phase_per_cycle_deg", "couplings_MHz", "ramsey_phases")
-                      and not key.startswith("part_")}
-        self.data = AttrDict(dict(
+        data = AttrDict(dict(
             cycles=np.asarray(self.cycles, dtype=int), occupations=list(self.occupations),
             mode_labels=list(attrs["mode_labels"]), raw_matrices=raw,
             matrices=np.asarray(saved["matrices"], dtype=complex),
             analysis_phase_per_cycle_deg=correction,
             matrix_orientation=str(attrs["matrix_orientation"]), hardware=hardware,
-            floquet_cycle_us=float(attrs["floquet_cycle_us"]), readout=readout,
-            saved_tomography=AttrDict(tomography)))
+            floquet_cycle_us=floquet_cycle_us, readout=readout,
+            detunings=saved.get("detunings"), saved_tomography=AttrDict()))
+        if "calibration_self_returns" in saved:
+            calibration = AttrDict(dict(
+                mode_labels=data.mode_labels, hardware=AttrDict(dict(floquet_cycle_us=floquet_cycle_us)),
+                results=[AttrDict(dict(occupation=list(o), physical_cycles=np.array([0]),
+                                       complex_return=np.array([value])))
+                         for o, value in zip(self.occupations, saved["calibration_self_returns"])]))
+            data.update(analyze_propagator_dynamics(
+                data, calibration, floquet_cycle_us,
+                finite_difference_cycles=attrs.get("finite_difference_cycles"),
+                eigenphase_cycle=attrs.get("eigenphase_cycle")))
+            for name, key_path in cls.TOMOGRAPHY_KEYS.items():
+                if name in saved:
+                    check(path, name, _get(data, key_path), saved[name])
+        else:
+            data.saved_tomography.update({name: saved[name] for name in cls.TOMOGRAPHY_KEYS
+                                          if name in saved})
+        self.data = data
         return self
 
     @staticmethod
     def rebuild_settings(saved):
-        """-> {} for a file without the tomography (``tools/rebuild_assembled.py``). The
-        tomography options (finite-difference cycles) are not all in the file, so a file with
-        the tomography is refused."""
-        if saved.data.saved_tomography:
-            raise ValueError("the tomography options are not all in the file; rebuild by hand")
-        return {}
+        """-> the ``analyze()`` keywords that made a saved file (``tools/rebuild_assembled.py``).
+        Files written before 2026-12-09 do not record the finite-difference cycles; the
+        default ([0, s, 2s] of the acquired cycles) is what made them, as every one has
+        q = [0, s, 2s]."""
+        attrs = saved.attrs
+        settings = {}
+        if "eigenphase_cycle" in attrs:
+            settings["eigenphase_cycle"] = int(attrs["eigenphase_cycle"])
+        if "finite_difference_cycles" in attrs:
+            settings["finite_difference_cycles"] = [int(c) for c in attrs["finite_difference_cycles"]]
+        return settings
 
     def stage_figures(self):
         """-> [(name, caption, figure)] of the stages in ``data`` (vault notes)."""
@@ -463,6 +494,22 @@ class MBRHamTomoExperiment(AssembledExperiment):
         size = len(self.occupations)
         text = (f"{size} x {size} matrices at q = {', '.join(str(c) for c in self.cycles)} Floquet "
                 f"cycles, Floquet cycle {self.data.floquet_cycle_us:.4f} us.")
-        if self.data.get("saved_tomography"):
-            text += " The tomography arrays are as saved (not drawn: they need the calibration set)."
+        if "eigenphase" in self.data:
+            fd = self.data.finite_difference
+            text += (f" Tomography: endpoint normalization by the calibration's q = 0 self-returns; "
+                     f"eigenphase at q = {self.data.eigenphase.cycle}"
+                     + (f", finite difference at q = {list(map(int, fd.cycles))}" if fd is not None else "")
+                     + ".")
+        elif self.data.get("saved_tomography"):
+            text += " The tomography arrays are as saved (not drawn: the file has no calibration self-returns)."
         return text
+
+
+def _get(data, path):
+    """-> data[path[0]][path[1]]..., or None if a level is None."""
+    value = data
+    for key in path:
+        if value is None:
+            return None
+        value = value[key]
+    return value

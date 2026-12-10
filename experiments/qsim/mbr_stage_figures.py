@@ -600,44 +600,130 @@ def _ham_tomo_part(expt, index):
         occupations=data.occupations, readout=readout, raw_matrix=data.raw_matrices[index]))))
 
 
-def star_propagator(couplings_MHz, cycles, floquet_cycle_us):
-    """-> |exp(-i 2 pi H t)| at t = q T_cycle for each q, with H the N = 1 star Hamiltonian at
-    zero detuning: the M1 mode coupled to each storage mode by g_k (MHz), in the basis (M1,
-    storages...)."""
+def theory_hamiltonian(data):
+    """-> (H in MHz in the basis of ``data.occupations``, its eigenenergies) of the fixed-N
+    Hamiltonian (``theory.qsim.central_boson.fixed_n_hamiltonian``) with the saved couplings,
+    detunings (0 if not saved) and M1 Kerr; None if the couplings are not saved, or if N > 1
+    and the Kerr is not saved."""
+    from theory.qsim.central_boson import fixed_n_hamiltonian
+
+    occupations = [tuple(int(n) for n in o) for o in data.occupations]
+    photons, modes = sum(occupations[0]), len(occupations[0])
+    hardware = data.hardware
+    kerr = hardware.get("physical_kerr_MHz")
+    if hardware.get("couplings_MHz") is None or (kerr is None and photons > 1):
+        return None
+    detunings = data.get("detunings")
+    detunings = np.zeros(modes - 1) if detunings is None else np.asarray(detunings, dtype=float)
+    theory = fixed_n_hamiltonian(photons, modes, detunings, np.asarray(hardware.couplings_MHz, dtype=float),
+                                 float(kerr or 0.), diagonalize=False)
+    order = [theory.fock_index[o] for o in occupations]
+    hamiltonian = np.asarray(theory.hamiltonian_MHz)[np.ix_(order, order)]
+    return hamiltonian, np.linalg.eigvalsh(hamiltonian)
+
+
+def theory_propagator(hamiltonian_MHz, cycles, floquet_cycle_us):
+    """-> |exp(-i 2 pi H t)| at t = q T_cycle for each q (H in MHz, t in us)."""
     from scipy.linalg import expm
 
-    couplings = np.asarray(couplings_MHz, dtype=float)
-    size = len(couplings) + 1
-    hamiltonian = np.zeros((size, size))
-    hamiltonian[0, 1:] = hamiltonian[1:, 0] = couplings
-    return np.stack([np.abs(expm(-2j * np.pi * hamiltonian * q * floquet_cycle_us)) for q in cycles])
+    return np.stack([np.abs(expm(-2j * np.pi * np.asarray(hamiltonian_MHz) * q * floquet_cycle_us))
+                     for q in cycles])
 
 
 def figure_ham_tomo_theory(expt):
-    """T3: |M_q| measured, divided by the diagonal contrast of M_0, against the N = 1 star
-    propagator at zero detuning, per cycle count."""
+    """T3: |M_q| measured, divided by the diagonal contrast of M_0, against the theory
+    propagator, per cycle count."""
     data = expt.data
     cycles = [int(c) for c in data.cycles]
-    labels = list(data.mode_labels)
-    theory = star_propagator(data.hardware.couplings_MHz, cycles, data.floquet_cycle_us)
-    contrast = np.abs(np.diag(data.raw_matrices[cycles.index(0)])) if 0 in cycles else None
-    figure, axes = plt.subplots(2, len(cycles), squeeze=False, figsize=(3.6 * len(cycles) + 1, 6.4),
+    hamiltonian, _ = theory_hamiltonian(data)
+    theory = theory_propagator(hamiltonian, cycles, data.floquet_cycle_us)
+    contrast = np.abs(np.diag(data.raw_matrices[cycles.index(0)]))
+    size = len(data.occupations)
+    labels = (list(data.mode_labels) if all(sum(o) == 1 for o in data.occupations)
+              else [_occupation_label(o) for o in data.occupations])
+    figure, axes = plt.subplots(2, len(cycles), squeeze=False,
+                                figsize=(min(3.6, 0.25 * size + 2.4) * len(cycles) + 1,
+                                         2 * min(3.2, 0.25 * size + 2.) + 0.6),
                                 constrained_layout=True)
     for column, q in enumerate(cycles):
-        measured = np.abs(data.raw_matrices[column])
-        if contrast is not None:
-            measured = measured / np.sqrt(np.outer(contrast, contrast))
+        measured = np.abs(data.raw_matrices[column]) / np.sqrt(np.outer(contrast, contrast))
         for row, (values, name) in enumerate(((measured, "measured"), (theory[column], "theory"))):
             axis = axes[row, column]
             image = axis.imshow(values, origin="upper", cmap="magma", vmin=0., vmax=1.)
             axis.set_title(f"q = {q}: {name}", fontsize=9)
-            axis.set_xticks(range(len(labels)), labels, fontsize=7)
-            axis.set_yticks(range(len(labels)), labels, fontsize=7)
-            for (j, i), value in np.ndenumerate(values):
-                axis.text(i, j, f"{value:.2f}", ha="center", va="center", color="cyan", fontsize=6)
+            fontsize = 7 if size <= 6 else 4
+            axis.set_xticks(range(size), labels, fontsize=fontsize, rotation=90 if size > 6 else 0)
+            axis.set_yticks(range(size), labels, fontsize=fontsize)
+            if size <= 6:
+                for (j, i), value in np.ndenumerate(values):
+                    axis.text(i, j, f"{value:.2f}", ha="center", va="center", color="cyan", fontsize=6)
     figure.colorbar(image, ax=axes, shrink=0.6)
-    plot_style.suptitle(figure, "|M_q| / sqrt(|M0_ii| |M0_jj|) against |exp(-i H q T)|, N = 1 star "
-                                "Hamiltonian at zero detuning")
+    plot_style.suptitle(figure, "|M_q| / sqrt(|M0_ii| |M0_jj|) against |exp(-i H q T)| of the "
+                                "fixed-N Hamiltonian")
+    return figure
+
+
+def figure_endpoint(expt):
+    """T4: the endpoint normalization. |M_0| after it, against the identity, and the diagonal of
+    M_0 against the calibration's q = 0 self-returns in the IQ plane."""
+    data = expt.data
+    cycles = [int(c) for c in data.cycles]
+    normalized = data.endpoint_normalized_matrices[cycles.index(0)]
+    labels = [_occupation_label(o) for o in data.occupations]
+    size = len(labels)
+    figure, axes = plt.subplots(1, 2, figsize=(11, 4.8), constrained_layout=True)
+    image = axes[0].imshow(np.abs(normalized), origin="upper", cmap="magma", vmin=0.)
+    fontsize = 7 if size <= 6 else 4
+    axes[0].set_xticks(range(size), labels, fontsize=fontsize, rotation=90)
+    axes[0].set_yticks(range(size), labels, fontsize=fontsize)
+    axes[0].set(title="|M_0| / sqrt(c_i c_j) (ideal: identity)", xlabel="encoder i", ylabel="decoder j")
+    figure.colorbar(image, ax=axes[0], shrink=0.8)
+    diagonal, self_returns = np.diag(data.matrices[cycles.index(0)]), data.calibration_self_returns
+    axes[1].plot(self_returns.real, self_returns.imag, "o", mfc="none", color=THEORY, label="calibration c_i (q = 0)")
+    axes[1].plot(diagonal.real, diagonal.imag, ".", color=MEASURED, label="diagonal of M_0")
+    for c, d in zip(self_returns, diagonal):
+        axes[1].plot([c.real, d.real], [c.imag, d.imag], color=plot_style.MUTED, lw=0.6)
+    axes[1].axhline(0, color=plot_style.GRID, lw=0.6)
+    axes[1].axvline(0, color=plot_style.GRID, lw=0.6)
+    axes[1].set_aspect("equal", adjustable="datalim")
+    axes[1].set(xlabel="Re", ylabel="Im", title="same-occupation return at q = 0")
+    axes[1].legend(fontsize=7)
+    plot_style.suptitle(figure, f"Endpoint normalization: identity residual "
+                                f"{data.endpoint_normalized_zero_cycle_identity_residual:.3g}, calibration "
+                                f"mismatch {data.calibration_diagonal_relative_mismatch:.3g}, "
+                                f"cond(M_0) = {data.zero_cycle_condition_number:.3g}")
+    return figure
+
+
+def figure_tomography_spectrum(expt):
+    """T5: the eigenfrequencies of the eigenphase and the finite-difference estimates against
+    the theory levels, and the radii of the eigenphase eigenvalues."""
+    data = expt.data
+    eigenphase, fd = data.eigenphase, data.finite_difference
+    limit = 0.5 * eigenphase.alias_period_MHz
+    theory = theory_hamiltonian(data)
+    index = np.arange(len(data.occupations))
+    figure, axes = plt.subplots(1, 2, figsize=(11, 4.4), constrained_layout=True,
+                                gridspec_kw=dict(width_ratios=(2, 1)))
+    if theory is not None:
+        axes[0].plot(index, 1e3 * np.sort(theory[1]), "_", color=THEORY, ms=14, mew=2, label="theory")
+        axes[0].plot(index, 1e3 * np.sort(folded(theory[1], limit)), "o", mfc="none", color=THEORY,
+                     ms=5, label=f"theory, folded into +-{1e3 * limit:.0f} kHz")
+    axes[0].plot(index, 1e3 * np.sort(eigenphase.eigenfrequencies_MHz), ".", color=MEASURED, ms=8,
+                 label=f"eigenphase, q = {eigenphase.cycle}")
+    if fd is not None:
+        axes[0].plot(index, 1e3 * np.sort(fd.eigenfrequencies_MHz), "x", color=plot_style.CATEGORICAL[2],
+                     label=f"finite difference, q = {list(map(int, fd.cycles))}")
+    axes[0].set(xlabel="level index (sorted)", ylabel="E/h (kHz)", title="eigenfrequencies")
+    axes[0].legend(fontsize=7)
+    axes[1].plot(index, np.sort(eigenphase.pole_radii), ".", color=MEASURED, ms=8)
+    axes[1].axhline(1., color=THEORY, lw=1, label="unitary")
+    axes[1].set(xlabel="level index (sorted)", ylabel="|lambda|", title="eigenphase eigenvalue radii")
+    axes[1].legend(fontsize=7)
+    text = f"Spectrum from the tomography; eigenphase alias period {1e3 * eigenphase.alias_period_MHz:.0f} kHz"
+    if fd is not None:
+        text += f"; semigroup residual {fd.semigroup_relative_residual:.3g}"
+    plot_style.suptitle(figure, text)
     return figure
 
 
@@ -647,10 +733,20 @@ HAM_TOMO_CAPTIONS = dict(
         r" At $q = 0$ the ideal matrix is the identity; the diagonal contrast below 1 is the "
         r"readout and path loss.", r" At $q = 0$ the ideal matrix is the identity."),
     theory=r"$|M_q|$ divided by the diagonal contrast of $M_0$, $\sqrt{|M_{0,ii}||M_{0,jj}|}$, "
-           r"against $|e^{-i 2\pi H q T_\mathrm{cycle}}|$ with $H$ the $N = 1$ star Hamiltonian "
-           r"(M1 coupled to each storage mode by $g_k$) at zero detuning. The detunings are not "
-           r"in it.",
-    display=r"`display()` of the class: $|M_q|$ of each cycle count.",
+           r"against $|e^{-i 2\pi H q T_\mathrm{cycle}}|$ with $H$ the fixed-$N$ Hamiltonian of the "
+           r"saved couplings, detunings (0 if not saved) and M1 Kerr. The magnitudes do not depend "
+           r"on fixed phases of the encoders and decoders.",
+    endpoint=r"The endpoint normalization of the tomography: $M_q/\sqrt{c_i c_j}$ with $c_i$ the "
+             r"$q = 0$ self-return of occupation $i$ in the calibration set. Left: $|M_0|$ after it "
+             r"(ideal: the identity). Right: $c_i$ against the diagonal of $M_0$ (the same return, "
+             r"measured in another batch).",
+    spectrum=r"The eigenfrequencies of the tomography: the eigenphase estimate (generalized "
+             r"eigenvalues of $M_s$ against $M_0$, folded into half the alias period) and the "
+             r"finite difference $H \approx (i/2\pi)(-3M_0 + 4M_s - M_{2s})/(2sT)$ of $[0, s, 2s]$, "
+             r"against the levels of the fixed-$N$ Hamiltonian, also folded. Right: the radii "
+             r"$|\lambda|$ (1 for unitary evolution without loss).",
+    display=r"`display()` of the class: $|M_q|$ of each cycle count"
+            r" (endpoint normalized if there is a tomography) and its spectrum.",
 )
 
 
@@ -665,7 +761,10 @@ def ham_tomo_stage_figures(expt):
         for index in range(len(data.cycles)):
             part = _ham_tomo_part(expt, index)
             results.append((f"matrix_q{part.cycle}", HAM_TOMO_CAPTIONS["matrix"], figure_ortho_matrix(part)))
-        if all(sum(o) == 1 for o in data.occupations) and data.hardware.couplings_MHz is not None:
+        if 0 in [int(c) for c in data.cycles] and theory_hamiltonian(data) is not None:
             results.append(("theory", HAM_TOMO_CAPTIONS["theory"], figure_ham_tomo_theory(expt)))
+        if "eigenphase" in data:
+            results.append(("endpoint", HAM_TOMO_CAPTIONS["endpoint"], figure_endpoint(expt)))
+            results.append(("spectrum", HAM_TOMO_CAPTIONS["spectrum"], figure_tomography_spectrum(expt)))
         results.append(("display", HAM_TOMO_CAPTIONS["display"], expt.display()))
     return results
