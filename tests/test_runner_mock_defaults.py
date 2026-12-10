@@ -12,7 +12,7 @@ An explicit argument from the caller still wins.
 The shared `station` fixture (tests/conftest.py) reports is_mock=True.
 Flip `station._is_mock` to get the non-mock defaults.
 
-Run:  pixi run python -m pytest tests/test_runner_mock_defaults.py -v
+Run:  uv run python -m pytest tests/test_runner_mock_defaults.py -v
 """
 from slab import AttrDict
 

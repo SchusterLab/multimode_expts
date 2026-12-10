@@ -3,10 +3,10 @@
 A characterization pin (see ``tests/notebook_asm_golden.py`` and
 ``docs/testing.md``): a failure says the pulses changed, not that they are
 wrong. If the change is intended, regenerate with
-``pixi run python -m tests.notebook_asm_golden`` in the same commit, and read
+``uv run python -m tests.notebook_asm_golden`` in the same commit, and read
 the diff.
 
-Run:  pixi run python -m pytest tests/test_notebook_asm_golden.py -v
+Run:  uv run python -m pytest tests/test_notebook_asm_golden.py -v
 """
 import difflib
 import re

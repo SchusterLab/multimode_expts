@@ -7,7 +7,7 @@ This script is used when setting up the job server on a new machine. It:
 3. Sets these snapshots as the "main" versions in the database
 
 The worker requires main config versions to be set in order to bootstrap
-its station. Without this initialization, `pixi run worker` will fail with
+its station. Without this initialization, `uv run mm-worker` will fail with
 an error about missing main config.
 
 The database and the version archive are at job_server/runtime_paths.py's paths:
@@ -16,10 +16,10 @@ checkout. Each machine runs this setup once.
 
 Usage:
     cd /path/to/multimode_expts
-    pixi run python -m job_server.setup_new_db
+    uv run python -m job_server.setup_new_db
 
     # Or with custom config directory:
-    pixi run python -m job_server.setup_new_db --config-dir /path/to/configs
+    uv run python -m job_server.setup_new_db --config-dir /path/to/configs
 """
 
 import argparse
@@ -86,7 +86,7 @@ def setup_main_configs(config_dir: Path, updated_by: str = "setup_new_db"):
         else:
             print(f"WARNING: {floquet_storage} not found, skipping")
 
-    print("\nDatabase initialized! You can now run: pixi run worker")
+    print("\nDatabase initialized! You can now run: uv run mm-worker")
 
 
 def main():

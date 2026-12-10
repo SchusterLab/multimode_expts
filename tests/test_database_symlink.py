@@ -5,7 +5,7 @@ the WAL beside the path it opens, so a connection through an unresolved link
 reads the main file without the main WAL: rows not yet checkpointed are
 missing, and the b-tree can look "malformed". `Database` resolves the path.
 
-Run:  pixi run python -m pytest tests/test_database_symlink.py -v
+Run:  uv run python -m pytest tests/test_database_symlink.py -v
 """
 import os
 

@@ -7,7 +7,7 @@ mock-acquired parts and on converted 7-1 data (``from_manifest``,
 ``analyze``, ``display``, ``save``; shapes and dtypes). The levels the old
 7-1 preview cells gave, saved in ``tests/data``, are the baseline.
 
-Run:  pixi run python -m pytest tests/test_mbr_disorder_ensemble.py -v
+Run:  uv run python -m pytest tests/test_mbr_disorder_ensemble.py -v
 """
 import json
 from math import comb

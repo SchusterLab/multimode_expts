@@ -1,9 +1,9 @@
 """Make, refresh and check the data set notes in the vault (docs/dataset_notes.md).
 
-    pixi run python tools/dataset_notes.py make <manifest> [<manifest> ...] --user Jonginn --project AGP [--key KEY]
-    pixi run python tools/dataset_notes.py refresh <key> [<key> ...]
-    pixi run python tools/dataset_notes.py check --project AGP [--folders 261111AGPlowKerr ...]
-    pixi run python tools/dataset_notes.py figures <key> [<key> ...]
+    uv run python tools/dataset_notes.py make <manifest> [<manifest> ...] --user Jonginn --project AGP [--key KEY]
+    uv run python tools/dataset_notes.py refresh <key> [<key> ...]
+    uv run python tools/dataset_notes.py check --project AGP [--folders 261111AGPlowKerr ...]
+    uv run python tools/dataset_notes.py figures <key> [<key> ...]
 
 ``figures`` loads the data set by its key, draws one figure per analysis stage
 (``stage_figures`` of its class; docs/qsim/dataset_stages.md) and writes them on the note, in a

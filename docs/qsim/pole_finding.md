@@ -333,7 +333,7 @@ merging and false poles change first. The choice of `r0` is open (section 10); `
 `analysis_notebooks/guan/pole_finding/report.py` (jupytext), laid out as a lab report: Method,
 Benchmark 1, 2, 3, 4, Summary. Each section is a few lines that call one `run_*_bench`. The
 Method section is rendered from the fitters' docstrings and settings, so the text cannot drift
-from what ran. Run headless: `pixi run pole-report --fitters A,B,E --size small`
+from what ran. Run headless: `uv run python tools/pole_report.py --fitters A,B,E --size small`
 (`tools/pole_report.py`; executes the notebook to HTML; `--registry` from phase 2).
 
 ### 8.2 Data set registry

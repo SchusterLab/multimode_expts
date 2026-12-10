@@ -9,9 +9,9 @@ assembled HDF5s to ``<experiment root>/assembled_data/``. At the end it prints,
 for each data set, the ``converted`` / ``manifest`` lines to paste into the
 catalog (the catalog is hand-commented YAML, so the script does not rewrite it).
 
-    pixi run python tools/convert_mbr_catalog.py --check            # resolve files and timing only
-    pixi run python tools/convert_mbr_catalog.py                    # every unconverted data set
-    pixi run python tools/convert_mbr_catalog.py sep10_full_K3p6_g29p2 august25_N3
+    uv run python tools/convert_mbr_catalog.py --check            # resolve files and timing only
+    uv run python tools/convert_mbr_catalog.py                    # every unconverted data set
+    uv run python tools/convert_mbr_catalog.py sep10_full_K3p6_g29p2 august25_N3
 
 Per-data-set behaviour that differs from the plain kinds lives in the blocks
 below: the disorder record (see ``disorder_record``) and the old section 7-2

@@ -25,7 +25,7 @@ imports section about why this file no longer fakes `qick`):
       bugs, useless for asserting on signal. That is a separate integration
       test, not a replacement for these.
 
-Run:  pixi run python -m pytest tests/test_characterization_runner.py -v
+Run:  uv run python -m pytest tests/test_characterization_runner.py -v
 """
 
 # =============================================================================

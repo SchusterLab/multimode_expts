@@ -14,8 +14,8 @@ mode, so the connection uses ``mode=ro`` and any write raises.
 
 Usage::
 
-    pixi run python tools/export_job_provenance.py JOB-20260815-00009 ... -o out.json
-    pixi run python tools/export_job_provenance.py --range 20260723 48 85 -o out.json
+    uv run python tools/export_job_provenance.py JOB-20260815-00009 ... -o out.json
+    uv run python tools/export_job_provenance.py --range 20260723 48 85 -o out.json
 
 TODO(spec 3.1): once the persistence layer stamps these into new HDF5 files,
 this export is only needed for pre-stamp data.

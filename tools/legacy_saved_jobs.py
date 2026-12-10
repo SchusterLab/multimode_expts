@@ -281,7 +281,7 @@ def resolve_timing(job_id, cfg, data, timing=None, record=None):
         f"Supply the historical values explicitly:\n"
         f"  timing=dict(floquet_cycle_us=..., m1s_pi_fracs=[...])\n"
         f"or re-export the sidecar on the acquisition workstation:\n"
-        f"  pixi run python tools/export_job_provenance.py --range ... "
+        f"  uv run python tools/export_job_provenance.py --range ... "
         f"-o tests/data/job_provenance.json")
 
 

@@ -2,21 +2,21 @@
 
 ## Installation
 
-[Install pixi](https://pixi.prefix.dev/latest/installation/) on your machine and `pixi install` to set up the environment.
-Then `pixi run jupyter lab` or set up a Jupyter kernel to allow VS Code to execute notebooks using the default pixi environmnet (LLMs can tell you how).
+[Install uv](https://docs.astral.sh/uv/getting-started/installation/) on your machine and run `uv sync` to set up the environment (`.venv`).
+It needs the qick repo beside this one (`../qick`). Then `uv run jupyter lab`, or select `.venv` as the Jupyter kernel in VS Code.
 
 ## Running
 
 On Pippin:
 
-- `pixi run infra status` shows the Pyro nameserver, the QICK daemon on the board, the job server and the worker.
-- `pixi run infra up` starts what is down, in that order. See `docs/infra_boot.md`.
+- `uv run mm-infra status` shows the Pyro nameserver, the QICK daemon on the board, the job server and the worker.
+- `uv run mm-infra up` starts what is down, in that order. See `docs/infra_boot.md`.
   The QICK daemon on the board is a systemd service now (`tools/board/README.md`), not a notebook.
 
 On Pippin or your own machine:
 
-- `pixi run [nameserver|server|worker]` to start each of them individually.
-- `pixi run monitor` to live-monitor the job queue (`-n 20` for more entries, `-u alice` to filter by user).
+- `uv run mm-nameserver`, `uv run mm-server`, `uv run mm-worker` to start each of them individually.
+- `uv run mm-monitor` to live-monitor the job queue (`-n 20` for more entries, `-u alice` to filter by user).
 
 You can pass the `--mock` option to the worker to use mock mode (use mock QICK and Yoko instead of real hardware and gitignored local folders instead of real D drive locations on BF5).
 

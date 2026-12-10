@@ -123,4 +123,4 @@ thin addition (`set_main_version` for each of the 4 IDs), kept opt-in.
   Multiple independent moving pointers, no merge — by design.
 
 Tests: `tests/test_branch_manager.py` (pytest, runs against a fake station, no
-hardware). Run with `pixi run python -m pytest tests/test_branch_manager.py -q`.
+hardware). Run with `uv run python -m pytest tests/test_branch_manager.py -q`.

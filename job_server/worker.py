@@ -731,7 +731,9 @@ class JobWorker:
 
 
 def main():
-    """Main entry point for the worker."""
+    """`uv run mm-worker`: the job worker."""
+    sys.stdout.reconfigure(line_buffering=True)  # output goes to a psmux pane at once
+    sys.stderr.reconfigure(line_buffering=True)
     parser = argparse.ArgumentParser(
         description="Job worker daemon for executing queued experiments"
     )

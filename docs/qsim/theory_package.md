@@ -59,7 +59,7 @@ Stated in `theory/qsim/central_boson.py` and kept by every module:
 - `theory/qsim/spectral_ensemble.py` (2026-11-19): spectral functions averaged over disorder
   patterns (`StarSetup`, `ensemble_spectra`, `zero_disorder_lines`, `positive_totals`,
   `disorder_proxy_comparison`). Moved from `analysis_notebooks/guan/agp/understanding/spectral_function.py`.
-- Tests of these live in `theory/qsim/tests/` (`pixi run pytest theory/qsim/tests`), apart from
+- Tests of these live in `theory/qsim/tests/` (`uv run pytest theory/qsim/tests`), apart from
   `tests/` while that suite is being reworked.
 - `fitting/qsim/agp.py`: `agp_kernel_weights` (exact for piecewise-linear data, optional local
   T1 compensation), `finite_time_agp`, `calibration_error_factors`, `fit_exponential_background`;

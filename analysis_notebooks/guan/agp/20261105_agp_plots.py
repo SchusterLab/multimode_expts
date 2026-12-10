@@ -7,9 +7,9 @@
 #       format_name: percent
 #       format_version: '1.3'
 #   kernelspec:
-#     display_name: Python (pixi env of cwd)
+#     display_name: Python (uv env of cwd)
 #     language: python
-#     name: pixi-cwd
+#     name: uv-cwd
 # ---
 
 # %% [markdown]# # AGP at high W: photon-number traces by direction (guan + Claude, 2026-11-05)

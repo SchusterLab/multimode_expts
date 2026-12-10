@@ -13,7 +13,7 @@ quality-concern sets kept and marked) and checks that every list it carries over
 identical to the JSON's. Kept for the record; after the run the JSON and the two
 markdown lists are deleted, so it will not run again unchanged.
 
-    pixi run python tools/build_mbr_dataset_catalog.py
+    uv run python tools/build_mbr_dataset_catalog.py
 """
 import json
 import re

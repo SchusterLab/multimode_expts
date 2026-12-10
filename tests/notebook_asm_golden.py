@@ -23,7 +23,7 @@ that it is right. Mock data is empty, so a value that a notebook takes from a
 fit (an accepted gain, say) is what the fit gives on empty data. Cells after
 a failing cell run with whatever the failure left behind.
 
-Regenerate with ``pixi run python -m tests.notebook_asm_golden``, and read
+Regenerate with ``uv run python -m tests.notebook_asm_golden``, and read
 the diff before committing it -- that diff is the review.
 """
 import argparse

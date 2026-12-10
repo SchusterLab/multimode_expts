@@ -145,7 +145,7 @@ def provenance_path():
     if not path.is_file():
         raise DataPathError(
             f"Provenance sidecar not found: {path}. Export it on the measurement PC with\n"
-            f"  pixi run python tools/export_job_provenance.py --range ... -o {path.name}")
+            f"  uv run python tools/export_job_provenance.py --range ... -o {path.name}")
     return path
 
 

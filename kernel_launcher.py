@@ -1,13 +1,9 @@
 """
-Kernel launcher for the multimode_expts pixi env.
+Kernel launcher for the multimode_expts venv (kernelspec `multimode-direct`).
 
-Two responsibilities:
+Its job: make message-mode interrupt actually work in VSCode-Jupyter on Windows.
+(Under pixi it also set the DLL search path of the conda env; a venv does not need that.)
 
-1. Add the pixi env's DLL directories to the Windows DLL search path so C
-   extensions (numpy, scipy, h5py, zmq) load without going through pixi.exe.
-   Without this the kernel hangs at startup.
-
-2. Make message-mode interrupt actually work in VSCode-Jupyter on Windows.
    ipykernel's default interrupt path on Windows is broken in two ways:
      a) `Kernel._send_interrupt_children` is a no-op (just logs an error).
      b) `interrupt_request` arriving on the shell channel waits for the
@@ -29,7 +25,6 @@ import time
 import _thread
 
 _repo_dir = os.path.dirname(os.path.abspath(__file__))
-pixi_env = os.path.join(_repo_dir, ".pixi", "envs", "default")
 _log_path = os.path.join(_repo_dir, "_kernel_launcher.log")
 
 
@@ -40,20 +35,6 @@ def _log(msg):
     except Exception:
         pass
 
-
-# 1. DLL search path setup — must happen before any C extension import.
-dll_dirs = [
-    os.path.join(pixi_env, "Library", "bin"),
-    os.path.join(pixi_env, "Library", "lib"),
-    os.path.join(pixi_env, "DLLs"),
-    pixi_env,
-]
-_dll_handles = []  # keep alive — GC removes them from search path
-for d in dll_dirs:
-    if os.path.isdir(d):
-        _dll_handles.append(os.add_dll_directory(d))
-        os.environ["PATH"] = d + os.pathsep + os.environ.get("PATH", "")
-os.environ["CONDA_PREFIX"] = pixi_env
 
 # Diagnostic log (overwrites previous log).
 try:
@@ -69,7 +50,7 @@ except Exception:
     pass
 
 
-# 2. Patches for ipykernel on Windows.
+# Patches for ipykernel on Windows.
 if os.name == "nt":
     from ipykernel.kernelbase import Kernel as _Kernel
 

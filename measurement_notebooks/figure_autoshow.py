@@ -18,7 +18,7 @@ in a browser tab instead of inline.
 Opt-in on a SHARED machine/account/CWD/env
 -------------------------------------------
 git is not the isolation boundary here (everyone runs kernels from the same dir
-in the same pixi env on the same Windows account). The boundary is *which kernel
+in the same venv on the same Windows account). The boundary is *which kernel
 this is*: :func:`enable_if_target` self-gates on the connection-file name, so a
 committed startup snippet -- ``figure_autoshow.enable_if_target("guan-meas")`` --
 can live in the shared IPython profile and stay completely inert for every other

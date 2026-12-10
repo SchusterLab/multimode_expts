@@ -167,19 +167,19 @@ pip install fastapi uvicorn sqlalchemy pydantic requests
 
 ```bash
 cd /path/to/multimode_expts
-pixi run python -m uvicorn job_server.server:app --host 0.0.0.0 --port 8000
+uv run python -m uvicorn job_server.server:app --host 0.0.0.0 --port 8000
 ```
 
 ### 3. Start the Worker
 
 **For testing (mock hardware):**
 ```bash
-pixi run python -m job_server.worker --mock
+uv run python -m job_server.worker --mock
 ```
 
 **For real hardware:**
 ```bash
-pixi run python -m job_server.worker
+uv run python -m job_server.worker
 ```
 
 ### 4. Monitor the Queue
@@ -187,7 +187,7 @@ pixi run python -m job_server.worker
 Live-monitor job history from the terminal:
 
 ```bash
-pixi run monitor
+uv run mm-monitor
 ```
 
 Options:
@@ -200,9 +200,9 @@ Options:
 Examples:
 
 ```bash
-pixi run monitor -n 20           # show 20 entries
-pixi run monitor -u guan         # only guan's jobs
-pixi run monitor -u guan -n 5    # combine both
+uv run mm-monitor -n 20           # show 20 entries
+uv run mm-monitor -u guan         # only guan's jobs
+uv run mm-monitor -u guan -n 5    # combine both
 ```
 
 ### 5. Web Dashboard

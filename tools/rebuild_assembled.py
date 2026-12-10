@@ -8,9 +8,9 @@ pippin first, then slab; the old file moves to ``assembled_data_old_<YYYYMMDD>/`
 not changed). The new file must load again with ``from_h5file``. For any class that has
 ``rebuild_settings``; the AGP ensemble scans have their own tool (``rebuild_ensemble_scans.py``).
 
-    pixi run python tools/rebuild_assembled.py --dry-run KEY...    # compare, write nothing
-    pixi run python tools/rebuild_assembled.py --local DIR KEY...  # write into DIR only (a check)
-    pixi run python tools/rebuild_assembled.py KEY...              # write in place
+    uv run python tools/rebuild_assembled.py --dry-run KEY...    # compare, write nothing
+    uv run python tools/rebuild_assembled.py --local DIR KEY...  # write into DIR only (a check)
+    uv run python tools/rebuild_assembled.py KEY...              # write in place
 
 A data set whose saved arrays the new analysis changes (more than TOLERANCE) is not written,
 unless ``--allow-changes``: a rebuild adds stages, it does not change results silently.

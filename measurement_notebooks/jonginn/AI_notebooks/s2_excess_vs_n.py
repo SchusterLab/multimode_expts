@@ -21,7 +21,7 @@
 # read S2, S3, S5, S7 at cycles 0..9, with the expt settings of JOB-20261209-00001 (only
 # `occupations`, `ro_stor` and `floquet_cycles` change). 4 short jobs. Coupler 0.15 mA, not changed.
 #
-# Run as a script (`pixi run python s2_excess_vs_n.py` in this folder) or cell by cell.
+# Run as a script (`uv run python s2_excess_vs_n.py` in this folder) or cell by cell.
 
 # %% Cell 1: station on the configs of the 12-08/09 walks
 from slab import AttrDict

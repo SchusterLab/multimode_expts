@@ -1,7 +1,7 @@
 """Run a qsim measurement notebook's code cells on a mock station.
 
-    pixi run python tools/dryrun_qsim_notebook.py measurement_notebooks/202609_qsim_migration/mbr.py
-    pixi run python tools/dryrun_qsim_notebook.py NOTEBOOK.py --config-set august_n3 --keep-mpm
+    uv run python tools/dryrun_qsim_notebook.py measurement_notebooks/202609_qsim_migration/mbr.py
+    uv run python tools/dryrun_qsim_notebook.py NOTEBOOK.py --config-set august_n3 --keep-mpm
 
 A development check, not a test and not the suite. ``tools/run_qsim_suite.py``
 runs measurement notebooks only on real hardware; this runs the same cells

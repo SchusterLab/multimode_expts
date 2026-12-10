@@ -26,7 +26,7 @@
 # 2. Fock 3 in M1, read S2, repeated. Does the fast pattern repeat with the same phase
 #    (deterministic dynamics), and is the cycle-0 excess the same?
 #
-# Run as a script (`pixi run python walk_s2_check.py` in this folder) or cell by cell.
+# Run as a script (`uv run python walk_s2_check.py` in this folder) or cell by cell.
 # About 5 min per job; 3 jobs.
 
 # %% Cell 1: station on the configs of the 12-08/09 walks

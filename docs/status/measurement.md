@@ -254,8 +254,8 @@ Cross-theme items and the branch rules are in `docs/STATUS.md`.
 | meas `dormant/` | moved-out or old code; loads, not maintained | none |
 
 How to check:
-- `pixi run pytest` (about 1500 tests);
-- `pixi run python tools/dryrun_qsim_notebook.py <measurement notebook> [--keep-going]` (mock
+- `uv run pytest` (about 1500 tests);
+- `uv run python tools/dryrun_qsim_notebook.py <measurement notebook> [--keep-going]` (mock
   station; `--keep-going` lists every failing cell);
 - the measurement suite (`--suite measurement --hardware`) needs the real device; first run
   2026-09-28 (see "What is next").

@@ -7,10 +7,10 @@ setlocal
 cd /d "%~dp0..\.."
 
 echo [start_service] repo root: %cd%
-echo [start_service] launching: pixi run python -m job_server.closed_loop.service %*
+echo [start_service] launching: uv run python -m job_server.closed_loop.service %*
 echo.
 
-pixi run python -m job_server.closed_loop.service %*
+uv run python -m job_server.closed_loop.service %*
 
 echo.
 echo [start_service] service exited (code %errorlevel%).

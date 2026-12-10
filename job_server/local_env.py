@@ -17,7 +17,7 @@ process. It is gitignored, so each checkout keeps its own.
 Precedence and format
 ---------------------
 The real environment always wins: a variable already set in ``os.environ`` is
-left alone, so ``MULTIMODE_BACKEND=index pixi run pytest`` and pytest's
+left alone, so ``MULTIMODE_BACKEND=index uv run pytest`` and pytest's
 ``monkeypatch.setenv`` still override the file. The file only fills gaps.
 
 Format is the common subset of the many ``.env`` dialects -- ``KEY=value``, one

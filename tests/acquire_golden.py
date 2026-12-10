@@ -25,7 +25,7 @@ with the lane errors of the plan (7.3); step 10E merged the drivers into one
 and fixed them (the multiparity count of ``QsimBaseExperiment``, the parity
 lane of ``SidebandAmpRabiExperiment``), and every driver now records
 ``cfg.read_num``. Nothing else changed. Regenerate with
-``pixi run python -m tests.acquire_golden`` and read the diff before committing
+``uv run python -m tests.acquire_golden`` and read the diff before committing
 it -- that diff is the review.
 """
 import contextlib

@@ -18,7 +18,7 @@ scratchpad and was lost at a session restart.
   (option `--port`). Read the token from it; **never print or log the token**.
 - `list`: the server sessions (name, kernel id, state, connections, path).
 - `start --name <n> --dir <checkout dir>`: `POST /api/sessions` with `path=<dir rel. to
-  root>/<n>`, `type=console`, `kernel.name=pixi-cwd` (same as nvim `kernels.lua` `M.start`), then
+  root>/<n>`, `type=console`, `kernel.name=uv-cwd` (same as nvim `kernels.lua` `M.start`), then
   wait until the kernel answers. For an analysis kernel or a kernel for a long job.
 - `run --kernel <n>` with one of: `--script X.py --cell <index | title prefix>`, `--file F.py`,
   `--code "..."`. Cells: jupytext percent format (`# %%` markers; `[markdown]` cells skipped).

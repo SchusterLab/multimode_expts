@@ -23,9 +23,9 @@ Modes
 
 Invocations
 -----------
-    pixi run python -m job_server.closed_loop.batch_runner once
-    pixi run python -m job_server.closed_loop.batch_runner once --zip <path>
-    pixi run python -m job_server.closed_loop.batch_runner once --mode hw \
+    uv run python -m job_server.closed_loop.batch_runner once
+    uv run python -m job_server.closed_loop.batch_runner once --zip <path>
+    uv run python -m job_server.closed_loop.batch_runner once --mode hw \
         --hardware-config CFG-HW-...  --storage-man-file CFG-M1-...
 """
 from __future__ import annotations

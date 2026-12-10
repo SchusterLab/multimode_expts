@@ -15,7 +15,7 @@ running. This service connects to the queue server as a client.
 
 Run it
 ------
-    pixi run python -m job_server.closed_loop.service \
+    uv run python -m job_server.closed_loop.service \
         --hardware-config CFG-HW-20260515-00021 \
         --storage-man-file CFG-M1-20260513-00023
 

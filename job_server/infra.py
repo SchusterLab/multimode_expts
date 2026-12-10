@@ -1,22 +1,22 @@
 """Start, check and stop the measurement infrastructure on pippin, in order.
 
-    pixi run infra status                 one line per piece; exit code 0 only if all are up
-    pixi run infra up                     start what is not up, in order, and wait for each
-    pixi run infra restart worker         (or server, nameserver, board)
-    pixi run infra stop worker            (or server, nameserver, board)
-    pixi run infra board fw v2            start of a v2 slot: stop the worker, v2 on the board and
+    uv run mm-infra status                 one line per piece; exit code 0 only if all are up
+    uv run mm-infra up                     start what is not up, in order, and wait for each
+    uv run mm-infra restart worker         (or server, nameserver, board)
+    uv run mm-infra stop worker            (or server, nameserver, board)
+    uv run mm-infra board fw v2            start of a v2 slot: stop the worker, v2 on the board and
                                           in C:/python/qick
-    pixi run infra board fw v1            end of the slot: v1 on the board and in C:/python/qick,
+    uv run mm-infra board fw v1            end of the slot: v1 on the board and in C:/python/qick,
                                           then `up` (starts the worker again)
-    pixi run infra board log              last lines of the board daemon log
+    uv run mm-infra board log              last lines of the board daemon log
 
 The pieces, in start order:
 
-1. nameserver  Pyro nameserver, port 9090 (`pixi run nameserver`)
+1. nameserver  Pyro nameserver, port 9090 (`uv run mm-nameserver`)
 2. board       QICK daemon on the RFSoC (systemd `qick-daemon`, see tools/board/README.md);
                it registers Qick101 on the nameserver
-3. server      job server (FastAPI), 127.0.0.1:8000 (`pixi run server`)
-4. worker      job worker (`pixi run worker`); it renews its Qick101 proxy before each job
+3. server      job server (FastAPI), 127.0.0.1:8000 (`uv run mm-server`)
+4. worker      job worker (`uv run mm-worker`); it renews its Qick101 proxy before each job
                (`MultimodeStation.refresh_soc_proxy`), so a board restart needs no worker restart
 
 `up` starts each missing piece on pippin in its own detached psmux session (mm-nameserver,
@@ -56,7 +56,7 @@ WORKER_LOCK = worker_lock()
 BOARD_SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "rfsoc"]
 PIECES = ["nameserver", "board", "server", "worker"]
 SESSIONS = {"nameserver": "mm-nameserver", "server": "mm-server", "worker": "mm-worker"}
-PIXI_TASKS = {"nameserver": "nameserver", "server": "server", "worker": "worker"}
+ENTRY_POINTS = {"nameserver": "mm-nameserver", "server": "mm-server", "worker": "mm-worker"}
 WAIT_S = {"nameserver": 30, "board": 120, "server": 60, "worker": 90}
 QICK_REPO = REPO.parent / "qick"
 QICK_COMMITS = {"v1": "645f8905cc51cfa335c530d1cfc432fb1740c006",  # qick 0.2.291
@@ -174,7 +174,7 @@ def start_local(piece):
     session = SESSIONS[piece]
     if psmux("has-session", "-t", session).returncode == 0:
         psmux("kill-session", "-t", session)  # a leftover session whose process has exited
-    cmd = f"Set-Location '{REPO}'; pixi run {PIXI_TASKS[piece]}"
+    cmd = f"Set-Location '{REPO}'; uv run {ENTRY_POINTS[piece]}"
     r = psmux("new-session", "-d", "-s", session, "--", "pwsh", "-NoLogo", "-NoExit", "-Command", cmd)
     if r.returncode != 0:
         sys.exit(f"psmux could not start {session}: {r.stderr.strip()}")
@@ -227,9 +227,9 @@ def terminate(pids, what, session=None):
         try:
             p = psutil.Process(pid)
             procs.append(p)
-            parent = p.parent()  # the `pixi run` wrapper, if any
+            parent = p.parent()  # the launcher (`uv run` / the mm-* .exe), if any
             p.terminate()
-            if parent and parent.name().lower().startswith("pixi"):
+            if parent and parent.name().lower().startswith(("uv", "mm-")):
                 procs.append(parent)
                 parent.terminate()
         except psutil.NoSuchProcess:
@@ -291,7 +291,7 @@ def set_firmware(fw):
     if fw == "v1":
         up()
         sys.exit(status())
-    print("  the worker stays stopped while the board is on v2. At the end: pixi run infra board fw v1")
+    print("  the worker stays stopped while the board is on v2. At the end: uv run mm-infra board fw v1")
 
 
 def up():

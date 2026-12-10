@@ -39,7 +39,7 @@ Until 2026-12-09 the config archive was in the checkout (`configs\versions`) and
 - Do not trust the result in the Task Scheduler: it shows 0 even when a run fails.
 - The full log of each run is in `C:\python\backup_logs\` (kept 90 days). If the script fails
   before it writes its log, the error is in `C:\python\backup_logs\task_output.log`.
-- `pixi run python tools/backup_to_nas.py --dry-run` lists what the next run would copy.
+- `uv run python tools/backup_to_nas.py --dry-run` lists what the next run would copy.
 
 ## How to restore
 

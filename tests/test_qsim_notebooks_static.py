@@ -16,7 +16,7 @@ What this does not check: that a call's arguments still match a changed
 signature, or anything at run time. The pytest mock acquisition tests and a
 hardware run cover those.
 
-Run:  pixi run python -m pytest tests/test_qsim_notebooks_static.py -v
+Run:  uv run python -m pytest tests/test_qsim_notebooks_static.py -v
 """
 import ast
 import importlib
@@ -72,10 +72,10 @@ def test_notebook_imports_resolve(path):
 
 
 def test_notebooks_have_no_undefined_names():
-    """ruff F821. ruff is a project dependency, so `pixi run` has it."""
+    """ruff F821. ruff is a project dependency, so `uv run` has it."""
     ruff = shutil.which("ruff")
     if ruff is None:
-        pytest.skip("ruff is not on PATH; run through `pixi run pytest`")
+        pytest.skip("ruff is not on PATH; run through `uv run pytest`")
     result = subprocess.run(
         [ruff, "check", "--select", "F821", "--output-format", "concise",
          *map(str, NOTEBOOKS)],

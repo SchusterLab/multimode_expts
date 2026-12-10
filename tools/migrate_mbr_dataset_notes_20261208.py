@@ -1,9 +1,9 @@
 """One-off, 2026-12-08: vault notes for the 25 MBR data sets of analysis_notebooks/datasets/mbr_datasets.yaml.
 
-    pixi run python tools/migrate_mbr_dataset_notes_20261208.py              # dry run: print, write nothing
-    pixi run python tools/migrate_mbr_dataset_notes_20261208.py --write      # write the missing notes
-    pixi run python tools/migrate_mbr_dataset_notes_20261208.py --vault DIR  # another vault root (a test copy)
-    pixi run python tools/migrate_mbr_dataset_notes_20261208.py --fill [--write]  # add missing properties
+    uv run python tools/migrate_mbr_dataset_notes_20261208.py              # dry run: print, write nothing
+    uv run python tools/migrate_mbr_dataset_notes_20261208.py --write      # write the missing notes
+    uv run python tools/migrate_mbr_dataset_notes_20261208.py --vault DIR  # another vault root (a test copy)
+    uv run python tools/migrate_mbr_dataset_notes_20261208.py --fill [--write]  # add missing properties
 
 Run from the repo root. Spec: docs/dataset_notes.md ("MBR notes"). Record:
 docs/log/2026-12-08_mbr-dataset-notes.md.

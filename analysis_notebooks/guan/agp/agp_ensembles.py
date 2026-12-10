@@ -8,9 +8,9 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.3
 #   kernelspec:
-#     display_name: pixi-cwd
+#     display_name: uv-cwd
 #     language: python
-#     name: pixi-cwd
+#     name: uv-cwd
 # ---
 
 # %% [markdown]

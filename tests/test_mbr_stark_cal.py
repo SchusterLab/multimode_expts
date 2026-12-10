@@ -13,7 +13,7 @@ shape and dtype. The numbers are pinned separately by
   September N=3 calibration, through ``tools/migrate_mbr_jobs.py``),
   construct, ``from_manifest``, ``analyze``, ``display`` and ``save`` finish.
 
-Run:  pixi run python -m pytest tests/test_mbr_stark_cal.py -v
+Run:  uv run python -m pytest tests/test_mbr_stark_cal.py -v
 """
 import json
 from pathlib import Path

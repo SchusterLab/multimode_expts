@@ -436,7 +436,7 @@ class MultimodeStation:
         except Pyro4.errors.NamingError as e:
             raise RuntimeError(
                 f"{alias} is not on the Pyro nameserver: the board daemon is not running "
-                f"(`pixi run infra status`; board: `systemctl status qick-daemon`)."
+                f"(`uv run mm-infra status`; board: `systemctl status qick-daemon`)."
             ) from e
         old = self.im.get(alias)
         if old is not None and str(old._pyroUri) == str(uri):

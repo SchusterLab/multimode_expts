@@ -24,7 +24,7 @@ jobs as excited-state probabilities, and the q = 0 self-returns into
 synthetic `MBRStarkCalExperiment` jobs, so the whole path from job data to
 tomography runs.
 
-Run:  pixi run python -m pytest tests/test_propagator_dynamics.py -v
+Run:  uv run python -m pytest tests/test_propagator_dynamics.py -v
 """
 from itertools import product
 from types import SimpleNamespace

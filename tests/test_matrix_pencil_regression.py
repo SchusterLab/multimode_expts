@@ -8,7 +8,7 @@ commit f57c202, before its settings were rewritten, for each setting variant
 in ``VARIANTS``. The rewrite had to reproduce them to the last bits.
 
 To re-bless after a deliberate change of results:
-    MBR_GOLDEN_BLESS=1 pixi run pytest tests/test_matrix_pencil_regression.py
+    MBR_GOLDEN_BLESS=1 uv run pytest tests/test_matrix_pencil_regression.py
 """
 import os
 from pathlib import Path

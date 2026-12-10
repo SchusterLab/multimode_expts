@@ -23,7 +23,7 @@
 # (`survey_sep10.py`, folder `SURVEY` below); nothing is fitted here.
 #
 # The page and its figures go to the lab vault (`VAULT` below), where guan reads and comments.
-# Run as a script to rebuild the page: `pixi run python analysis_notebooks/guan/pole_finding/views_sep10.py`.
+# Run as a script to rebuild the page: `uv run python analysis_notebooks/guan/pole_finding/views_sep10.py`.
 
 # %%
 import pickle

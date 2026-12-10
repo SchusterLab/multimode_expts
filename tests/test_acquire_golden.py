@@ -5,10 +5,10 @@ A characterization pin (see ``tests/acquire_golden.py``): a failure says a
 driver changed how many readouts it asks for, the order of its sweep points,
 or which lane lands where; not that the change is wrong. If it is intended
 (the plan's 7.3 lists the expected ones), regenerate with
-``pixi run python -m tests.acquire_golden`` in the same commit, and read the
+``uv run python -m tests.acquire_golden`` in the same commit, and read the
 diff.
 
-Run:  pixi run python -m pytest tests/test_acquire_golden.py -v
+Run:  uv run python -m pytest tests/test_acquire_golden.py -v
 """
 import json
 
@@ -29,7 +29,7 @@ def recorded(tmp_path_factory):
 def test_every_case_is_pinned():
     assert sorted(golden.read()) == sorted(KEYS), (
         "the golden and CASES differ: regenerate with "
-        "`pixi run python -m tests.acquire_golden` and commit the change on purpose")
+        "`uv run python -m tests.acquire_golden` and commit the change on purpose")
 
 
 @pytest.mark.parametrize("key", KEYS)
@@ -42,4 +42,4 @@ def test_driver_matches_golden(recorded, key):
     for part in ("builds", "read_num", "data"):
         assert now[part] == pinned[part], (
             f"{key}: '{part}' differs from the golden. If intended, regenerate with "
-            f"`pixi run python -m tests.acquire_golden` and review the diff.")
+            f"`uv run python -m tests.acquire_golden` and review the diff.")

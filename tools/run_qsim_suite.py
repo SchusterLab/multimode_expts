@@ -1,9 +1,9 @@
 """Run the qsim migration notebooks top to bottom, as the refactor's test suite.
 
-    pixi run python tools/run_qsim_suite.py --hardware
-    pixi run python tools/run_qsim_suite.py --hardware --only mbr
-    pixi run python tools/run_qsim_suite.py --suite analysis
-    pixi run python tools/run_qsim_suite.py --list
+    uv run python tools/run_qsim_suite.py --hardware
+    uv run python tools/run_qsim_suite.py --hardware --only mbr
+    uv run python tools/run_qsim_suite.py --suite analysis
+    uv run python tools/run_qsim_suite.py --list
 
 Each notebook is executed in a fresh kernel and saved as an executed
 ``.ipynb`` with its plots, under ``--out``. Judge a run by opening those;

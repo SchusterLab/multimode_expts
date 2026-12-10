@@ -20,9 +20,9 @@ All emitted parameters are in MHz (f = ω/2π), straight from the config fields:
 
 Usage
 -----
-    pixi run python -m job_server.closed_loop.gen_device_parameters            # write to mailbox
-    pixi run python -m job_server.closed_loop.gen_device_parameters --stdout   # preview only
-    pixi run python -m job_server.closed_loop.gen_device_parameters \
+    uv run python -m job_server.closed_loop.gen_device_parameters            # write to mailbox
+    uv run python -m job_server.closed_loop.gen_device_parameters --stdout   # preview only
+    uv run python -m job_server.closed_loop.gen_device_parameters \
         --hardware-config CFG-HW-20260619-00053   # pin a specific version
 """
 from __future__ import annotations
@@ -77,7 +77,7 @@ def render(cfg: dict, version_id: str, *, qubit: int, man_mode_no: int) -> str:
     return f"""# Device parameters for optimal-control pulse design
 
 **Auto-generated from `{version_id}` on {today}** — do not hand-edit; rerun
-`pixi run python -m job_server.closed_loop.gen_device_parameters` after a
+`uv run python -m job_server.closed_loop.gen_device_parameters` after a
 recalibration. Source of truth is the multimode QPU's main hardware config (the
 same one the mailbox runner plays your pulses against). Values for qubit {qubit},
 manipulate mode {man_mode_no}.

@@ -9,8 +9,8 @@ are rewritten to the modules the names live in now.
 In ``.ipynb`` files the code cells change as whole words (they may hold IPython
 magics that the tokenizer rejects), comments included.
 
-    pixi run python tools/rename_program_tree.py PATH ...          # report
-    pixi run python tools/rename_program_tree.py --write PATH ...  # change the files
+    uv run python tools/rename_program_tree.py PATH ...          # report
+    uv run python tools/rename_program_tree.py --write PATH ...  # change the files
 
 A reference the tool cannot rewrite (an attribute path through the deleted
 module, such as ``meas.qsim.dark_base.X``) is reported, not changed.

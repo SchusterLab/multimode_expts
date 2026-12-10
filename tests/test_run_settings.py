@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """The `RunSettings` the qsim notebooks read, and the suite driver's cell filtering.
 
-Run:  pixi run pytest tests/test_run_settings.py -v
+Run:  uv run pytest tests/test_run_settings.py -v
 """
 import jupytext
 import pytest

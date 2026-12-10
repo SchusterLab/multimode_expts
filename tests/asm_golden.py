@@ -32,7 +32,7 @@ phase [180, 90]). Keys are ``{set}__{product}__{job}``, the products of
 per-stage keys in redesign step 6, each checked byte-identical to the old
 golden of the same pulses first (see that commit message).
 
-Regenerate with ``pixi run python -m tests.asm_golden``, and read the diff
+Regenerate with ``uv run python -m tests.asm_golden``, and read the diff
 before committing it -- that diff is the review.
 """
 import gzip

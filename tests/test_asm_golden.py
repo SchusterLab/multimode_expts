@@ -26,7 +26,7 @@ EXPECTED_KEY_COUNT = 20
 def test_every_pinned_program_is_covered():
     assert len(KEYS) == EXPECTED_KEY_COUNT, (
         f"golden holds {len(KEYS)} programs, expected {EXPECTED_KEY_COUNT}: "
-        f"regenerate with `pixi run python -m tests.asm_golden` and commit "
+        f"regenerate with `uv run python -m tests.asm_golden` and commit "
         f"the change on purpose")
 
 
@@ -56,7 +56,7 @@ def test_program_matches_golden(compiled, key):
         f"{key}: compiled program differs from the golden in "
         f"{sum(1 for line in diff if line[:1] in '+-') - 2} lines.\n"
         f"If the change is intended, regenerate with "
-        f"`pixi run python -m tests.asm_golden` and review that diff.\n"
+        f"`uv run python -m tests.asm_golden` and review that diff.\n"
         + "\n".join(diff[:80]))
 
 

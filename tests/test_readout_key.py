@@ -6,7 +6,7 @@ plays are pinned by ``tests/program_asm_golden.py``; this module pins the
 rules around them: what a Program refuses, how many readouts a shot has, and
 how saved configs from before the key are read.
 
-Run:  pixi run python -m pytest tests/test_readout_key.py -v
+Run:  uv run python -m pytest tests/test_readout_key.py -v
 """
 import contextlib
 import io

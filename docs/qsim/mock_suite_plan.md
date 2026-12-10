@@ -88,7 +88,7 @@ the notebooks. That is accepted: the static check covers the notebook side.
 
 ## Things to know
 
-- Always `pixi run python` / `pixi run pytest`.
+- Always `uv run python` / `uv run pytest`.
 - On pippin, this worktree's `job_server/jobs.db` and `configs/versions` are
   links to the main checkout's. Anything that writes there writes to the
   shared store.

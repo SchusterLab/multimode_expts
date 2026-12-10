@@ -1,8 +1,8 @@
 """Build the fixed synthetic set of the gap score, and cache the fits of slow fitters on it.
 
-    pixi run python tools/pole_fixed_set.py build
-    pixi run python tools/pole_fixed_set.py fit C        # then F: it starts from C's cached fits
-    pixi run python tools/pole_fixed_set.py fit F --draws 0 --rows 10     # a subset
+    uv run python tools/pole_fixed_set.py build
+    uv run python tools/pole_fixed_set.py fit C        # then F: it starts from C's cached fits
+    uv run python tools/pole_fixed_set.py fit F --draws 0 --rows 10     # a subset
 
 Files in ``fixed_set.set_folder`` (``<data root>/260818_qsim_spectroscopy/derived_data/pole_finding/fixed_set/``):
 ``set.h5`` (``fitting.qsim.poles.fixed_set``) and ``fits_<fitter>.h5``. ``fit`` skips cases

@@ -219,7 +219,7 @@ the branch rules are in `docs/STATUS.md`.
   `analysis_notebooks/202609_qsim_migration/mbr_disorder.py` and inspect the form factor; run
   the pole benchmarks (T1T3, C, F) on the two complete-basis registry entries; decide the
   Matrix Pencil defaults for a 35-row complete basis. To convert a further data set: add it
-  to `tools/build_mbr_dataset_catalog.py`, `pixi run python tools/convert_mbr_catalog.py
+  to `tools/build_mbr_dataset_catalog.py`, `uv run python tools/convert_mbr_catalog.py
   --check <name>`, then without `--check`, paste the printed manifest lines into the builder
   and rebuild the YAML. jonginn still owes the `K_source` column.
 - **Loading (issue 5):** `from_manifest` loads each job file with `from_h5file` (no shots) and
@@ -299,9 +299,9 @@ the branch rules are in `docs/STATUS.md`.
 | ana `dormant/` | moved-out or old code; loads, not maintained | none |
 
 How to check:
-- `pixi run pytest` (about 1300 tests; more than 2 min off-host, as some tests read the data
+- `uv run pytest` (about 1300 tests; more than 2 min off-host, as some tests read the data
   mount). Matrix Pencil alone: `tests/test_matrix_pencil_*.py`, a few seconds, no mount;
-- `pixi run python tools/run_qsim_suite.py --suite analysis` (offline, on the prod data tree).
+- `uv run python tools/run_qsim_suite.py --suite analysis` (offline, on the prod data tree).
 
 ## Code map
 

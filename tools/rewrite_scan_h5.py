@@ -8,9 +8,9 @@ The old HDF5 is not deleted: it moves to ``<experiment>/assembled_data_old_<YYYY
 Afterwards ``load_scan(key)`` reads that one file and ``analyze()`` works with any
 settings. The manifests and the parts' files are not changed.
 
-    pixi run python tools/rewrite_scan_h5.py                 # every registered scan that needs it
-    pixi run python tools/rewrite_scan_h5.py kerr s7_fine    # these keys
-    pixi run python tools/rewrite_scan_h5.py --force kerr    # also if it has the inputs already
+    uv run python tools/rewrite_scan_h5.py                 # every registered scan that needs it
+    uv run python tools/rewrite_scan_h5.py kerr s7_fine    # these keys
+    uv run python tools/rewrite_scan_h5.py --force kerr    # also if it has the inputs already
 
 Run it where the data is fast to read when possible. It writes into the data
 roots (``experiments/data_paths.py``).

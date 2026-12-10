@@ -19,26 +19,26 @@ says otherwise.
   Lab settings in `C:\Users\slab\.jupyter\sandboxes\jonginn\`.
 - The agent reaches a kernel by its session name with the repo tool:
   ```
-  pixi run python tools/kernel_exec.py --port 2405 list
-  pixi run python tools/kernel_exec.py --port 2405 start --name jonginn-ai --dir C:/python/multimode_expts/measurement_notebooks/jonginn/AI_notebooks
-  pixi run python tools/kernel_exec.py --port 2405 cells --script measurement_notebooks/jonginn/AI_notebooks/mbr_tomography.py
-  pixi run python tools/kernel_exec.py --port 2405 run --kernel jonginn-ai --script mbr_tomography.py --cell "9-1"
-  pixi run python tools/kernel_exec.py --port 2405 interrupt --kernel jonginn-ai
+  uv run python tools/kernel_exec.py --port 2405 list
+  uv run python tools/kernel_exec.py --port 2405 start --name jonginn-ai --dir C:/python/multimode_expts/measurement_notebooks/jonginn/AI_notebooks
+  uv run python tools/kernel_exec.py --port 2405 cells --script measurement_notebooks/jonginn/AI_notebooks/mbr_tomography.py
+  uv run python tools/kernel_exec.py --port 2405 run --kernel jonginn-ai --script mbr_tomography.py --cell "9-1"
+  uv run python tools/kernel_exec.py --port 2405 interrupt --kernel jonginn-ai
   ```
   jonginn connects to the same kernel from Lab (or VS Code: Select Kernel ->
   Existing Jupyter Server -> `http://localhost:2405`).
 - `kernel_exec.py` needs a **token** in the server's runtime file. A server started
-  with `launch_lab.py` has only the shared slab password, and the tool gets 403
+  with `job_server/lab.py` has only the shared slab password, and the tool gets 403
   (found 2026-12-01). Start the server as guan does, with `~/bin/nb.ps1`:
   ```
   nb -Name jonginn
   ```
-  It runs the server in psmux on jonginn's port (2405, from `launch_lab.py` PORTS)
+  It runs the server in psmux on jonginn's port (2405, from `job_server/lab.py` PORTS)
   with jonginn's Lab sandbox and a fresh token per start; the browser still logs in
   with the shared password. Stop a running 2405 server first (`port_retries=0`).
   The token is in the runtime file only. Never print it or write it to a file.
 - VS Code saves only the `.ipynb` (no jupytext pairing), and `kernel_exec.py`
-  runs cells from the `.py`. After an edit in VS Code: `pixi run jupytext --sync <file>`.
+  runs cells from the `.py`. After an edit in VS Code: `uv run jupytext --sync <file>`.
 
 ## Rules for the agent (proposal; jonginn to confirm or edit)
 

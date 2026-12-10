@@ -13,9 +13,9 @@ first, so the nightly backup cannot copy pippin's old file over the new one on s
 root, the old HDF5 moves to ``<experiment>/assembled_data_old_<YYYYMMDD>/``; the manifest is
 not changed. The tool refuses to write from a checkout with changes (``code_version``).
 
-    pixi run python tools/rebuild_ensemble_scans.py --dry-run KEY     # compare, write nothing
-    pixi run python tools/rebuild_ensemble_scans.py                   # every ensemble scan note
-    pixi run python tools/rebuild_ensemble_scans.py --stages-only KEY # stages again, from the file
+    uv run python tools/rebuild_ensemble_scans.py --dry-run KEY     # compare, write nothing
+    uv run python tools/rebuild_ensemble_scans.py                   # every ensemble scan note
+    uv run python tools/rebuild_ensemble_scans.py --stages-only KEY # stages again, from the file
 
 ``--stages-only`` runs only the stages again, from the scan file itself (after a fix in
 ``fitting/qsim/agp_stages.py``). It replaces only a file that this tool made (attr

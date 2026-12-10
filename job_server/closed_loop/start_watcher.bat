@@ -13,11 +13,11 @@ setlocal
 cd /d "%~dp0..\.."
 
 echo [start_watcher] repo root: %cd%
-echo [start_watcher] launching: pixi run python -m job_server.closed_loop.batch_runner watch --mode hw %*
+echo [start_watcher] launching: uv run python -m job_server.closed_loop.batch_runner watch --mode hw %*
 echo [start_watcher] Ctrl+C to stop.
 echo.
 
-pixi run python -m job_server.closed_loop.batch_runner watch --mode hw %*
+uv run python -m job_server.closed_loop.batch_runner watch --mode hw %*
 
 echo.
 echo [start_watcher] watcher exited (code %errorlevel%).

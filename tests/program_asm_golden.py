@@ -35,7 +35,7 @@ old class with the new one. The table is data: step 10D moved the readout
 booleans to the ``readout`` key, and no golden changed.
 
 This is a characterization pin: it records what the Programs play now, not
-that it is right. Regenerate with ``pixi run python -m tests.program_asm_golden``
+that it is right. Regenerate with ``uv run python -m tests.program_asm_golden``
 and read the diff before committing it -- that diff is the review.
 """
 import gzip

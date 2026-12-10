@@ -16,7 +16,7 @@ through.
 Not tested here: anything about physics, or the real job server. The fake
 `job_client` below is the whole queue.
 
-Run:  pixi run python -m pytest tests/test_runner_execute_overrides.py -v
+Run:  uv run python -m pytest tests/test_runner_execute_overrides.py -v
 """
 import json
 

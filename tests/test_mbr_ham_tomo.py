@@ -8,7 +8,7 @@ tomography itself is pinned on synthetic data in
 ``test_propagator_dynamics.py``; the matrices are compared
 with the old ``reconstruct_propagator`` on the same raw files.
 
-Run:  pixi run python -m pytest tests/test_mbr_ham_tomo.py -v
+Run:  uv run python -m pytest tests/test_mbr_ham_tomo.py -v
 """
 from pathlib import Path
 

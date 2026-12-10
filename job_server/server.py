@@ -9,10 +9,10 @@ This server provides HTTP endpoints for:
 
 Run with:
     cd /path/to/multimode_expts
-    pixi run python -m uvicorn job_server.server:app --host 0.0.0.0 --port 8000
+    uv run python -m uvicorn job_server.server:app --host 0.0.0.0 --port 8000
 
 Or for development with auto-reload:
-    pixi run python -m uvicorn job_server.server:app --reload --port 8000
+    uv run python -m uvicorn job_server.server:app --reload --port 8000
 """
 
 import json
@@ -20,6 +20,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional, Dict, Any, List
 
+import uvicorn
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -554,9 +555,10 @@ if _DASHBOARD_DIR.is_dir():
 # Main entry point (for running directly)
 # ============================================================================
 
-if __name__ == "__main__":
-    import uvicorn
+def main():
+    """`uv run mm-server`: the job server on 127.0.0.1:8000 (Tailscale serve forwards to it)."""
+    uvicorn.run(app, host="127.0.0.1", port=8000)
 
-    print("Starting Multimode Experiment Job Server...")
-    print("API docs available at: http://localhost:8000/docs")
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+
+if __name__ == "__main__":
+    main()

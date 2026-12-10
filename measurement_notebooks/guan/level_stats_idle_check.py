@@ -26,7 +26,7 @@
 #
 # Config: guan's checked 10-24 snapshot at 0.25 mA (kerr_n123_consistency.py cell 5), with seb's
 # readout block of CFG-HW-20261025-00020 (same readout frequency; single shot below updates only
-# phase/threshold/Ig/Ie in memory). Run as a script: ``pixi run python <this file> [mock]``.
+# phase/threshold/Ig/Ie in memory). Run as a script: ``uv run python <this file> [mock]``.
 
 # %% Cell 1: station, readout, campaigns for the two settings. No jobs.
 import json

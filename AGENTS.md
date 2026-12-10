@@ -20,16 +20,19 @@ the start of every session.
 
 ## Python setup
 
-- **Always `pixi run python`, not bare `python`/`python3`.** The repo lives in a
-  pixi environment; a bare interpreter picks up the wrong packages. Same for
-  `pixi run pytest`, `pixi run jupyter`, etc.
-- Tasks are defined in `pyproject.toml` under `[tool.pixi.tasks]`.
+- **Always `uv run python`, not bare `python`/`python3`.** The repo has its own uv venv
+  (`.venv` in each checkout, from `uv.lock`); a bare interpreter picks up the wrong packages. Same
+  for `uv run pytest`, `uv run jupyter`, etc. `uv sync` makes or updates the venv; `uv run`
+  does that too when the lock changed. (pixi until 2026-12-09; `pixi` now only runs global
+  tools on pippin, such as rclone.)
+- Commands are console scripts in `pyproject.toml` under `[project.scripts]`: `uv run mm-infra`,
+  `mm-lab`, `mm-server`, `mm-worker`, `mm-nameserver`, `mm-monitor`.
 - **Shared kernels:** to run code or notebook cells in a kernel of the always-on Lab server
   (port 8765) by its session name, use `tools/kernel_exec.py` (`list`, `start`, `cells`, `run`,
   `interrupt`; see its docstring and "Kernels" in `docs/measurement_session_workflow.md`). Do not
   write a new client for this.
 - Imports: a top-level folder is importable only if it is listed under
-  `[tool.setuptools.packages.find] include`. After a change to that list, run `pixi install`
+  `[tool.setuptools.packages.find] include`. After a change to that list, run `uv sync`
   in each checkout: it rewrites the editable-install finder that maps the packages.
 
 
@@ -76,7 +79,7 @@ There is further an Obsidian vault under Google Drive (`G:\Shared drives\SLab\Mu
 
 On prod, we typically use a job server and worker for multi-user job submission. The worker monopolizes hardware connections and executes jobs in sequence.
 To check or start the infrastructure (Pyro nameserver, the QICK daemon on the board, job server, worker), use
-`pixi run infra status` and `pixi run infra up` (`docs/infra_boot.md`). The board is reachable as `ssh rfsoc`.
+`uv run mm-infra status` and `uv run mm-infra up` (`docs/infra_boot.md`). The board is reachable as `ssh rfsoc`.
 However, there are mock modes offered in station to use mocked hardware on/off prod to test new or buggy measurement code. One can also choose to bypass the job queue and directly dispatch code execution to connected hardware *if one knows this to be safe*.
 
 Other checkouts might have their own, local env files or memory notes explaining how to access various resources on prod.

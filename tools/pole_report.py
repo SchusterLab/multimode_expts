@@ -1,6 +1,6 @@
 """Run the pole-finding report headless (docs/qsim/pole_finding.md 8.1).
 
-    pixi run pole-report [--fitters A,B,E] [--size small|full] [--experiment 260818_qsim_spectroscopy]
+    uv run python tools/pole_report.py [--fitters A,B,E] [--size small|full] [--experiment 260818_qsim_spectroscopy]
 
 Executes ``analysis_notebooks/guan/pole_finding/report.py`` in a fresh kernel and writes, under
 ``<data root>/<experiment>/derived_data/pole_finding/<run>/``, the executed notebook as HTML

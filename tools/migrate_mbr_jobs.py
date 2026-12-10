@@ -70,7 +70,7 @@ provenance sidecar.
 
 Usage::
 
-    pixi run python tools/migrate_mbr_jobs.py JOBS.yaml [--out-root DIR] [--no-shots]
+    uv run python tools/migrate_mbr_jobs.py JOBS.yaml [--out-root DIR] [--no-shots]
 """
 import argparse
 import json

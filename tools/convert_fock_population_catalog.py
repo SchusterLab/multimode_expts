@@ -24,9 +24,9 @@ An existing converted file stops the run, unless ``--reuse`` loads it as it is.
 At the end the tool prints each data set's top manifest, for the catalog's
 ``manifest`` field (the catalog is hand-commented YAML; the tool does not rewrite it).
 
-    pixi run python tools/convert_fock_population_catalog.py --check     # resolve the files only
-    pixi run python tools/convert_fock_population_catalog.py             # every data set
-    pixi run python tools/convert_fock_population_catalog.py walk_n3_20261017 --reuse
+    uv run python tools/convert_fock_population_catalog.py --check     # resolve the files only
+    uv run python tools/convert_fock_population_catalog.py             # every data set
+    uv run python tools/convert_fock_population_catalog.py walk_n3_20261017 --reuse
 """
 import argparse
 import hashlib

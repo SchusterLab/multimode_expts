@@ -31,7 +31,7 @@ same files as `start_jupyter.sh`, and the service runs it as root.
   the name is gone. If the name points to a different daemon, it only logs a warning.
 - **Firmware.** One process imports one qick library, so a firmware change is a restart:
   `v1` = installed qick 0.2.291, `qick_216_double_mem_goodDDs.bit`; `v2` = `/home/xilinx/qick-v2`
-  (0.2.418), `qick_216_rfbv2.bit`. The PC-side qick must match: `pixi run infra board fw v1|v2`
+  (0.2.418), `qick_216_rfbv2.bit`. The PC-side qick must match: `uv run mm-infra board fw v1|v2`
   also checks out the matching commit in `C:\python\qick` (`docs/infra_boot.md`).
 - **Each start gets a new Pyro port and object id.** The worker follows this before each job
   (`MultimodeStation.refresh_soc_proxy`). Any other long-lived station must call that method, or be
@@ -42,11 +42,11 @@ same files as `start_jupyter.sh`, and the service runs it as root.
 From pippin (`ssh rfsoc` is set up with a key; host entry in `~/.ssh/config`):
 
 ```
-pixi run infra status              # all pieces; the board line shows the service state and FW
-pixi run infra restart board
-pixi run infra board fw v2         # stops the worker, sets v2 on both sides; refuses while a job runs
-pixi run infra board fw v1         # back to v1, then starts the worker
-pixi run infra board log -n 80
+uv run mm-infra status              # all pieces; the board line shows the service state and FW
+uv run mm-infra restart board
+uv run mm-infra board fw v2         # stops the worker, sets v2 on both sides; refuses while a job runs
+uv run mm-infra board fw v1         # back to v1, then starts the worker
+uv run mm-infra board log -n 80
 ```
 
 On the board:

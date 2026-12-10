@@ -16,8 +16,8 @@ It also removes the old links in the worktrees (`configs\\versions` junction,
 
 Run it from the main checkout, with the worker and the job server stopped:
 
-    pixi run python tools/move_runtime_state.py --dry-run
-    pixi run python tools/move_runtime_state.py
+    uv run python tools/move_runtime_state.py --dry-run
+    uv run python tools/move_runtime_state.py
 
 Checks before it changes anything: on pippin; worker lock without a live PID; no process has
 the DB or its WAL open (trial rename); the targets do not exist yet.
@@ -115,7 +115,7 @@ def main():
             except ValueError:
                 pid = None
             if pid and psutil.pid_exists(pid):
-                fail(f"a worker runs (PID {pid} in {lock}): `pixi run infra stop worker` first")
+                fail(f"a worker runs (PID {pid} in {lock}): `uv run mm-infra stop worker` first")
     db_files = [OLD_DB, OLD_DB.with_name("jobs.db-wal"), OLD_DB.with_name("jobs.db-shm")]
     busy = in_use(db_files)
     if busy:
@@ -154,7 +154,7 @@ def main():
 
     n = sum(1 for _ in new_archive.rglob("*") if _.is_file())
     print(f"done: archive {new_archive} ({n} files), DB {new_db} ({new_db.stat().st_size / 2**30:.2f} GiB)")
-    print("next: pixi run infra up, then pixi run infra status")
+    print("next: uv run mm-infra up, then uv run mm-infra status")
 
 
 if __name__ == "__main__":

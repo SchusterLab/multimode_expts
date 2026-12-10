@@ -85,7 +85,7 @@ The design calculator has only the column sums, with local bounds.
   points used), convex as a non-negative group lasso. The offsets from C at first; later
   alternate (offsets <-> sparse fit). Grid spikes clustered, then F's `refine` for the final
   poles.
-- Check first whether a convex solver is in the pixi environment (cvxpy); else FISTA / active
+- Check first whether a convex solver is in the environment (cvxpy); else FISTA / active
   set by hand.
 - Done when: scored on T0 against C and F, and lambda chosen by false poles against levels.
 

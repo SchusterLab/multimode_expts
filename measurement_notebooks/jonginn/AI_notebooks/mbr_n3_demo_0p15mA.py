@@ -36,7 +36,7 @@
 # - Each stage saves at once. To go on after a crash, put the saved manifest
 #   paths into `RESUME` (cell 1) and run again: saved stages are loaded, not
 #   measured again.
-# - Run on 2026-12-09 as a script (`pixi run python mbr_n3_demo_0p15mA.py`),
+# - Run on 2026-12-09 as a script (`uv run python mbr_n3_demo_0p15mA.py`),
 #   because the kernels of the 2405 Lab server cannot be reached from the
 #   agent. Report: Obsidian, `Jonginn/000000 Separate Lab Notebook/AI's oracle/`.
 

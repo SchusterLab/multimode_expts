@@ -32,7 +32,7 @@ C:\\python\\backup_logs\\daily.log and C:\\experiments\\backup_daily.log.
 
 Schedule: the Windows Task Scheduler task "Multimode NAS backup", daily at 00:00, only when
 slab is logged on (a disconnected RDP session is enough). Its action, in C:\\python\\multimode_expts:
-    conhost.exe --headless cmd.exe /c C:\\Users\\slab\\.pixi\\bin\\pixi.exe run python
+    conhost.exe --headless cmd.exe /c C:\\Users\\slab\\.local\\bin\\uv.exe run python
         tools\\backup_to_nas.py >> C:\\python\\backup_logs\\task_output.log 2>&1
 The task result in the Task Scheduler is 0 even when the run fails: read the summary line.
 Run long backups from the Task Scheduler, not as a background task of an agent session:
@@ -40,8 +40,8 @@ Claude Code stops its background tasks when free memory is low, and on 2026-12-0
 stopped the first full run.
 
 Usage (stdlib only):
-    pixi run python tools/backup_to_nas.py            # real run
-    pixi run python tools/backup_to_nas.py --dry-run  # list what would be copied
+    uv run python tools/backup_to_nas.py            # real run
+    uv run python tools/backup_to_nas.py --dry-run  # list what would be copied
 """
 import argparse
 import msvcrt

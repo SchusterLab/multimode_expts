@@ -13,7 +13,7 @@ quick-plot and complete-basis baselines in ``test_mbr_analysis_golden.py``.
   through ``tools/migrate_mbr_jobs.py``), ``from_manifest``, ``analyze``,
   ``display`` and ``save`` finish, and the calibration link survives a save.
 
-Run:  pixi run python -m pytest tests/test_mbr_time_trace.py -v
+Run:  uv run python -m pytest tests/test_mbr_time_trace.py -v
 """
 from copy import deepcopy
 from pathlib import Path

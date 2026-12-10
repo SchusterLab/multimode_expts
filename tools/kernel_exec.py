@@ -3,14 +3,14 @@
 The server is the one nvim uses (port 8765, see the nvim config's
 lua/config/kernels.lua). Kernels are found by their session name.
 
-    pixi run python tools/kernel_exec.py list
-    pixi run python tools/kernel_exec.py start --name analysis --dir C:/python/multimode_expts
-    pixi run python tools/kernel_exec.py cells --script measurement_notebooks/guan/x.py
-    pixi run python tools/kernel_exec.py run --kernel guan --script x.py --cell "Cell 3"
-    pixi run python tools/kernel_exec.py run --kernel guan --file snippet.py
-    pixi run python tools/kernel_exec.py run --kernel guan --code "print(station.user)"
-    pixi run python tools/kernel_exec.py run --kernel guan --code "long_job()" --no-wait
-    pixi run python tools/kernel_exec.py interrupt --kernel guan
+    uv run python tools/kernel_exec.py list
+    uv run python tools/kernel_exec.py start --name analysis --dir C:/python/multimode_expts
+    uv run python tools/kernel_exec.py cells --script measurement_notebooks/guan/x.py
+    uv run python tools/kernel_exec.py run --kernel guan --script x.py --cell "Cell 3"
+    uv run python tools/kernel_exec.py run --kernel guan --file snippet.py
+    uv run python tools/kernel_exec.py run --kernel guan --code "print(station.user)"
+    uv run python tools/kernel_exec.py run --kernel guan --code "long_job()" --no-wait
+    uv run python tools/kernel_exec.py interrupt --kernel guan
 
 Cells are jupytext percent cells (``# %%`` markers). ``--cell`` takes the
 index that ``cells`` prints, or a title: "Cell 1" matches "Cell 1: station"
@@ -44,7 +44,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_PORT = 8765
-DEFAULT_SPEC = "pixi-cwd"
+DEFAULT_SPEC = "uv-cwd"
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 MARKER_RE = re.compile(r"^#\s?%%(.*)$")
 
@@ -428,7 +428,7 @@ def parser() -> argparse.ArgumentParser:
 
     start = sub.add_parser("start", help="start a named kernel")
     start.add_argument("--name", required=True)
-    start.add_argument("--dir", default=".", help="checkout dir; the kernel's cwd and pixi env")
+    start.add_argument("--dir", default=".", help="checkout dir; the kernel's cwd and uv env")
     start.add_argument("--spec", default=DEFAULT_SPEC, help="kernelspec")
     start.add_argument("--timeout", type=float, default=120)
     start.set_defaults(func=cmd_start)

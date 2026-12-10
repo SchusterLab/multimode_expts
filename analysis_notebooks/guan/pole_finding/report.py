@@ -17,7 +17,7 @@
 # # Pole finding for MBR spectra: benchmark report
 #
 # The design is `docs/qsim/pole_finding.md`; this report follows its sections. Run headless
-# with `pixi run pole-report` (`tools/pole_report.py`), which sets the run below and writes
+# with `uv run python tools/pole_report.py` (`tools/pole_report.py`), which sets the run below and writes
 # this notebook as HTML next to its results. Run interactively, it uses the defaults.
 
 # %%

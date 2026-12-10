@@ -17,7 +17,7 @@ Re-blessing
 When behaviour changes **on purpose**, regenerate the baseline in the same
 commit as the change and say why in the commit message::
 
-    MBR_GOLDEN_BLESS=1 pixi run python -m pytest tests/test_mbr_analysis_golden.py
+    MBR_GOLDEN_BLESS=1 uv run python -m pytest tests/test_mbr_analysis_golden.py
 
 Consequence for ordering: do every pure move while this test is green, because
 extraction is free only until the first re-blessing. See spec section 14.
@@ -41,7 +41,7 @@ automatic. Elsewhere point it at your mount::
 
     MULTIMODE_DATA_ROOTS=/Volumes/slab/Multimode/BF5_expts_autosync:/Volumes/pippin/experiments \
     MULTIMODE_CONFIG_ARCHIVE=/Volumes/pippin/experiments/config_versions \
-    pixi run python -m pytest tests/
+    uv run python -m pytest tests/
 
 It fails rather than skips when the data is unreachable -- there is no CI here,
 so every run is a human on a machine that should have the data, and a skip
@@ -195,7 +195,7 @@ def assert_matches_baseline(flat, baseline, dropped=(), ignored_prefixes=()):
             pytest.fail(
                 f"No baseline at {baseline}.\n"
                 f"Create it once from known-good code:\n"
-                f"  MBR_GOLDEN_BLESS=1 pixi run python -m pytest {__file__}"
+                f"  MBR_GOLDEN_BLESS=1 uv run python -m pytest {__file__}"
             )
         _save_baseline(flat, baseline)
         pytest.skip(f"baseline written to {baseline} ({len(flat)} fields); re-run to compare")

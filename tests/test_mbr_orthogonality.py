@@ -12,7 +12,7 @@ shape and dtype. The numbers are compared with the old
   ``tools/migrate_mbr_jobs.py``), ``from_manifest``, ``analyze``,
   ``display`` and ``save`` finish.
 
-Run:  pixi run python -m pytest tests/test_mbr_orthogonality.py -v
+Run:  uv run python -m pytest tests/test_mbr_orthogonality.py -v
 """
 from copy import deepcopy
 

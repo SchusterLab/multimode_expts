@@ -8,9 +8,9 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.3
 #   kernelspec:
-#     display_name: Python (pixi env of cwd)
+#     display_name: Python (uv env of cwd)
 #     language: python
-#     name: pixi-cwd
+#     name: uv-cwd
 # ---
 
 # %% [markdown]
@@ -18,7 +18,7 @@
 #
 # The to-do items are in the vault note
 # `Jonginn/000000 Separate Lab Notebook/20261001 AGP/20261029 AGP remeasure.md`.
-# Shared kernel: session `agp_remeasure` (kernelspec `pixi-cwd`, theory worktree).
+# Shared kernel: session `agp_remeasure` (kernelspec `uv-cwd`, theory worktree).
 #
 # Since the cleanup of 2026-11-03 (last section), the data sets of the two experiment folders
 # have names (`CentralBosonAGPDisorderScan_<name>`); the old time-stamp files are in
