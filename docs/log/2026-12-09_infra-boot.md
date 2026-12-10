@@ -64,3 +64,12 @@ guan and Claude. First item of the infra clean-up (guan has the machine alone).
 - `infra stop` falls back to Ctrl+C in the psmux session when Windows refuses access.
 - Tested: v2 round trip with an empty queue (board and PC both 0.2.418, tProc
   `qick_processor`), then v1 (worker up again, tProc v1).
+
+## Later: autostart at boot (after the uv migration)
+
+- Task "Multimode infra autostart": at startup, S4U as slab, `infra up --retries 5` (new option:
+  try again after 120 s when a piece does not come up, for example the board still booting).
+  Registered by guan with `tools/register_infra_autostart.ps1` (elevated). Tested by hand: worker
+  stopped, task run, worker up in real mode, still running after the task ended (Task Scheduler
+  does not stop the psmux children); `infra stop worker` from a normal shell works through the
+  Ctrl+C fallback. Not tested: a real reboot, where no psmux server runs before the task.
