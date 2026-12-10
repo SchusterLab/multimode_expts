@@ -145,6 +145,42 @@ def test_analyze_display_save(september, tmp_path):
     np.testing.assert_array_equal(reloaded.analyze().matrix, data.matrix)
 
 
+def test_the_top_level_file_alone_gives_every_stage(september, tmp_path, monkeypatch):
+    """from_h5file rebuilds ``data`` from the HDF5 only (no job file), so display() and the
+    stage figures work; a file whose matrix does not follow from its Pe is refused."""
+    import shutil
+    from pathlib import Path
+
+    import h5py
+
+    data = september.analyze()
+    manifest = Path(september.save("alone", directory=tmp_path / "saved"))
+    alone = tmp_path / "alone"
+    alone.mkdir()
+    for path in (manifest, manifest.with_suffix(".h5")):
+        shutil.copy(path, alone / path.name)
+    h5 = alone / manifest.with_suffix(".h5").name
+
+    opened, real_file = [], h5py.File
+    monkeypatch.setattr(h5py, "File", lambda name, *a, **k: opened.append(Path(name).name) or real_file(name, *a, **k))
+    loaded = MBROrthogonalityExperiment.from_h5file(h5)
+    assert opened == [h5.name]
+    monkeypatch.setattr(h5py, "File", real_file)
+
+    assert loaded.occupations == september.occupations
+    for key in ("raw_matrix", "matrix", "normalized_power", "offdiagonal_normalized_power",
+                "diagonal_amplitude", "column_leakage"):
+        np.testing.assert_array_equal(loaded.data[key], data[key])
+    np.testing.assert_array_equal(loaded.data.readout.Pe[3], september.children[3].data["Pe"])
+    names = [name for name, _, _ in loaded.stage_figures()]
+    assert names == ["readout", "matrix", "normalized"]
+
+    with h5py.File(h5, "a") as handle:
+        handle["Pe"][0, 1, 0] += 0.01
+    with pytest.raises(ValueError, match="raw_matrix"):
+        MBROrthogonalityExperiment.from_h5file(h5)
+
+
 def test_from_children_puts_columns_in_decoder_order(september):
     shuffled = september.children[::-1]
     ortho = MBROrthogonalityExperiment.from_children(

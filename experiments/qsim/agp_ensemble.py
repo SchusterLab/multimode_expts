@@ -15,6 +15,7 @@ from experiments.qsim.agp import (
     CentralBosonAGPDisorderScan, CentralBosonAGPExperiment, calibration_shots,
     direction_sector, part_name, rms_khz, sector_dimension,
 )
+from experiments.qsim.agp_ensemble_display import population_display
 from experiments.qsim.fock_population import calibration_record, recorded_cycle_us
 from experiments.qsim.fock_population_ensemble import FockPopulationEnsembleExperiment
 from fitting import plot_style
@@ -160,9 +161,10 @@ class CentralBosonAGPEnsembleExperiment(CentralBosonAGPExperiment):
                     disorder_khz=self.disorder_khz, disorder_seed=self.disorder_seed,
                     calibration=self.calibration)
 
-    def display(self, **kwargs):
+    def display(self, raw=False):
+        """Populations and C_1, C_2 of this W (the display of ``main``; ``agp_ensemble_display``)."""
         with plot_style.context():
-            return super().display(**kwargs)
+            return population_display(self, raw=raw)
 
 
 class CentralBosonAGPEnsembleDisorderScan(CentralBosonAGPDisorderScan):
@@ -225,6 +227,10 @@ class CentralBosonAGPEnsembleDisorderScan(CentralBosonAGPDisorderScan):
         self.data = AttrDict(data)
         self.analysis = self.children[0].analysis
         return self.data
+
+    def assembled_arrays(self):
+        """The stacked curves only: the parts have no ``analysis_inputs`` (as on ``main``)."""
+        return dict(self.data)
 
     def display(self, mu=None, theory=True):
         """Use the original AGP scan appearance, with one linear panel per cutoff."""

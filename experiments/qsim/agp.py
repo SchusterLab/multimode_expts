@@ -11,9 +11,12 @@
   Only the C_k(W, t) maps, the AGP (W, mu) maps and their axes.
 
 Each assembled layer writes a manifest YAML (the files of the layer below) and
-a small HDF5 with only its own arrays (``AssembledExperiment.save``). Load an
-HDF5 alone with ``from_h5file`` to look at it; ``from_manifest`` re-assembles
-from the layer below, which ``analyze()`` and the theory need.
+a small HDF5 (``AssembledExperiment.save``). ``from_manifest`` re-assembles from
+the layer below. The scan HDF5 also holds what ``analyze()`` and the theory read
+from the jobs (``ANALYSIS_INPUTS``: the stacked populations, the recorded
+couplings, Kerr and calibration shots), so ``from_h5file`` gives a scan that
+analyzes without opening the job files (``load_scan`` does this). Scan files saved
+before 2026-11-10 have only the arrays; ``rewrite_h5`` saves them again.
 
 analyze(mu=...) takes cutoffs in kHz (one or many; default g L/D). The AGP is
 the kernel integral of the measured C_1 over its window (``fitting.qsim.agp``),
@@ -22,9 +25,11 @@ compensation; no fit. The theory (``theory.qsim``) is the closed system at the
 recorded couplings, detunings and Kerr: C_1(t), the AGP of the same window, and
 the infinite-time AGP. It is for comparison only and never changes a measured value.
 """
+from datetime import datetime
 from itertools import product
 from math import comb
 import json
+import shutil
 from pathlib import Path
 import warnings
 
@@ -38,11 +43,23 @@ import yaml
 from experiments.assembled_data import (
     ASSEMBLED_DIR,
     AssembledExperiment,
+    code_version,
+    decoded_attrs,
     experiment_root,
     named_stem,
+    read_assembled_h5,
     read_manifest,
+    write_assembled_h5,
 )
-from experiments.job_paths import JOB_ID_RE, JobPathError, _reroot, data_root
+from experiments import vault_datasets
+from experiments.data_paths import JOB_ID_RE, DataPathError, locate
+from experiments.qsim.agp_display import (
+    AGP_LABEL,
+    AGPDisplayMixin,
+    MissingStageData,
+    _grid_figure,
+    _small_text,
+)
 from experiments.qsim.fock_population import (
     FockPopulationExperiment,
     FockPopulationSetExperiment,
@@ -99,21 +116,19 @@ def rms_khz(detunings):
 def calibration_shots(calibration):
     """-> the shots per prepared state of a calibration record's file, or None.
 
-    The recorded path is re-rooted onto the local data root when it does not
-    exist here (``experiments.job_paths``). None when the record names no
-    file, or the file is not found; the AGP errors are then shot-only. A
-    heralded calibration (``HeraldedConfusionMatrixExperiment``) saves the kept
+    The recorded path is looked up in the data roots (``experiments.data_paths``).
+    None when the record names no file, or the file is not found; the AGP errors
+    are then shot-only.
+    A heralded calibration (``HeraldedConfusionMatrixExperiment``) saves the kept
     shots of each row as ``multiparity_confusion_matrix_shot_counts``: one count per row.
     """
     fname = (calibration or {}).get("fname")
     if not fname:
         return None
-    path = Path(fname)
-    if not path.is_file():
-        try:
-            path = _reroot(str(fname), data_root()) or path
-        except JobPathError:
-            return None
+    try:
+        path = locate(fname)
+    except DataPathError:
+        return None
     if not path.is_file():
         return None
     with h5py.File(path, "r") as handle:
@@ -128,7 +143,7 @@ def calibration_shots(calibration):
     return shape[1] // read_num
 
 
-class CentralBosonAGPExperiment(FockPopulationSetExperiment):
+class CentralBosonAGPExperiment(AGPDisplayMixin, FockPopulationSetExperiment):
     """The population jobs of one disorder strength, and their two-time correlations.
 
     One job per fixed-N state |i> with nonzero initial probe, all read in mode
@@ -145,7 +160,8 @@ class CentralBosonAGPExperiment(FockPopulationSetExperiment):
                                         cycles=range(0, 400, 4), detunings=detunings,
                                         calibration=calibration_h5)
         agp.acquire(runner)   # 15 short jobs; runner.ExptClass is FockPopulationExperiment
-        agp.analyze(mu=[2, 5, 10], t1_us=635); agp.save("s7_w30"); agp.display()
+        agp.analyze(mu=[2, 5, 10], t1_us=635); agp.save("s7_w30")
+        agp.display()         # every stage, raw to abstract (experiments.qsim.agp_display)
 
     ``data`` adds to the population set's arrays: ``C1``, ``C2`` (cycles,),
     ``C1_corrected``, ``C2_corrected`` with a correction, ``C1_err``, ``C2_err``
@@ -163,7 +179,19 @@ class CentralBosonAGPExperiment(FockPopulationSetExperiment):
     ``agp_theory_window`` (the same kernel and window as the data),
     ``spectrum_theory`` and ``theory_kerr_mhz``. The HDF5 attribute
     ``analysis`` holds the settings.
+
+    Without jobs, a W analyzes from ``frozen_inputs`` (``analysis_inputs()`` of
+    the same W when its jobs were loaded; the scan HDF5 keeps them).
     """
+
+    # The keys of ``data`` that hold the stacked populations (``_collect_populations``).
+    POPULATION_KEYS = ("occupations", "ro_stor", "cycles", "swap_stors", "detunings", "time_us",
+                       "shot_counts", "p_mod", "n_mean", "n2_mean", "n_err", "n2_err",
+                       "p_mod_corrected", "n_mean_corrected", "n2_mean_corrected",
+                       "confusion_matrix", "direction")
+    # What analyze() reads from the jobs, without the jobs: populations and these.
+    RECORDED_KEYS = ("recorded_couplings_mhz", "recorded_kerr_mhz", "calibration_shots")
+    frozen_inputs = None
 
     def __init__(self, photon_sector_number, direction, swap_stors, cycles, detunings,
                  ro_stor=None, disorder_khz=None, calibration=None, notes=""):
@@ -212,6 +240,8 @@ class CentralBosonAGPExperiment(FockPopulationSetExperiment):
 
     def recorded_couplings_mhz(self):
         """-> the recorded M1-storage couplings of ``swap_stors`` (MHz), or None."""
+        if not self.children:
+            return self._frozen("recorded_couplings_mhz")
         params = self.children[0].recorded_derived_params() or {}
         if "couplings_MHz" not in params:
             return None
@@ -223,17 +253,22 @@ class CentralBosonAGPExperiment(FockPopulationSetExperiment):
 
     def recorded_kerr_mhz(self):
         """-> the M1 Kerr of the jobs' device config (MHz), or None."""
+        if not self.children:
+            kerr = self._frozen("recorded_kerr_mhz")
+            return None if kerr is None else float(kerr)
         try:
             return float(np.asarray(self.children[0].cfg.device.manipulate.kerr).reshape(-1)[0])
         except (AttributeError, KeyError, IndexError, TypeError):
             return None
 
-    def theory_spectrum(self, detunings=None, kerr_mhz=None):
+    def theory_spectrum(self, detunings=None, kerr_mhz=None, direction=None):
         """-> (differences_MHz, weights) of the C_1 probe, closed system.
 
         At the recorded couplings, ``detunings`` (MHz; default this W's) and
-        ``kerr_mhz`` (default the recorded Kerr). Needs the jobs.
+        ``kerr_mhz`` (default the recorded Kerr), for ``direction`` (default
+        this experiment's). Needs the jobs.
         """
+        direction = self.direction if direction is None else int(direction)
         couplings = self.recorded_couplings_mhz()
         kerr = self.recorded_kerr_mhz() if kerr_mhz is None else float(kerr_mhz)
         if couplings is None or kerr is None:
@@ -241,7 +276,8 @@ class CentralBosonAGPExperiment(FockPopulationSetExperiment):
         model = fixed_n_hamiltonian(self.photon_sector_number, 1 + len(self.swap_stors),
                                     self.detunings if detunings is None else detunings,
                                     couplings, kerr)
-        values = probe_values(model.fock_basis, self.mode_index, self.probes[0][1])
+        values = probe_values(model.fock_basis, [0, *self.swap_stors].index(direction),
+                              "kerr" if direction == 0 else "number")
         return spectral_weights(model, values)
 
     # The default cutoff axis (kHz), the same for every W: 41 log steps from 1 to 100, and 2, 5, 20, 50.
@@ -252,162 +288,228 @@ class CentralBosonAGPExperiment(FockPopulationSetExperiment):
                 background_start_us=None, window="hann", **kwargs):
         """Build C_k, its spectrum S(f) and AGP(mu) curves, and the closed-system theory.
 
-        All processed curves of this W, on axes that do not depend on it:
-        ``agp_mu`` (``mu`` in kHz, default ``DEFAULT_MU_KHZ``) and
-        ``frequency_khz`` (0 to Nyquist by 1/(4T), from the time grid). g L/D is
-        kept as ``mu_gld_khz``. S is the cosine transform of C_1 (``window``),
-        background-subtracted when ``background_start_us`` is given, with
-        ``spectrum_with_background`` and ``spectrum_theory``. ``t1_us``, ``t1_err_us``:
-        T1 of the direction mode, for ``agp_t1``. ``kerr_mhz``: the Kerr of the
-        theory (None: the recorded device Kerr). ``background_start_us``: also
-        fit A e^{-rate t} to C_1 for t >= this time and integrate C_1 minus it
-        (``agp_connected``, lab book Q5). The decaying DC part of C_1 is what
-        the kernel picks up most at small mu; the closed-system theory has no
-        such part in ``agp_theory``. ``agp_connected_err`` is shot and
-        calibration noise only: not the error of the fitted background.
+        First ``analyze_correlations`` (the jobs' populations and C_k), then
+        per direction ``_direction_curves``. All processed curves of this W, on
+        axes that do not depend on it: ``agp_mu`` (``mu`` in kHz, default
+        ``DEFAULT_MU_KHZ``) and ``frequency_khz`` (0 to Nyquist by 1/(4T), from
+        the time grid). g L/D is kept as ``mu_gld_khz``. S is the cosine
+        transform of C_1 (``window``), background-subtracted when
+        ``background_start_us`` is given, with ``spectrum_with_background`` and
+        ``spectrum_theory``. ``t1_us``, ``t1_err_us``: T1 of the direction mode,
+        for ``agp_t1``. ``kerr_mhz``: the Kerr of the theory (None: the recorded
+        device Kerr). ``background_start_us``: also fit A e^{-rate t} to C_1 for
+        t >= this time and integrate C_1 minus it (``agp_connected``, lab book
+        Q5). The decaying DC part of C_1 is what the kernel picks up most at
+        small mu; the closed-system theory has no such part in ``agp_theory``.
+        ``agp_connected_err`` is shot and calibration noise only: not the error
+        of the fitted background.
         """
-        super().analyze(**kwargs)
-        dimension = sector_dimension(self.photon_sector_number, 1 + len(self.swap_stors))
-        corrected = "p_mod_corrected" in self.data
-        confusion = self.data.get("confusion_matrix")
-        shots = calibration_shots(self.calibration) if corrected else None
-        if corrected and shots is None:
-            warnings.warn("Calibration file not found: the AGP errors are shot-only.",
-                          stacklevel=2)
-        for k, probe in self.probes:
-            weights = probe_values(self.data["occupations"], self.mode_index, probe) / dimension
-            values = probe_values(NUMBERS, 0, probe)
-            for suffix in ("", "_corrected") if corrected else ("",):
-                self.data[f"C{k}{suffix}"] = weights @ (self.data[f"p_mod{suffix}"] @ values)
-            # The errors belong to the corrected values when there are some.
-            raw = np.asarray(self.data["p_mod"])
-            row_errors = multiparity_moment_error(
-                raw.reshape(-1, 4), np.ravel(self.data["shot_counts"]), values, confusion)
-            self.data[f"C{k}_err"] = np.sqrt(weights**2 @ row_errors.reshape(raw.shape[:2])**2)
-            if k == 1 and shots is not None:
-                factors = calibration_error_factors(self.data["p_mod_corrected"], confusion,
-                                                    shots, values)
-                self.data["C1_calibration_factors"] = np.einsum("r,rta->ta", weights, factors)
-        self.data.update(disorder_khz=np.asarray(self.disorder_khz),
-                         direction=np.asarray(self.direction),
-                         photon_sector_number=np.asarray(self.photon_sector_number),
-                         sector_dimension=np.asarray(dimension))
-
+        self.analyze_correlations(**kwargs)
         self.analysis = dict(mu_khz=None if mu is None else np.atleast_1d(mu).tolist(),
                              t1_us=t1_us, t1_err_us=t1_err_us, kerr_mhz=kerr_mhz,
                              background_start_us=background_start_us, window=window)
-        if self.ro_stor != self.direction or "time_us" not in self.data:
+        for index, (direction, read_mode) in enumerate(self._read_directions()):
+            correlations = {key: self._grid(key)[0, index] for key in
+                            ("C1", "C1_corrected", "C1_err", "C1_calibration_factors")
+                            if key in self.data}
+            self._store(index, self._direction_curves(
+                direction, read_mode, correlations, mu=mu, t1_us=t1_us, t1_err_us=t1_err_us,
+                kerr_mhz=kerr_mhz, background_start_us=background_start_us, window=window))
+        return self.data
+
+    def analyze_correlations(self, **kwargs):
+        """The first step of ``analyze``, with no settings: the jobs' populations and C_k(t).
+
+        Enough for ``display_populations`` and ``display_correlations``. -> data.
+        """
+        if self.children or self.frozen_inputs is None:
+            self._collect_populations(**kwargs)
+        else:
+            self.data = AttrDict({key: np.array(value) for key, value in self.frozen_inputs.items()
+                                  if key in self.POPULATION_KEYS})
+        corrected = "p_mod_corrected" in self.data
+        shots = self._calibration_shots() if corrected else None
+        if corrected and shots is None:
+            warnings.warn("Calibration file not found: the AGP errors are shot-only.",
+                          stacklevel=3)
+        for index, (direction, read_mode) in enumerate(self._read_directions()):
+            self._store(index, self._direction_correlations(
+                direction, *self._correlation_inputs(read_mode), shots))
+        self.data.update(disorder_khz=np.asarray(self.disorder_khz),
+                         photon_sector_number=np.asarray(self.photon_sector_number),
+                         sector_dimension=np.asarray(sector_dimension(
+                             self.photon_sector_number, 1 + len(self.swap_stors))))
+        return self.data
+
+    def _frozen(self, key):
+        """-> a recorded value of ``frozen_inputs``, None when absent or not finite."""
+        if self.frozen_inputs is None:
+            raise ValueError(f"{type(self).__name__} has no jobs and no saved inputs")
+        value = self.frozen_inputs.get(key)
+        if value is None or not np.all(np.isfinite(value)):
+            return None
+        return np.asarray(value, dtype=float)
+
+    def _calibration_shots(self):
+        if not self.children:
+            shots = self._frozen("calibration_shots")
+            return None if shots is None or shots < 1 else int(shots)
+        return calibration_shots(self.calibration)
+
+    def analysis_inputs(self):
+        """-> what analyze() reads from the jobs: the populations in ``data`` and ``RECORDED_KEYS``.
+
+        Missing recorded values are NaN, so the scan can stack them. Needs
+        ``analyze_correlations()`` (or ``analyze()``) first.
+        """
+        if "p_mod" not in self.data:
+            raise ValueError("run analyze_correlations() first")
+        inputs = {key: np.asarray(value) for key, value in self.data.items()
+                  if key in self.POPULATION_KEYS}
+        couplings, kerr = self.recorded_couplings_mhz(), self.recorded_kerr_mhz()
+        shots = self._calibration_shots() if "p_mod_corrected" in self.data else None
+        inputs.update(
+            recorded_couplings_mhz=np.full(len(self.swap_stors), np.nan) if couplings is None
+            else np.asarray(couplings, dtype=float),
+            recorded_kerr_mhz=np.asarray(np.nan if kerr is None else kerr),
+            calibration_shots=np.asarray(np.nan if shots is None else shots))
+        return inputs
+
+    # -- the analysis steps; the sequential class changes only the first four --
+
+    def _collect_populations(self, **kwargs):
+        """Stack the jobs' populations into ``data`` (``FockPopulationSetExperiment.analyze``)."""
+        FockPopulationSetExperiment.analyze(self, **kwargs)
+        self.data["direction"] = np.asarray(self.direction)
+
+    def _read_directions(self):
+        """-> [(direction, read mode)] of the analyzed directions."""
+        return [(self.direction, self.ro_stor)]
+
+    def _correlation_inputs(self, read_mode):
+        """-> (occupations, p_mod, p_mod_corrected or None, shot_counts, confusion or None)."""
+        return (self.data["occupations"], self.data["p_mod"], self.data.get("p_mod_corrected"),
+                self.data["shot_counts"], self.data.get("confusion_matrix"))
+
+    def _store(self, index, result):
+        """Put the curves of the ``index``-th direction into ``data``."""
+        self.data.update(result)
+
+    def _direction_correlations(self, direction, occupations, raw, corrected, counts, confusion,
+                                shots):
+        """-> C_k (and corrected, errors, calibration factors) of one direction.
+
+        Over the prepared states with a nonzero initial probe; ``raw`` and
+        ``corrected`` are (states, cycles, 4) multiparity probabilities.
+        """
+        dimension = sector_dimension(self.photon_sector_number, 1 + len(self.swap_stors))
+        mode_index = [0, *self.swap_stors].index(direction)
+        probes = [(1, "kerr")] if direction == 0 else [(1, "number"), (2, "number_squared")]
+        rows = probe_values(np.asarray(occupations), mode_index, probes[0][1]) > 0
+        occupations, raw, counts = np.asarray(occupations)[rows], np.asarray(raw)[rows], \
+            np.asarray(counts)[rows]
+        corrected = None if corrected is None else np.asarray(corrected)[rows]
+        result = {}
+        for k, probe in probes:
+            weights = probe_values(occupations, mode_index, probe) / dimension
+            values = probe_values(NUMBERS, 0, probe)
+            result[f"C{k}"] = weights @ (raw @ values)
+            if corrected is not None:
+                result[f"C{k}_corrected"] = weights @ (corrected @ values)
+            # The errors belong to the corrected values when there are some.
+            row_errors = multiparity_moment_error(raw.reshape(-1, 4), counts.reshape(-1), values,
+                                                  confusion)
+            result[f"C{k}_err"] = np.sqrt(weights**2 @ row_errors.reshape(raw.shape[:2])**2)
+            if k == 1 and shots is not None:
+                factors = calibration_error_factors(corrected, confusion, shots, values)
+                result["C1_calibration_factors"] = np.einsum("r,rta->ta", weights, factors)
+        return result
+
+    def _direction_curves(self, direction, read_mode, correlations, mu=None, t1_us=None,
+                          t1_err_us=None, kerr_mhz=None, background_start_us=None,
+                          window="hann"):
+        """-> the spectrum, AGP and closed-system curves of one direction (see ``analyze``)."""
+        result = {}
+        if read_mode != direction or "time_us" not in self.data:
             warnings.warn("AGP and spectrum skipped: need an autocorrelation and recorded timing.",
-                          stacklevel=2)
-            return self.data
-        correlation = self.data["C1_corrected" if corrected else "C1"]
+                          stacklevel=3)
+            return result
+        times = self.data["time_us"]
+        correlation = correlations.get("C1_corrected", correlations["C1"])
+        error = correlations["C1_err"]
         if background_start_us is not None:
-            connected, fit = subtract_background(self.data["time_us"], correlation,
-                                                 self.data["C1_err"], background_start_us)
-            self.data.update(background_amplitude=np.asarray(fit["amplitude"]),
-                             background_rate_per_us=np.asarray(fit["rate_per_us"]),
-                             background_start_us=np.asarray(float(background_start_us)))
-        frequency_khz = spectrum_frequencies_khz(self.data["time_us"])
+            connected, fit = subtract_background(times, correlation, error, background_start_us)
+            result.update(background_amplitude=np.asarray(fit["amplitude"]),
+                          background_rate_per_us=np.asarray(fit["rate_per_us"]),
+                          background_start_us=np.asarray(float(background_start_us)))
+        frequency_khz = spectrum_frequencies_khz(times)
         spectrum, spectrum_err = spectral_function(
-            self.data["time_us"], correlation if background_start_us is None else connected,
-            self.data["C1_err"], frequency_khz, window)
-        self.data.update(frequency_khz=frequency_khz, spectrum=spectrum, spectrum_err=spectrum_err)
+            times, correlation if background_start_us is None else connected, error,
+            frequency_khz, window)
+        result.update(frequency_khz=frequency_khz, spectrum=spectrum, spectrum_err=spectrum_err)
         if background_start_us is not None:
-            self.data["spectrum_with_background"] = spectral_function(
-                self.data["time_us"], correlation, self.data["C1_err"], frequency_khz, window)[0]
+            result["spectrum_with_background"] = spectral_function(
+                times, correlation, error, frequency_khz, window)[0]
 
         couplings = self.recorded_couplings_mhz()
         if couplings is None:
-            warnings.warn("AGP skipped: needs recorded couplings.", stacklevel=2)
-            return self.data
+            warnings.warn("AGP skipped: needs recorded couplings.", stacklevel=3)
+            return result
         g_mhz = float(np.mean(np.abs(couplings)))
         mu_khz = np.atleast_1d(np.asarray(self.DEFAULT_MU_KHZ if mu is None else mu, dtype=float))
-        factors = self.data.get("C1_calibration_factors")
+        factors = correlations.get("C1_calibration_factors")
         scale = (2 * np.pi * g_mhz)**2  # agp stores dimensionless g^2 ||A_mu||^2
+        dimension = sector_dimension(self.photon_sector_number, 1 + len(self.swap_stors))
 
         def estimate(lifetime_us):
-            weights = scale * np.array([agp_kernel_weights(self.data["time_us"], cutoff / 1000,
-                                                           lifetime_us) for cutoff in mu_khz])
-            variance = weights**2 @ self.data["C1_err"]**2
+            weights = scale * np.array([agp_kernel_weights(times, cutoff / 1000, lifetime_us)
+                                        for cutoff in mu_khz])
+            variance = weights**2 @ error**2
             if factors is not None:
                 variance = variance + ((weights @ factors)**2).sum(axis=-1)
             return weights, weights @ correlation, variance
 
         kernel, agp, variance = estimate(None)
-        self.data.update(agp_mu=mu_khz, agp=agp, agp_err=np.sqrt(variance),
-                         coupling_mhz=np.asarray(g_mhz),
-                         mu_gld_khz=np.asarray(1000 * g_mhz * (1 + len(self.swap_stors)) / dimension))
+        result.update(agp_mu=mu_khz, agp=agp, agp_err=np.sqrt(variance),
+                      coupling_mhz=np.asarray(g_mhz),
+                      mu_gld_khz=np.asarray(1000 * g_mhz * (1 + len(self.swap_stors)) / dimension))
         if background_start_us is not None:
-            self.data.update(agp_connected=kernel @ connected, agp_connected_err=np.sqrt(variance))
+            result.update(agp_connected=kernel @ connected, agp_connected_err=np.sqrt(variance))
         if t1_us is not None:
             _, value, variance = estimate(t1_us)
             if t1_err_us:
                 step = 1e-4 * t1_us
                 slope = (estimate(t1_us + step)[1] - estimate(t1_us - step)[1]) / (2 * step)
                 variance = variance + (slope * t1_err_us)**2
-            self.data.update(agp_t1=value, agp_t1_err=np.sqrt(variance),
-                             t1_us=np.asarray(float(t1_us)),
-                             t1_err_us=np.asarray(float(t1_err_us or 0)))
+            result.update(agp_t1=value, agp_t1_err=np.sqrt(variance),
+                          t1_us=np.asarray(float(t1_us)),
+                          t1_err_us=np.asarray(float(t1_err_us or 0)))
 
         kerr = self.recorded_kerr_mhz() if kerr_mhz is None else float(kerr_mhz)
         if kerr is None:
-            warnings.warn("Theory skipped: no Kerr recorded; give kerr_mhz.", stacklevel=2)
-            return self.data
-        differences, weights = self.theory_spectrum(kerr_mhz=kerr)
-        theory = two_time_correlation(differences, weights, self.data["time_us"])
+            warnings.warn("Theory skipped: no Kerr recorded; give kerr_mhz.", stacklevel=3)
+            return result
+        differences, weights = self.theory_spectrum(kerr_mhz=kerr, direction=direction)
+        theory = two_time_correlation(differences, weights, times)
         # Against a background-subtracted S, the theory without its DC part (the connected C_1).
         dc = split_dc(differences, weights)[0] if background_start_us is not None else 0.
-        self.data.update(C1_theory=theory, agp_theory_window=kernel @ theory,
-                         agp_theory=spectral_agp(differences, weights, mu_khz / 1000, g_mhz),
-                         theory_kerr_mhz=np.asarray(kerr),
-                         spectrum_theory=spectral_function(
-                             self.data["time_us"], theory - dc, np.zeros(len(theory)),
-                             frequency_khz, window)[0])
-        return self.data
+        result.update(C1_theory=theory, agp_theory_window=kernel @ theory,
+                      agp_theory=spectral_agp(differences, weights, mu_khz / 1000, g_mhz),
+                      theory_kerr_mhz=np.asarray(kerr),
+                      spectrum_theory=spectral_function(
+                          times, theory - dc, np.zeros(len(theory)), frequency_khz, window)[0])
+        return result
 
     def assembled_attrs(self):
         """The analysis settings of the saved curves (cutoffs, window, background, T1, Kerr)."""
         return dict(analysis=getattr(self, "analysis", {}))
-
-    def display(self, raw=False, **kwargs):
-        """Top: <i|n_r(t)|i> for every |i>. Bottom: C_1(t), C_2(t) with shot errors, and theory."""
-        if "C1" not in self.data:
-            self.analyze()
-        corrected = "C1_corrected" in self.data and not raw
-        suffix, kind = ("_corrected", "corrected") if corrected else ("", "raw")
-        cycles = np.asarray(self.data["cycles"])
-        labels = [str(list(occupation)) for occupation in self.data["occupations"]]
-        fig, (top, bottom) = plt.subplots(2, 1, figsize=(10, 8), sharex=True,
-                                          constrained_layout=True)
-        mesh = top.pcolormesh(cycles, np.arange(len(labels)), self.data[f"n_mean{suffix}"],
-                              shading="auto")
-        top.set_yticks(range(len(labels)), labels, fontsize=7)
-        fig.colorbar(mesh, ax=top, label=f"<i|n_{mode_name(self.data['ro_stor'][0])}|i> ({kind})")
-        # The errors belong to the corrected values when there are some.
-        with_error = corrected == ("C1_corrected" in self.data)
-        for k in (1, 2):
-            if f"C{k}" not in self.data:
-                continue
-            values = np.asarray(self.data[f"C{k}{suffix}"])
-            bottom.plot(cycles, values, lw=1, label=f"C_{k}")
-            if with_error and f"C{k}_err" in self.data:
-                error = np.asarray(self.data[f"C{k}_err"])
-                bottom.fill_between(cycles, values - error, values + error, alpha=.3, lw=0)
-        if "C1_theory" in self.data:
-            bottom.plot(cycles, self.data["C1_theory"], "k--", lw=1, label="C_1, closed system")
-        bottom.set(xlabel="Floquet cycles", ylabel=f"Correlation ({kind})")
-        bottom.legend()
-        top.set_title(f"{type(self).__name__}: N = {int(self.data['photon_sector_number'])}, "
-                      f"direction {mode_name(self.data['direction'])}, "
-                      f"W = {float(self.data['disorder_khz']):g} kHz")
-        return fig
 
     def manifest_parameters(self):
         return dict(super().manifest_parameters(), photon_sector_number=self.photon_sector_number,
                     direction=self.direction, ro_stor=self.ro_stor, disorder_khz=self.disorder_khz)
 
 
-class CentralBosonAGPDisorderScan(AssembledExperiment):
+class CentralBosonAGPDisorderScan(AGPDisplayMixin, AssembledExperiment):
     """One ``CentralBosonAGPExperiment`` per disorder strength W, as C_k(W, t) maps.
 
     Acquire all of it with ``from_pattern(...).acquire(runner, name)``: W by W,
@@ -426,11 +528,18 @@ class CentralBosonAGPDisorderScan(AssembledExperiment):
     ``agp_err``, ``agp_t1``, ``agp_t1_err``, ``agp_connected``, ``agp_theory``,
     ``agp_theory_window`` (W, mu) and ``mu_gld_khz`` (W,); ``frequency_khz`` (f,)
     with ``spectrum``, ``spectrum_err``, ``spectrum_with_background``,
-    ``spectrum_theory`` (W, f). The HDF5 attribute ``analysis`` holds the settings.
+    ``spectrum_theory`` (W, f), and ``direction``. The HDF5 attribute ``analysis``
+    holds the settings. Displays: ``display()`` and its stages (``agp_display``),
+    and ``display_agp``, the AGP against W.
+
+    The HDF5 also holds each W's ``analysis_inputs()``, stacked over W, as
+    ``inputs_<key>``, and the attributes ``parameters`` and ``part_job_ids``:
+    ``from_h5file`` makes parts from them that ``analyze()`` without the jobs.
     """
 
     child_class = CentralBosonAGPExperiment
-    from_h5file = classmethod(assembled_from_h5file)
+    HAS_W_AXIS = True
+    INPUT_PREFIX = "inputs_"
     SHARED = ("photon_sector_number", "direction", "ro_stor", "swap_stors", "cycles")
     AGP_KEYS = ("agp", "agp_err", "agp_t1", "agp_t1_err", "agp_theory", "agp_theory_window")
     BACKGROUND_KEYS = ("agp_connected", "agp_connected_err", "background_amplitude",
@@ -571,13 +680,25 @@ class CentralBosonAGPDisorderScan(AssembledExperiment):
             part.analyze(mu=mu, t1_us=t1_us, t1_err_us=t1_err_us, kerr_mhz=kerr_mhz,
                          background_start_us=background_start_us, window=window, **kwargs)
         self.analysis = self.children[0].analysis
+        return self._stack()
+
+    def analyze_correlations(self, **kwargs):
+        """``analyze_correlations`` of every W (no settings), stacked: C_k(W, t) only. -> data."""
+        for part in self.children:
+            part.analyze_correlations(**kwargs)
+        return self._stack()
+
+    def _stack(self):
+        """Stack the parts' curves into ``data``: (W, ...) rows on the shared axes."""
         parts = [part.data for part in self.children]
         data = dict(disorder_khz=np.asarray([part.disorder_khz for part in self.children]),
                     cycles=np.asarray(parts[0]["cycles"]),
                     detunings=np.asarray([part["detunings"] for part in parts]))
         if all("time_us" in part for part in parts):
             data["time_us"] = np.asarray(parts[0]["time_us"])
-        keys = ["C1", "C2", "C1_err", "C2_err", "C1_theory"]
+        if "direction" in parts[0]:
+            data["direction"] = np.asarray(parts[0]["direction"])
+        keys = ["C1", "C2", "C1_err", "C2_err", "C1_theory", "coupling_mhz"]
         if all("C1_corrected" in part for part in parts):
             keys += ["C1_corrected", "C2_corrected"]
         for axis, curves in (("frequency_khz", self.SPECTRUM_KEYS),
@@ -637,16 +758,19 @@ class CentralBosonAGPDisorderScan(AssembledExperiment):
             raise ValueError("the parts do not share one disorder pattern")
         return patterns[0]
 
-    def theory_agp(self, disorder_khz, mu=None, kerr_mhz=None):
+    def theory_agp(self, disorder_khz, mu=None, kerr_mhz=None, direction=None):
         """-> the infinite-time closed-system AGP (W, mu) at any ``disorder_khz``.
 
-        On the scan's disorder pattern and recorded couplings. ``mu`` and
-        ``kerr_mhz`` default to those of the last ``analyze()``.
+        On the scan's disorder pattern and recorded couplings, for ``direction``
+        (default the first). ``mu`` and ``kerr_mhz`` default to those of the
+        last ``analyze()``.
         """
         cutoffs = np.atleast_1d(self.data["agp_mu"] if mu is None else mu).astype(float)
         part = self.children[0]
+        directions = self._directions()
+        direction = directions[0] if direction is None else int(direction)
         if kerr_mhz is None and "theory_kerr_mhz" in part.data:
-            kerr_mhz = float(part.data["theory_kerr_mhz"])
+            kerr_mhz = float(np.ravel(part.data["theory_kerr_mhz"])[directions.index(direction)])
         pattern = self.disorder_pattern()
         g_mhz = float(np.mean(np.abs(part.recorded_couplings_mhz())))
         values = []
@@ -654,280 +778,145 @@ class CentralBosonAGPDisorderScan(AssembledExperiment):
             if pattern is None and strength:
                 raise ValueError("the scan has only W = 0; no pattern to scale")
             detunings = np.zeros(len(part.swap_stors)) if pattern is None else 1e-3 * strength * pattern
-            differences, weights = part.theory_spectrum(detunings, kerr_mhz)
+            differences, weights = part.theory_spectrum(detunings, kerr_mhz, direction)
             values.append(spectral_agp(differences, weights, cutoffs / 1000, g_mhz))
         return np.asarray(values)
 
-    def display(self, mu=None, theory=True):
-        """AGP against W on linear axes, one panel per cutoff. -> (fig, axes).
+    def _stages(self, raw, theory, mu):
+        return [*super()._stages(raw, theory, mu),
+                ("agp", lambda: self.display_agp(mu=mu, theory=theory))]
 
-        Measured (with shot and calibration errors), T1-compensated when
-        analyzed with a T1, the closed system over the same window (crosses)
-        and, with the parts loaded, the infinite-time closed system (dashed).
+    @_small_text
+    def display_agp(self, mu=None, theory=True, yscale="linear"):
+        """The AGP against W, one panel per direction (rows) and cutoff (columns). -> Figure.
+
+        The last stage of ``display()``. Measured with shot and calibration
+        errors; T1-compensated and background-subtracted when analyzed so;
+        crosses: the closed system over the same window; dashed, with the jobs
+        loaded: the infinite-time closed system. ``mu`` in kHz (default
+        ``shown_cutoffs``). ``yscale``: "linear" or "log".
         """
         if "agp" not in self.data and "agp_list" in self.data:  # files saved before 2026-10-24
             fig, ax = plt.subplots(figsize=(8, 4), constrained_layout=True)
             ax.plot(self.data["disorder_khz"], self.data["agp_list"], "o-")
-            ax.set(xlabel="Disorder RMS (kHz)", ylabel=r"$g^2\|A_\mu\|^2$")
-            return fig, np.array([ax])
+            ax.set(xlabel="Disorder RMS (kHz)", ylabel=AGP_LABEL)
+            return fig
+        if "agp" not in self.data:
+            raise MissingStageData("no agp: analyze with recorded couplings and timing")
         cutoffs = np.asarray(self.data["agp_mu"])
         columns = [int(np.argmin(abs(cutoffs - value))) for value in self.shown_cutoffs(mu)]
-        strengths = np.asarray(self.data["disorder_khz"])
+        strengths, directions = self._strengths(), self._directions()
         dense = np.linspace(0, strengths.max(), 121)
-        fig, axes = plt.subplots(1, len(columns), figsize=(4 * len(columns), 3.6),
-                                 squeeze=False, sharex=True, constrained_layout=True)
-        for ax, column in zip(axes[0], columns):
-            ax.errorbar(strengths, self.data["agp"][:, column], self.data["agp_err"][:, column],
-                        fmt="o-", ms=4, capsize=2, label="measured")
-            if "agp_t1" in self.data:
-                ax.errorbar(strengths, self.data["agp_t1"][:, column],
-                            self.data["agp_t1_err"][:, column], fmt="s-", ms=4, capsize=2,
-                            label="local T1 compensated")
-            if "agp_connected" in self.data:
-                ax.errorbar(strengths, self.data["agp_connected"][:, column],
-                            self.data["agp_connected_err"][:, column], fmt="D-", ms=4, capsize=2,
-                            label="background subtracted")
-            if "agp_theory_window" in self.data:
-                ax.plot(strengths, self.data["agp_theory_window"][:, column], "x:", color="gray",
-                        label="closed system, same window")
-            if theory and self.children and "agp_theory" in self.data:
-                ax.plot(dense, self.theory_agp(dense, mu=cutoffs[column])[:, 0], "k--", lw=1,
-                        label="closed system, infinite time")
-            ax.set(title=rf"$\mu$ = {cutoffs[column]:g} kHz", xlabel="Disorder RMS (kHz)")
-        axes[0, 0].set_ylabel(r"$g^2\|A_\mu\|^2$")
-        axes[0, 0].legend(fontsize=7)
-        return fig, axes[0]
-
-    def display_mu(self, estimator="agp", theory=True):
-        """AGP(mu) for every W on a log mu axis, with its error band. -> (fig, ax).
-
-        ``estimator``: "agp", "agp_connected" or "agp_t1". Dashed: the
-        infinite-time closed system; the dots mark g L/D of each W.
-        """
-        if estimator not in self.data:
-            raise ValueError(f"no {estimator}: analyze with the settings it needs")
-        cutoffs = np.asarray(self.data["agp_mu"])
-        fig, ax = plt.subplots(figsize=(7, 4.5), constrained_layout=True)
-        for row, strength in enumerate(self.data["disorder_khz"]):
-            values = np.asarray(self.data[estimator][row])
-            error = np.asarray(self.data[f"{estimator}_err"][row])
-            line, = ax.plot(cutoffs, values, lw=1.2, label=f"W = {strength:g} kHz")
-            ax.fill_between(cutoffs, values - error, values + error, color=line.get_color(),
-                            alpha=.25, lw=0)
-            if theory and "agp_theory" in self.data:
-                ax.plot(cutoffs, self.data["agp_theory"][row], "--", lw=.8, color=line.get_color())
-            if "mu_gld_khz" in self.data:
-                gld = float(self.data["mu_gld_khz"][row])
-                ax.plot(gld, np.interp(gld, cutoffs, values), "o", ms=4, color=line.get_color())
-        ax.set(xscale="log", xlabel=r"$\mu$ (kHz)", ylabel=r"$g^2\|A_\mu\|^2$")
-        ax.set_title(f"{estimator}; dashed: closed system, infinite time; dots: g L/D", fontsize=9)
-        ax.legend(fontsize=7, ncol=2)
-        return fig, ax
-
-    def display_traces(self, raw=False):
-        """C_1(t) for every W with its shot error and the closed-system C_1. -> (fig, axes)."""
-        if "C1" not in self.data:
-            self.analyze()
-        key = "C1" if raw or "C1_corrected" not in self.data else "C1_corrected"
-        cycles = np.asarray(self.data["cycles"])
-        count = len(self.data["disorder_khz"])
-        fig, axes = plt.subplots(count, 1, figsize=(9, 1.8 * count), sharex=True, squeeze=False,
-                                 constrained_layout=True)
-        for row, ax in enumerate(axes[:, 0]):
-            values, error = self.data[key][row], self.data["C1_err"][row]
-            ax.plot(cycles, values, lw=1, label=key.replace("_", " "))
-            ax.fill_between(cycles, values - error, values + error, alpha=.3, lw=0)
-            if "C1_theory" in self.data:
-                ax.plot(cycles, self.data["C1_theory"][row], "k--", lw=1, label="closed system")
-            ax.set_ylabel(f"W = {self.data['disorder_khz'][row]:g} kHz", fontsize=8)
-        axes[0, 0].legend(fontsize=7, ncol=2)
-        axes[-1, 0].set_xlabel("Floquet cycles")
-        return fig, axes[:, 0]
-
-    def display_spectrum(self, mu=None, window=None, background_start_us=None, max_khz=None,
-                         raw=False, theory=True, yscale="linear"):
-        """The one-sided spectral function S(f) of C_1 for every W. -> (fig, axes).
-
-        By default the analyzed curves (``spectrum``, ``spectrum_err``,
-        ``spectrum_with_background`` in grey, ``spectrum_theory`` dashed): S is
-        the cosine transform of C_1 over its window, per kHz, with the shot
-        error, background-subtracted when analyzed so. A ``window``,
-        ``background_start_us`` other than the analyzed ones, or ``raw``,
-        computes S from C_1 here instead (``fitting.qsim.agp.spectral_function``).
-        With the parts loaded: the closed-system weights in bins of 1/T
-        (steps). The AGP filters f^2 / (f^2 + mu^2)^2, scaled to a peak of 1,
-        are on the right axis (``mu`` in kHz; default ``shown_cutoffs``).
-        ``max_khz`` defaults to ``SPECTRUM_MARGIN`` times the highest
-        closed-system frequency over all W, at most the Nyquist frequency (the
-        Nyquist frequency without the parts). A W whose closed-system weight is
-        partly above the Nyquist frequency (it folds back into the measured S)
-        is marked with that fraction.
-        """
-        if "C1" not in self.data:
-            self.analyze()
-        if "time_us" not in self.data:
-            raise ValueError("a spectrum needs the times of the cycles (time_us)")
-        analysis = getattr(self, "analysis", {}) or {}
-        analyzed_window = analysis.get("window", "hann")
-        analyzed_background = analysis.get("background_start_us")
-        stored = ("spectrum" in self.data and not raw
-                  and window in (None, analyzed_window)
-                  and background_start_us in (None, analyzed_background))
-        window = window or analyzed_window
-        if stored:
-            background_start_us = analyzed_background
-        subtract = background_start_us is not None
-        key = "C1" if raw or "C1_corrected" not in self.data else "C1_corrected"
-        times = np.asarray(self.data["time_us"])
-        resolution_khz = 1000 / times[-1]
-        nyquist_khz = 1000 / (2 * np.median(np.diff(times)))
-        frequency_khz = (np.asarray(self.data["frequency_khz"]) if stored
-                         else spectrum_frequencies_khz(times))
-        model = self.model_spectra_khz() if self.children else []
-        if max_khz is None:
-            top = max((f[w > 1e-3 * w.max()].max() for f, w in model if len(f)), default=None)
-            max_khz = nyquist_khz if top is None else min(nyquist_khz, self.SPECTRUM_MARGIN * top)
-        cutoffs = self.shown_cutoffs(mu)
-        with_parts = theory and bool(self.children) and "theory_kerr_mhz" in self.children[0].data
-        count = len(self.data["disorder_khz"])
-        fig, axes = plt.subplots(count, 1, figsize=(9, 2 * count), sharex=True, squeeze=False,
-                                 constrained_layout=True)
-        for row, ax in enumerate(axes[:, 0]):
-            theory_curve = None
-            if stored:
-                spectrum = np.asarray(self.data["spectrum"][row])
-                spread = np.asarray(self.data["spectrum_err"][row])
-                unsubtracted = (np.asarray(self.data["spectrum_with_background"][row])
-                                if subtract else None)
-                if theory and "spectrum_theory" in self.data:
-                    theory_curve = np.asarray(self.data["spectrum_theory"][row])
-            else:
-                values, error = np.asarray(self.data[key][row]), np.asarray(self.data["C1_err"][row])
-                unsubtracted = spectral_function(times, values, error, frequency_khz, window)[0]
-                if subtract:
-                    values = subtract_background(times, values, error, background_start_us)[0]
-                spectrum, spread = spectral_function(times, values, error, frequency_khz, window)
-            ax.plot(frequency_khz, spectrum, lw=1,
-                    label=key.replace("_", " ") + (", background subtracted" if subtract else ""))
-            ax.fill_between(frequency_khz, spectrum - spread, spectrum + spread, alpha=.3, lw=0)
-            if with_parts:
-                part = self.children[row]
-                differences, weights = part.theory_spectrum(
-                    kerr_mhz=float(part.data["theory_kerr_mhz"]))
-                dc, mask = split_dc(differences, weights)
-                kept = ~mask if subtract else np.ones(mask.shape, dtype=bool)
-                edges = np.arange(0, max_khz + resolution_khz, resolution_khz)
-                binned, _ = np.histogram(1000 * np.abs(differences[kept]), edges,
-                                         weights=weights[kept])
-                ax.stairs(binned / resolution_khz, edges, color="0.5", lw=.8,
-                          label="closed system, weights in bins of 1/T")
-                if theory_curve is None and theory and "C1_theory" in self.data:
-                    theory_curve = spectral_function(
-                        times, self.data["C1_theory"][row] - (dc if subtract else 0.),
-                        np.zeros(len(times)), frequency_khz, window)[0]
-            elif theory_curve is None and theory and "C1_theory" in self.data and not subtract:
-                theory_curve = spectral_function(times, self.data["C1_theory"][row],
-                                                 np.zeros(len(times)), frequency_khz, window)[0]
-            if theory_curve is not None:
-                ax.plot(frequency_khz, theory_curve, "k--", lw=1, label="closed system, same window")
-            ax.set_yscale(yscale)
-            if subtract and unsubtracted is not None:  # grey, and the y range stays on the subtracted S
-                limits = ax.get_ylim()
-                ax.plot(frequency_khz, unsubtracted, color="0.7", lw=1,
-                        label=f"{key.replace('_', ' ')}, with background")
-                ax.set_ylim(limits)
-            ax.set_ylabel(f"W = {self.data['disorder_khz'][row]:g} kHz\nS (1/kHz)", fontsize=8)
-            if model:
-                f, w = model[row]
-                folded = w[f > nyquist_khz].sum() / w.sum() if w.sum() > 0 else 0.
-                if folded >= 1e-3:
-                    ax.text(.99, .95, f"{100 * folded:.1f} % of the closed-system weight is above "
-                            f"Nyquist ({nyquist_khz:.0f} kHz) and folds back", transform=ax.transAxes,
-                            ha="right", va="top", fontsize=7, color="C3")
-            if len(cutoffs):
-                filters = ax.twinx()
-                for cutoff in cutoffs:
-                    shape = 4 * cutoff**2 * frequency_khz**2 / (frequency_khz**2 + cutoff**2)**2
-                    filters.plot(frequency_khz, shape, ":", lw=1, label=rf"filter, $\mu$ = {cutoff:g} kHz")
-                low, high = ax.get_ylim()  # the zero of the filters on the zero of S
-                filters.set(ylim=(1.05 * min(low, 0) / max(high, 1e-12), 1.05), yticks=[])
-                if row == 0:
-                    handles = ax.get_legend_handles_labels()
-                    others = filters.get_legend_handles_labels()
-                    ax.legend(handles[0] + others[0], handles[1] + others[1], fontsize=7, ncol=2)
-            elif row == 0:
-                ax.legend(fontsize=7, ncol=2)
-        fig.suptitle(f"{type(self).__name__}: spectral function of C_1, {window} window, "
-                     f"1/T = {resolution_khz:.2g} kHz", fontsize=10)
-        axes[-1, 0].set(xlabel="f (kHz)", xlim=(0, max_khz))
-        return fig, axes[:, 0]
-
-    SHOWN_CUTOFFS_KHZ = (5., 10., 20.)
-
-    def shown_cutoffs(self, mu=None):
-        """-> the cutoffs (kHz) a plot shows: ``mu``; else the analyzed ones, when 4 or fewer;
-        else the analyzed ones nearest to ``SHOWN_CUTOFFS_KHZ``."""
-        if mu is not None:
-            return np.atleast_1d(mu).astype(float)
-        analyzed = np.asarray(self.data.get("agp_mu", []), dtype=float)
-        if len(analyzed) <= 4:
-            return analyzed
-        return np.unique([analyzed[np.argmin(abs(analyzed - value))]
-                          for value in self.SHOWN_CUTOFFS_KHZ])
-
-    SPECTRUM_MARGIN = 1.3
-
-    def model_spectra_khz(self):
-        """-> per W, (f_kHz, |weights|) of the closed-system C_1 without its DC terms.
-
-        At the Kerr of the last analysis (else the recorded one). ``[]`` when a
-        part has no recorded couplings or Kerr.
-        """
-        spectra = []
-        for part in self.children:
-            kerr = part.data.get("theory_kerr_mhz")
-            try:
-                differences, weights = part.theory_spectrum(
-                    kerr_mhz=None if kerr is None else float(kerr))
-            except ValueError:
-                return []
-            _, mask = split_dc(differences, weights)
-            spectra.append((1000 * np.abs(np.asarray(differences)[~mask]),
-                            np.abs(np.asarray(weights)[~mask])))
-        return spectra
-
-    def display_correlation(self, moment=1, raw=False, **kwargs):
-        """One correlation as a map: x = Floquet cycles, y = disorder W (kHz).
-
-        Corrected when every part is corrected; ``raw=True`` selects raw.
-        ``kwargs`` go to ``pcolormesh``.
-        """
-        if moment not in (1, 2):
-            raise ValueError("moment must be 1 or 2")
-        if "C1" not in self.data:
-            self.analyze()
-        if np.any(np.diff(self.data["disorder_khz"]) == 0):
-            raise ValueError("a disorder map needs one part per W")
-        key, kind = f"C{moment}", "raw"
-        if not raw and f"{key}_corrected" in self.data:
-            key, kind = f"{key}_corrected", "corrected"
-        fig, ax = plt.subplots(figsize=(10, 5), constrained_layout=True)
-        mesh = ax.pcolormesh(self.data["cycles"], self.data["disorder_khz"], self.data[key],
-                             shading="auto", **kwargs)
-        ax.set(xlabel="Floquet cycles", ylabel="Disorder W (kHz)",
-               title=f"{type(self).__name__}: C_{moment} ({kind})")
-        fig.colorbar(mesh, ax=ax, label=f"C_{moment} ({kind})")
-        return fig, ax
+        estimators = [("agp", "o-", "measured"), ("agp_t1", "s-", "local T1 compensated"),
+                      ("agp_connected", "D-", "background subtracted")]
+        fig, axes = _grid_figure(len(directions), len(columns), (3., 2.4), sharex=True)
+        for row, direction in enumerate(directions):
+            for ax, column in zip(axes[row], columns):
+                for key, fmt, label in estimators:
+                    if key in self.data:
+                        ax.errorbar(strengths, self._grid(key)[:, row, column],
+                                    self._grid(f"{key}_err")[:, row, column], fmt=fmt, ms=4,
+                                    capsize=2, label=label)
+                if "agp_theory_window" in self.data:
+                    ax.plot(strengths, self._grid("agp_theory_window")[:, row, column], "x:",
+                            color="gray", label="closed system, same window")
+                if theory and self.children and "agp_theory" in self.data:
+                    try:
+                        curve = self.theory_agp(dense, mu=cutoffs[column], direction=direction)
+                    except ValueError:  # no shared disorder pattern, or W = 0 only
+                        curve = None
+                    if curve is not None:
+                        ax.plot(dense, curve[:, 0], "k--", lw=1, label="closed system, infinite time")
+                title = rf"$\mu$ = {cutoffs[column]:g} kHz"
+                ax.set(title=title if direction is None else f"{mode_name(direction)}, {title}",
+                       xlabel="Disorder RMS (kHz)", yscale=yscale)
+            axes[row, 0].set_ylabel(AGP_LABEL)
+        axes[0, 0].legend()
+        fig.suptitle(f"{type(self).__name__}: AGP against W")
+        return fig
 
     # -- persistence ------------------------------------------------------
+
+    @classmethod
+    def from_h5file(cls, path):
+        """-> the scan from its HDF5 alone: one file, no job files.
+
+        With the analysis inputs (saved since 2026-11-10), the parts are made
+        from them and ``analyze()`` works with any settings; ``data`` holds the
+        curves of the saved analysis. An older file gives the saved arrays only
+        (``display()`` of what was saved); ``rewrite_h5`` saves it again.
+        """
+        arrays, attrs = read_assembled_h5(path)
+        inputs = {key[len(cls.INPUT_PREFIX):]: value for key, value in arrays.items()
+                  if key.startswith(cls.INPUT_PREFIX)}
+        if not inputs or "parameters" not in attrs:
+            return assembled_from_h5file(cls, path)
+        parameters = json.loads(attrs["parameters"])
+        job_ids = json.loads(attrs.get("part_job_ids", "[]"))
+        shared = {("direction" if name == "directions" else name): parameters[name]
+                  for name in cls.SHARED}
+        parts = []
+        for index, strength in enumerate(parameters["disorder_khz"]):
+            part = cls.child_class(detunings=np.asarray(inputs["detunings"][index]).tolist(),
+                                   disorder_khz=strength, **shared)
+            part.frozen_inputs = {key: value[index] for key, value in inputs.items()}
+            part.job_ids = list(job_ids[index]) if index < len(job_ids) else []
+            parts.append(part)
+        scan = cls(parts, notes=attrs.get("notes", ""))
+        scan.job_ids = [job for ids in job_ids for job in ids]
+        scan.data = AttrDict({key: value for key, value in arrays.items()
+                              if not key.startswith(cls.INPUT_PREFIX)})
+        scan.analysis = json.loads(attrs["analysis"]) if "analysis" in attrs else {}
+        scan.attrs = decoded_attrs(attrs)
+        scan.fname = str(path)
+        scan.manifest_path = Path(path).with_name(attrs["manifest"]) if "manifest" in attrs else None
+        return scan
+
+    def rewrite_h5(self, retired_dir=None):
+        """Write the HDF5 of this saved scan again, with the analysis inputs. -> its path.
+
+        For scans saved before the inputs were kept: ``from_manifest`` (reads
+        every job file once), ``analyze(...)``, ``rewrite_h5()``. The old HDF5 is
+        not deleted: it moves to ``retired_dir`` (default
+        ``<experiment>/assembled_data_old_<YYYYMMDD>``, beside ``assembled_data``),
+        and a new one of the same name takes its place. A file of that name in
+        ``retired_dir`` is never overwritten. The manifest and the parts' files are
+        not touched.
+        """
+        if self.manifest_path is None:
+            raise ValueError("not saved: use save(name)")
+        if not all(part.children for part in self.children):
+            raise ValueError("rewrite_h5 needs the jobs: load with from_manifest")
+        if not self.data:
+            self.analyze()
+        manifest = read_manifest(self.manifest_path)
+        path = Path(self.manifest_path).with_name(manifest["assembled_h5"])
+        if retired_dir is None:
+            retired_dir = path.parent.with_name(
+                f"{ASSEMBLED_DIR}_old_{datetime.now().strftime('%Y%m%d')}")
+        retired = Path(retired_dir) / path.name
+        if path.exists() and retired.exists():
+            raise FileExistsError(f"{retired} exists; give another retired_dir")
+        new = path.with_name(path.name + ".new")
+        write_assembled_h5(new, self.assembled_arrays(), {
+            "class": type(self).__name__, "manifest": Path(self.manifest_path).name,
+            "code_version": code_version(), **self.assembled_attrs()})
+        if path.exists():
+            retired.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(path, retired)
+        new.rename(path)
+        return path
 
     def save(self, name, directory=None, notes=None):
         """Save the parts that are not saved yet, then this scan. -> the manifest path.
 
         The scan is ``CentralBosonAGPDisorderScan_<name>``, a part
         ``CentralBosonAGPExperiment_<name>_W<W>kHz`` (``p`` for a decimal
-        point). All names are checked before anything is written.
+        point). All names are checked before anything is written. A scan from
+        ``from_h5file`` has no jobs and cannot be saved under a new name.
         """
+        if not all(part.children or part.manifest_path for part in self.children):
+            raise ValueError("parts without jobs cannot be saved; load with from_manifest")
         if directory is None:
             directory = experiment_root(self.children[0].children[0].fname) / ASSEMBLED_DIR
         self._check_names(name, directory)
@@ -952,19 +941,36 @@ class CentralBosonAGPDisorderScan(AssembledExperiment):
         return dict(disorder_khz=[part.disorder_khz for part in self.children],
                     **{name: getattr(first, name) for name in self.SHARED})
 
+    # A saved scan is a data set with a vault note (docs/dataset_notes.md).
+    vault_dataset = True
+
+    @classmethod
+    def vault_properties(cls, parameters, first_job):
+        """-> the AGP properties of a data set note (``vault_properties``)."""
+        return vault_properties(parameters, first_job)
+
     def assembled_arrays(self):
-        return dict(self.data)
+        """The stacked curves, and each W's analysis inputs as ``inputs_<key>`` (W, ...)."""
+        arrays = dict(self.data)
+        per_part = [part.analysis_inputs() for part in self.children]
+        for key in per_part[0]:
+            if all(key in inputs for inputs in per_part):
+                arrays[self.INPUT_PREFIX + key] = np.stack([inputs[key] for inputs in per_part])
+        return arrays
 
     def assembled_attrs(self):
-        """The analysis settings of the saved curves (cutoffs, window, background, T1, Kerr)."""
-        return dict(analysis=getattr(self, "analysis", {}))
+        """The analysis settings of the saved curves, the parameters and each W's job IDs."""
+        return dict(analysis=getattr(self, "analysis", {}), parameters=self.manifest_parameters(),
+                    part_job_ids=[list(part.job_ids) for part in self.children], notes=self.notes)
 
 
 ########################################################################
 # Data sets: find, load and compare disorder scans.
 ########################################################################
 
-SCAN_REGISTRY = Path(__file__).resolve().parents[2] / "analysis_notebooks" / "datasets" / "agp_scans.yaml"
+# The data sets are notes in the vault, <vault>/Lab/datasets/AGP/ (experiments.vault_datasets,
+# docs/dataset_notes.md). Before 2026-12-01 they were analysis_notebooks/datasets/agp_scans.yaml.
+SCAN_PROJECT = "AGP"
 SCAN_CLASS = "CentralBosonAGPDisorderScan"
 
 
@@ -985,24 +991,23 @@ def scan_stem(path):
     return stem.replace("_" + SCAN_CLASS, "")
 
 
-def local_path(path):
-    """-> ``path`` on this machine: as given when it exists, else re-rooted onto the data root.
+def registered_scans(statuses=("current",), classes=(SCAN_CLASS,)):
+    """-> {key: entry} of the AGP data set notes in the vault, sorted by key.
 
-    So a path copied on the measurement PC (``C:\\experiments\\...``) works off it.
+    Only notes with a ``status`` in ``statuses`` and a ``class`` in ``classes`` (None:
+    all). The default is the data sets ``load_scan`` can load on this branch that are
+    in use. ``entry`` is the note's properties, with ``key``, ``path`` and ``label``
+    (the first paragraph of its Purpose).
     """
-    given = Path(path)
-    if given.exists():
-        return given
-    rerooted = _reroot(str(path), data_root())
-    if rerooted is None or not rerooted.exists():
-        raise FileNotFoundError(f"{path} (data root {data_root()})")
-    return rerooted
-
-
-def registered_scans():
-    """-> {key: entry} of ``analysis_notebooks/datasets/agp_scans.yaml``."""
-    with open(SCAN_REGISTRY, encoding="utf-8") as handle:
-        return yaml.safe_load(handle)["scans"]
+    table = vault_datasets.dataset_notes(SCAN_PROJECT)
+    entries = {}
+    for row in table.to_dict("records") if len(table) else []:
+        if statuses is not None and row.get("status") not in statuses:
+            continue
+        if classes is not None and row.get("class") not in classes:
+            continue
+        entries[row["key"]] = dict(row, label=row.get("purpose", ""))
+    return dict(sorted(entries.items()))
 
 
 def _job_range(ids):
@@ -1014,12 +1019,13 @@ def list_scans(folder):
     """-> a table (pandas DataFrame) of the disorder-scan manifests in an experiment folder.
 
     Reads only the manifests, so it is fast. ``folder`` is the experiment folder
-    or its ``assembled_data``. ``part_of`` names a scan in the same folder
-    whose jobs include all of this one's: then this one is a subset.
+    or its ``assembled_data``, below the data root or a path from any machine
+    (``experiments.data_paths.locate``). ``part_of`` names a scan in the same
+    folder whose jobs include all of this one's: then this one is a subset.
     """
     import pandas as pd
 
-    folder = local_path(folder)
+    folder = locate(folder)
     if (folder / "assembled_data").is_dir():
         folder = folder / "assembled_data"
     rows, jobs = [], {}
@@ -1043,24 +1049,97 @@ def list_scans(folder):
     return pd.DataFrame(rows)
 
 
-def load_scan(source):
-    """-> a ``CentralBosonAGPDisorderScan`` from a registry key or a manifest path (loaded, not analyzed).
+def scan_manifest(source):
+    """-> the manifest, on this machine, of a data set key (a note name or alias in the vault,
+    any status) or of a manifest path from any machine."""
+    if isinstance(source, str) and "/" not in source and "\\" not in source and not source.endswith(".yaml"):
+        return vault_datasets.manifest_path(source, SCAN_PROJECT)
+    return locate(source)
 
-    A path may be one from the measurement PC (``local_path``).
+
+def load_scan(source, jobs=False):
+    """-> a ``CentralBosonAGPDisorderScan`` from a data set key (``scan_manifest``) or a manifest path.
+
+    From the scan HDF5 alone when it holds the analysis inputs (one small file;
+    ``analyze()`` works): ``data`` has the saved analysis. Else, or with
+    ``jobs=True``, from the manifest: every job file is read (minutes over SMB),
+    and ``data`` is empty until ``analyze()``.
     """
-    entries = registered_scans()
-    if isinstance(source, str) and source in entries:
-        path = data_root() / entries[source]["manifest"]
-    else:
-        path = local_path(source)
+    path = scan_manifest(source)
+    if not jobs:
+        h5_path = path.with_suffix(".h5")
+        if h5_path.is_file():
+            scan = CentralBosonAGPDisorderScan.from_h5file(h5_path)
+            if scan.children:
+                return scan
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", message="Calibration file not found")
         return CentralBosonAGPDisorderScan.from_manifest(path)
 
 
-def load_scans(*keys):
-    """-> {key: scan} for registry keys (all of them when none is given)."""
-    return {key: load_scan(key) for key in (keys or registered_scans())}
+def load_scans(*keys, jobs=False):
+    """-> {key: scan} for data set keys (``registered_scans()`` when none is given); see ``load_scan``."""
+    return {key: load_scan(key, jobs=jobs) for key in (keys or registered_scans())}
+
+
+# Lab book Q5: the part of the decaying-DC term of C_1 left after the background subtraction.
+DC_SYSTEMATIC = 0.13
+
+
+def agp_table(scans, mu, systematic=DC_SYSTEMATIC, usable_fraction=0.3, late_us=5.):
+    """-> one row per (scan, W, mu) of analyzed scans (pandas DataFrame), measured against the models.
+
+    ``scans``: {label: scan}, each analyzed with ``background_start_us`` at every
+    ``mu`` (kHz). Columns: ``scan``, ``probe`` (M1, S5, ...), ``W``, ``mu``;
+    ``value`` (``agp_connected``) and ``noise`` (shot + calibration); ``dc_term``,
+    the kernel integral of the fitted background A e^{-rate t}; ``total`` =
+    hypot(noise, ``systematic`` x dc_term); ``usable`` when total <
+    ``usable_fraction`` x |value|; ``theory`` (closed system, infinite time, at the
+    analyzed Kerr) and ``free`` (the same at K = 0); ``signal``, std of C_1 minus
+    the background over the median shot error for t > ``late_us``; ``start``,
+    C1_corrected / C1_theory at t = 0; ``tau`` = 1 / rate (us).
+    """
+    import pandas as pd
+
+    rows = []
+    cutoffs = np.atleast_1d(np.asarray(mu, dtype=float))
+    for label, scan in scans.items():
+        data = scan.data
+        if "agp_connected" not in data:
+            raise ValueError(f"{label}: analyze with background_start_us first")
+        analyzed = np.asarray(data["agp_mu"])
+        columns = []
+        for cutoff in cutoffs:
+            match = np.flatnonzero(np.isclose(analyzed, cutoff))
+            if not match.size:
+                raise ValueError(f"{label} was not analyzed at mu = {cutoff:g} kHz")
+            columns.append(int(match[0]))
+        strengths = np.asarray(data["disorder_khz"], dtype=float)
+        free = scan.theory_agp(strengths, mu=cutoffs, kerr_mhz=0.)
+        times = np.asarray(data["time_us"])
+        late = times > late_us
+        corrected = np.asarray(data.get("C1_corrected", data["C1"]))
+        probe = mode_name(np.ravel(data["direction"])[0])
+        for i, strength in enumerate(strengths):
+            g = float(np.ravel(data["coupling_mhz"])[i])
+            amplitude = float(np.ravel(data["background_amplitude"])[i])
+            rate = float(np.ravel(data["background_rate_per_us"])[i])
+            connected = corrected[i] - amplitude * np.exp(-rate * times)
+            signal = np.std(connected[late]) / np.median(np.asarray(data["C1_err"])[i][late])
+            start = corrected[i][0] / np.asarray(data["C1_theory"])[i][0]
+            for j, (cutoff, column) in enumerate(zip(cutoffs, columns)):
+                omega = 2 * np.pi * cutoff / 1e3
+                dc_term = (2 * np.pi * g)**2 * amplitude * rate / (2 * omega * (omega + rate)**2)
+                value = float(data["agp_connected"][i, column])
+                noise = float(data["agp_connected_err"][i, column])
+                total = float(np.hypot(noise, systematic * dc_term))
+                rows.append(dict(scan=label, probe=probe, W=strength, mu=cutoff, value=value,
+                                 noise=noise, dc_term=dc_term, total=total,
+                                 usable=total < usable_fraction * abs(value),
+                                 theory=float(data["agp_theory"][i, column]), free=float(free[i, j]),
+                                 signal=signal, start=start,
+                                 tau=1 / rate if rate > 0 else np.inf))
+    return pd.DataFrame(rows)
 
 
 def display_scans(scans, mu, estimator="agp_connected", theory=True, yscale="linear"):
@@ -1104,3 +1183,61 @@ def display_scans(scans, mu, estimator="agp_connected", theory=True, yscale="lin
     axes[0, 0].set_ylabel(r"$g^2\|A_\mu\|^2$" + f" ({estimator})")
     axes[0, 0].legend(fontsize=7, title="dashed: closed system", title_fontsize=7)
     return fig, axes[0]
+
+
+########################################################################
+# Vault data set notes (docs/dataset_notes.md)
+########################################################################
+
+# The AGP scan classes whose manifests ``vault_properties`` reads. The ensemble
+# classes are on ``main`` only; with this list, ``experiments.vault_datasets`` can
+# make their notes on a branch that does not have them.
+VAULT_PROPERTY_CLASSES = (
+    "CentralBosonAGPDisorderScan",
+    "CentralBosonAGPSequentialDisorderScan",
+    "CentralBosonAGPEnsembleDisorderScan",
+    "CentralBosonAGPSequentialEnsembleDisorderScan",
+)
+
+
+def _number(value):
+    value = float(value)
+    return int(value) if value.is_integer() else value
+
+
+def vault_properties(parameters, first_job):
+    """-> the AGP properties of a data set note, from the manifest ``parameters`` and the
+    ``job_record`` of the first job (``experiments.vault_datasets``).
+
+    ``patterns``: the disorder patterns in the manifest, else the rows of the first job's
+    ``disorder_detunings_mhz``, else 1 (one fixed pattern). ``herald``: the first job has
+    a ``herald*`` or ``kept_fraction`` dataset.
+
+    ``kerr_khz`` is None: a person writes it (the configs do not hold the Kerr yet).
+    """
+    directions = parameters.get("directions")
+    if directions is None:
+        directions = [parameters["direction"]] if "direction" in parameters else []
+    disorder = [_number(w) for w in parameters.get("disorder_khz") or []]
+    cycles = parameters.get("cycles") or []
+    datasets = first_job.get("datasets") or {}
+    patterns = parameters.get("disorder_patterns")
+    if patterns is not None:
+        patterns = len(patterns)
+    elif len(datasets.get("disorder_detunings_mhz", ())) > 0:
+        patterns = datasets["disorder_detunings_mhz"][0]
+    else:
+        patterns = 1
+    derived = first_job.get("derived_params") or {}
+    couplings = derived.get("couplings_MHz") or []
+    return {
+        "N": parameters.get("photon_sector_number"),
+        "directions": [mode_name(d) for d in directions],
+        "W_khz": disorder,
+        "W_max_khz": max(disorder) if disorder else None,
+        "cycles_max": int(max(cycles)) if len(cycles) else None,
+        "patterns": int(patterns),
+        "herald": any(name.startswith("herald") or name == "kept_fraction" for name in datasets),
+        "g_khz": round(float(np.median(couplings)) * 1e3, 2) if couplings else None,
+        "kerr_khz": None,
+    }

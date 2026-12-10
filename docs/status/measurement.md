@@ -226,8 +226,8 @@ Cross-theme items and the branch rules are in `docs/STATUS.md`.
   live vs deprecated; waits for jonginn). Details in `docs/log/2026-09-29_program-tree-plan.md`.
 - **Analysis theme:** `tests/test_matrix_pencil_regression.py` fails 3 cases
   (tolerance 1e-12; details in `docs/log/2026-09-29_program-tree-plan.md`).
-- **Test setup:** a new worktree needs `configs\versions` (a junction to main's folder), or
-  about 34 tests fail on the config archive.
+- **Test setup:** on pippin the tests find the config archive in `C:\experiments\config_versions`
+  (`job_server/runtime_paths.py`); a worktree needs no link (since 2026-12-09).
 - **`main`:** `ErrorAmplificationExperiment.analyze` fits frequency and gain scans with
   `periodic=True` (biased near scan edges; `docs/qsim/mbr_step9_plan.md` 0.4). Fix the default
   on `main` for every user, then cherry-pick; then the Floquet error-amp postproc can drop it.

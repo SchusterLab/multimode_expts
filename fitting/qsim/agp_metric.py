@@ -153,9 +153,9 @@ def _bootstrap_metric_samples(grouped_labels, accepted, initial_values, projecti
     """Resample whole realizations and the shared calibration, without refitting."""
     random_generator = np.random.default_rng(seed)
     realization_count = accepted.shape[2]
-    local_samples, target_samples, diagonal_samples = [], [], []
+    local_samples, target_samples, diagonal_samples, correlation_samples = [], [], [], []
     if realization_count < 2 or samples == 0:
-        return local_samples, target_samples, diagonal_samples
+        return local_samples, target_samples, diagonal_samples, correlation_samples
     changing_calibration = confusion_matrices is not None and calibration_shots is not None
     lookup = _score_lookup(directions, ro_stors, confusion_matrices)
     for _ in range(samples):
@@ -176,7 +176,8 @@ def _bootstrap_metric_samples(grouped_labels, accepted, initial_values, projecti
             local_samples.append(_integrate_correlations(kernel_weights, local))
             target_samples.append(_integrate_correlations(kernel_weights, target))
             diagonal_samples.append(np.diagonal(local, axis1=-2, axis2=-1).T)
-    return local_samples, target_samples, diagonal_samples
+            correlation_samples.append(target)
+    return local_samples, target_samples, diagonal_samples, correlation_samples
 
 
 def _sample_error(samples, shape):
@@ -305,8 +306,17 @@ def ensemble_agp_metric(time_us, labels, accepted, occupations, swap_stors, ro_s
     target[:, ~available] = np.nan
     coupling_squared = (1000 * coupling_mhz)**2
     eigenvalues, eigenvectors = _eigensystem(metric)
+    # The bootstrap draws of the calibrated correlations themselves: every later step is
+    # linear in them (kernel, spectrum) or a fit per draw (background), so a scan file that
+    # keeps them gives errors for any new setting without the labels.
+    sample_shapes = ((0, len(directions), len(time_us)), (0, len(time_us), 2, 2))
+    C1_samples, C_metric_samples = [
+        np.asarray(draws, dtype=float) if len(draws) else np.empty(shape)
+        for draws, shape in zip(samples[2:], sample_shapes)]
+    C_metric_samples[:, :, ~available] = np.nan
     result = dict(C1=np.diagonal(raw_local, axis1=-2, axis2=-1).T,
                   C1_err=_sample_error(samples[2], (len(directions), len(time_us))),
+                  C1_samples=C1_samples, C_metric_samples=C_metric_samples,
                   C_metric_local=local, C_metric=target,
                   agp_mu=cutoffs, agp=np.diagonal(local_metric, axis1=-2, axis2=-1).T * coupling_squared,
                   agp_err=np.diagonal(local_error, axis1=-2, axis2=-1).T * coupling_squared,

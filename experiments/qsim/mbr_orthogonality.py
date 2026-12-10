@@ -31,6 +31,31 @@ from experiments.qsim.mbr_ortho_column import MBROrthoColumnExperiment
 from experiments.qsim.mbr_saved import saved_parameters
 
 
+def matrix_stages(raw_matrix, correction, cycle):
+    """-> the matrix and its normalized forms, from the raw matrix ``M[j, i]`` (decoder j,
+    encoder i) and the analysis phase per cycle of each element (deg; 0 for new jobs)."""
+    matrix = raw_matrix * np.exp(-1j * np.deg2rad(cycle * correction))
+    amplitude = np.abs(matrix)
+    power = amplitude ** 2
+    diagonal_amplitude = np.abs(np.diag(matrix))
+    denominator = np.outer(diagonal_amplitude, diagonal_amplitude)
+    normalized_power = power / denominator
+    offdiagonal_normalized_power = normalized_power.copy()
+    np.fill_diagonal(offdiagonal_normalized_power, 0.)
+    return dict(
+        raw_matrix=raw_matrix,
+        matrix=matrix,
+        analysis_phase_per_cycle_deg=correction,
+        amplitude=amplitude,
+        power=power,
+        diagonal_amplitude=diagonal_amplitude,
+        normalized_amplitude=matrix / np.sqrt(denominator),
+        normalized_power=normalized_power,
+        offdiagonal_normalized_power=offdiagonal_normalized_power,
+        column_leakage=np.sum(offdiagonal_normalized_power, axis=0),
+    )
+
+
 class MBROrthogonalityExperiment(AssembledExperiment):
     """Ortho columns over the initial occupations, all at one ``q``."""
 
@@ -150,33 +175,12 @@ class MBROrthogonalityExperiment(AssembledExperiment):
                                       for child in self.children]).astype(complex)
         correction = np.column_stack([child.analysis_phase_per_cycle_deg
                                       for child in self.children])
-        matrix = raw_matrix * np.exp(-1j * np.deg2rad(self.cycle * correction))
-
-        amplitude = np.abs(matrix)
-        power = amplitude ** 2
-        diagonal_amplitude = np.abs(np.diag(matrix))
-        denominator = np.outer(diagonal_amplitude, diagonal_amplitude)
-        normalized_power = power / denominator
-        normalized_amplitude = matrix / np.sqrt(denominator)
-        offdiagonal_normalized_power = normalized_power.copy()
-        np.fill_diagonal(offdiagonal_normalized_power, 0.)
-        column_leakage = np.sum(offdiagonal_normalized_power, axis=0)
-
         saved = saved_parameters(self.children)
         self.data = AttrDict(dict(
             occupations=list(self.occupations),
             mode_labels=saved.mode_labels,
             cycle=self.cycle,
-            raw_matrix=raw_matrix,
-            matrix=matrix,
-            analysis_phase_per_cycle_deg=correction,
-            amplitude=amplitude,
-            power=power,
-            diagonal_amplitude=diagonal_amplitude,
-            normalized_amplitude=normalized_amplitude,
-            normalized_power=normalized_power,
-            offdiagonal_normalized_power=offdiagonal_normalized_power,
-            column_leakage=column_leakage,
+            **matrix_stages(raw_matrix, correction, self.cycle),
             matrix_orientation="rows=decoder, columns=encoder",
             hardware=saved.hardware,
         ))
@@ -250,9 +254,13 @@ class MBROrthogonalityExperiment(AssembledExperiment):
                     swap_stors=self.swap_stors,
                     cycle=self.cycle)
 
+    # Per encoder (column) job: the readout stage, Pe of shape (encoder, decoder, Ramsey pair).
+    READOUT_KEYS = ("ramsey_phases", "avgi", "Pe", "readout_Ig", "readout_Ie", "reps")
+
     def assembled_arrays(self):
+        """The arrays of every stage, readout to the normalized matrix."""
         data = self.data
-        return dict(
+        arrays = dict(
             occupations=np.asarray(self.occupations, dtype=int),
             raw_matrix=data.raw_matrix,
             matrix=data.matrix,
@@ -261,6 +269,9 @@ class MBROrthogonalityExperiment(AssembledExperiment):
             column_leakage=data.column_leakage,
             couplings_MHz=data.hardware.couplings_MHz,
         )
+        if self.children:
+            arrays.update(readout_arrays(self.children))
+        return arrays
 
     def assembled_attrs(self):
         data = self.data
@@ -271,3 +282,77 @@ class MBROrthogonalityExperiment(AssembledExperiment):
             hardware_source=str(data.hardware.source),
             mode_labels=list(data.mode_labels),
         )
+
+    @classmethod
+    def from_h5file(cls, path):
+        """-> the matrix from its top-level HDF5 alone, with ``data`` as ``analyze()`` leaves it
+        and the readout stage in ``data.readout``.
+
+        The raw matrix must follow from the saved Pe (``Q0 - i Q90`` of each element), and the
+        matrix and its normalized forms from the raw matrix; else ``ValueError``.
+        """
+        self = super().from_h5file(path)
+        saved, attrs = self.data, self.attrs
+        self.saved = saved
+        self.occupations = [tuple(int(n) for n in o) for o in saved["occupations"]]
+        self.cycle = int(attrs["cycle"])
+        raw = np.asarray(saved["raw_matrix"], dtype=complex)
+        readout = AttrDict({key: saved[key] for key in cls.READOUT_KEYS if key in saved})
+        if "Pe" in readout:
+            check(path, "raw_matrix", quadrature_matrix(readout.Pe, readout.ramsey_phases), raw)
+        stages = matrix_stages(raw, np.asarray(saved["analysis_phase_per_cycle_deg"], dtype=float),
+                               self.cycle)
+        for key in ("matrix", "normalized_power", "column_leakage"):
+            check(path, key, stages[key], saved[key])
+        hardware = AttrDict(dict(floquet_cycle_us=float(attrs["floquet_cycle_us"]),
+                                 couplings_MHz=np.asarray(saved["couplings_MHz"], dtype=float),
+                                 source=attrs.get("hardware_source", "")))
+        self.data = AttrDict(dict(
+            occupations=list(self.occupations), mode_labels=list(attrs["mode_labels"]),
+            cycle=self.cycle, **stages, matrix_orientation=str(attrs["matrix_orientation"]),
+            hardware=hardware, readout=readout))
+        return self
+
+    @staticmethod
+    def rebuild_settings(saved):
+        """-> {}: ``analyze()`` has no settings (``tools/rebuild_assembled.py``)."""
+        return {}
+
+    def stage_figures(self):
+        """-> [(name, caption, figure)] of the stages in ``data`` (vault notes)."""
+        from experiments.qsim.mbr_stage_figures import orthogonality_stage_figures
+        return orthogonality_stage_figures(self)
+
+    def stage_provenance(self):
+        """-> one Markdown line on the settings of the stages, for the vault note."""
+        size = len(self.occupations)
+        return (f"{size} x {size} matrix at q = {self.cycle} Floquet cycles; one job per "
+                f"encoder (column), each decoder a row.")
+
+
+def readout_arrays(children):
+    """-> the readout stage of the column jobs: Pe of shape (encoder, decoder, Ramsey pair)."""
+    cfgs = [child.cfg for child in children]
+    return dict(
+        ramsey_phases=np.asarray(children[0].data["xpts"], dtype=float),
+        avgi=np.asarray([np.asarray(c.data["avgi"]).reshape(np.shape(c.data["Pe"]))
+                         for c in children], dtype=float),
+        Pe=np.asarray([c.data["Pe"] for c in children], dtype=float),
+        readout_Ig=np.asarray([cfg.device.readout.Ig[cfg.expt.qubits[0]] for cfg in cfgs], dtype=float),
+        readout_Ie=np.asarray([cfg.device.readout.Ie[cfg.expt.qubits[0]] for cfg in cfgs], dtype=float),
+        reps=np.asarray([int(cfg.expt.reps) for cfg in cfgs]),
+    )
+
+
+def quadrature_matrix(Pe, ramsey_phases):
+    """-> M[j, i] = Q0 - i Q90 from Pe of shape (encoder i, decoder j, Ramsey pair)."""
+    column = {tuple(pair): index for index, pair in enumerate(np.asarray(ramsey_phases).tolist())}
+    Pe = np.asarray(Pe, dtype=float)
+    q0 = Pe[..., column[(0., 0.)]] - Pe[..., column[(180., 0.)]]
+    q90 = Pe[..., column[(0., 90.)]] - Pe[..., column[(180., 90.)]]
+    return (q0 - 1j * q90).T
+
+
+def check(path, key, recomputed, saved):
+    if not np.allclose(recomputed, saved, rtol=1e-9, atol=1e-12, equal_nan=True):
+        raise ValueError(f"{path}: {key} does not follow from the saved arrays")

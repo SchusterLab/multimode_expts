@@ -174,6 +174,15 @@ def test_saved_scan_spectrum_resolves_each_direction_without_reanalysis(tmp_path
     assert axes.shape == (2, 1)
     assert all(len(axis.lines) == 1 for axis in axes.flat)
     matplotlib.pyplot.close(figure)
+    figure, axes = scan.display_spectrum(mu=[10.], window="raw", max_khz=100, raw=raw, log=True)
+    for index, axis in np.ndenumerate(axes):
+        measured, theory = axis.lines[:2]
+        assert axis.get_xscale() == axis.get_yscale() == "log"
+        assert measured.get_xdata().min() > 0 and (measured.get_ydata() >= 0).all()
+        maximum = np.argmax(measured.get_ydata())
+        assert measured.get_xdata()[maximum] == pytest.approx(peak_frequencies[index])
+        assert theory.get_ydata()[maximum] == pytest.approx(.36)
+    matplotlib.pyplot.close(figure)
 
 
 def test_mismatched_patterns_do_not_silently_change_disorder_direction(tmp_path):
@@ -206,3 +215,124 @@ def test_notebook_plans_one_joint_scan_with_original_patterns():
     assert len(scan.children) == 2
     for override in scan.children[0].job_overrides():
         np.testing.assert_array_equal(override["disorder_patterns"], PATTERNS)
+
+
+def test_a_w_analyzes_from_its_hdf5_alone(tmp_path):
+    """The HDF5 of a W holds the labels: the same analysis, errors too, without the job files."""
+    scan = planned_scan()
+    runner = SequentialEnsembleRunner(tmp_path / "data")
+    manifest = scan.acquire(runner, "joint_metric", analyze_kwargs=dict(
+        mu=[3., 10.], bootstrap_samples=20, seed=8, background_start_us=0.))
+    for job in (tmp_path / "data").glob("JOB-*.h5"):
+        job.unlink()
+    for part in scan.children:
+        loaded = CentralBosonAGPSequentialEnsembleExperiment.from_h5file(
+            part.manifest_path.with_suffix(".h5"))
+        assert not loaded.children
+        assert loaded.analysis["bootstrap_samples"] == 20
+        loaded.analyze(mu=[3., 10.], bootstrap_samples=20, seed=8, background_start_us=0.)
+        for key in ("agp", "agp_err", "agp_metric", "agp_metric_err", "agp_metric_local",
+                    "agp_metric_local_err", "C_metric", "C1_err", "agp_metric_theory",
+                    "agp_metric_background_subtracted", "calibration_uncertainty_included"):
+            np.testing.assert_allclose(loaded.data[key], part.data[key], atol=1e-14, err_msg=key)
+        assert np.isfinite(loaded.data["agp_err"]).all()
+    # Every W from its file, joined into the scan again: the scan analyzes too.
+    parts = [CentralBosonAGPSequentialEnsembleExperiment.from_h5file(part.manifest_path.with_suffix(".h5"))
+             for part in scan.children]
+    joined = CentralBosonAGPSequentialEnsembleDisorderScan(parts)
+    joined.analyze(mu=[3., 10.], bootstrap_samples=20, seed=8)
+    np.testing.assert_allclose(joined.data["agp_err"], scan.data["agp_err"], atol=1e-14)
+
+
+def test_subtract_dc_removes_the_fitted_decay_and_the_theory_average(tmp_path):
+    from theory.qsim.agp_ensemble import ensemble_dc, ensemble_metric_prediction
+
+    times = np.linspace(0, 400, 401)
+    oscillation = .05 * np.cos(2 * np.pi * 30 * times / 1000)
+    measured = np.stack([.6 * np.exp(-times / 300) + oscillation,
+                         .3 * np.exp(-times / 900) + oscillation])[None]
+    detunings = .001 * 20 * PATTERNS[None]
+    couplings, kerr = np.array([[.02, .02]]), np.array([-.01])
+    theory = ensemble_metric_prediction(2, detunings[0], couplings[0], kerr[0], [0, 4], [4, 7],
+                                        PATTERNS, times, [10.])["C1_theory"][None]
+    path = tmp_path / "saved_scan.h5"
+    with h5py.File(path, "w") as handle:
+        for key, value in dict(time_us=times, disorder_khz=[20.], directions=[0, 4], swap_stors=[4, 7],
+                               photon_sector_number=2, agp_mu=[10.], C1=measured,
+                               C1_corrected=measured, C1_err=np.full(measured.shape, .01),
+                               C1_theory=theory, disorder_detunings_mhz=detunings,
+                               couplings_mhz=couplings, recorded_kerr_mhz=kerr).items():
+            handle.create_dataset(key, data=value)
+    scan = CentralBosonAGPSequentialEnsembleDisorderScan.from_h5file(path)
+    data = scan.subtract_dc(start_us=0.)
+    np.testing.assert_allclose(data["C1_background_rate_per_us"][0], [1 / 300, 1 / 900], rtol=.02)
+    np.testing.assert_allclose(data["C1_connected"][0], oscillation[None].repeat(2, 0), atol=.01)
+    dc = ensemble_dc(2, detunings[0], couplings[0], kerr[0], [0, 4], [4, 7])
+    np.testing.assert_allclose(data["C1_theory_dc"][0], dc)
+    np.testing.assert_allclose(data["C1_theory_connected"], theory - dc[None, :, None])
+    figure, axes = scan.display_spectrum(mu=[], window="raw", max_khz=100, connected=True)
+    measured_line = axes[0, 1].lines[0]
+    peak = np.argmax(measured_line.get_ydata())
+    assert measured_line.get_xdata()[peak] == pytest.approx(30, abs=2.5)
+    matplotlib.pyplot.close(figure)
+    with pytest.raises(ValueError, match="subtract_dc"):
+        CentralBosonAGPSequentialEnsembleDisorderScan.from_h5file(path).display_spectrum(connected=True)
+
+
+def test_the_scan_file_alone_gives_every_stage_with_errors(tmp_path):
+    """docs/qsim/dataset_stages.md: the scan HDF5 holds the populations and the bootstrap draws,
+    so every stage, with errors, comes from that one file (no W files, no job files)."""
+    scan = planned_scan()
+    runner = SequentialEnsembleRunner(tmp_path / "data")
+    manifest = scan.acquire(runner, "joint_metric", analyze_kwargs=dict(
+        mu=[3., 10.], bootstrap_samples=20, seed=8))
+    expected_err = np.stack([part.data["agp_err"] for part in scan.children])
+    expected_metric_err = np.stack([part.data["agp_metric_err"] for part in scan.children])
+    expected_theory = {key: np.stack([part.data[key] for part in scan.children])
+                       for key in ("agp_theory", "agp_theory_window", "agp_metric_theory")}
+    for path in [*(tmp_path / "data").glob("JOB-*.h5"),
+                 *manifest.parent.glob("CentralBosonAGPSequentialEnsembleExperiment_*")]:
+        path.unlink()
+    view = CentralBosonAGPSequentialEnsembleDisorderScan.from_h5file(manifest.with_suffix(".h5"))
+    assert view.data["n_mean_corrected"].shape[:2] == (2, 6)
+    assert view.data["C1_samples"].shape[0] == 2 and 10 < view.data["C1_samples"].shape[1] <= 20
+    view.analyze(background_start_us=0.)
+    data = view.data
+    # The errors from the saved draws are the parts' bootstrap errors (float32 draws).
+    np.testing.assert_allclose(data["agp_err"], expected_err, rtol=1e-4)
+    finite = np.isfinite(expected_metric_err)
+    np.testing.assert_allclose(data["agp_metric_err"][finite], expected_metric_err[finite], rtol=1e-4)
+    assert np.isfinite(data["agp_err"]).all()
+    for key, value in expected_theory.items():  # the stage theory is the theory of each W
+        np.testing.assert_allclose(data[key], value, rtol=1e-10, err_msg=key)
+    for key in ("n_theory", "C1_connected", "C1_connected_err", "C_metric_connected",
+                "S_C1", "S_C1_err", "S_C1_connected", "agp_curve", "agp_curve_err",
+                "agp_curve_connected", "agp_curve_theory", "agp_connected", "agp_connected_err",
+                "agp_metric_connected", "C1_theory_connected", "S_C1_theory_connected"):
+        assert key in data, key
+    assert data["C_metric_connected"].shape == data["C_metric"].shape
+    assert data["agp_curve"].shape == (2, 3, len(data["mu_grid_khz"]))
+    assert view.analysis["stages"]["background_start_us"] == 0.
+    # A new cutoff from the file: errors too.
+    view.analyze(mu=[5.])
+    assert data["agp"].shape == (2, 3, 1) and np.isfinite(view.data["agp_err"]).all()
+    # The closed-system populations conserve the photon number.
+    np.testing.assert_allclose(data["n_theory"].sum(axis=-1), 2, atol=1e-12)
+
+
+def test_stage_figures_draw_every_stage_from_the_scan_file(tmp_path):
+    from experiments.qsim.agp_stage_figures import stage_figures
+
+    scan = planned_scan()
+    manifest = scan.acquire(SequentialEnsembleRunner(tmp_path / "data"), "joint_metric",
+                            analyze_kwargs=dict(mu=[3., 10.], bootstrap_samples=20, seed=8))
+    view = CentralBosonAGPSequentialEnsembleDisorderScan.from_h5file(manifest.with_suffix(".h5"))
+    names = [name for name, _, figure in stage_figures(view)]
+    assert "background" not in names  # no background start: no stage 3
+    view.analyze(background_start_us=0.)
+    figures = stage_figures(view)
+    assert [name for name, _, _ in figures] == ["populations", "correlations", "background",
+                                                "spectrum", "agp_mu", "against_w"]
+    for name, caption, figure in figures:
+        assert caption and figure.axes
+        matplotlib.pyplot.close(figure)

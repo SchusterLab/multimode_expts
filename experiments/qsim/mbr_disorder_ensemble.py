@@ -449,13 +449,197 @@ class MBRDisorderEnsembleExperiment(AssembledExperiment):
         if data.form_factor is not None:
             arrays.update(trace_U=data.form_factor.trace, sff=data.form_factor.sff,
                           time_us=data.form_factor.time_us)
+        arrays.update(self._part_arrays(analyzed, labels))
         return arrays
+
+    def _part_arrays(self, analyzed, labels):
+        """The arrays of each part (realization, row, ...), padded: the spectrum stages of each
+        realization in this ensemble's analysis frame (``MBRSpectrumExperiment.data_from_saved``
+        rebuilds them), the Matrix Pencil fit, and the level match."""
+        parts = getattr(self, "_analyzed_parts", self.children)
+        rows = max(len(part.data.reconstruction.occupations) for part in parts)
+        cycles = len(parts[0].data.reconstruction.cycles)
+        count, modes = len(parts), len(parts[0].data.reconstruction.occupations[0])
+
+        def stack(get, shape, dtype=float, fill=np.nan):
+            out = np.full((count, *shape), fill, dtype=dtype)
+            for index, part in enumerate(parts):
+                value = np.asarray(get(part))
+                out[(index, *[slice(0, n) for n in value.shape])] = value
+            return out
+
+        played = lambda part: [part.data.saved_correction["phase_by_occupation"][tuple(o)]
+                               for o in part.data.acquired_reconstruction.occupations]
+        arrays = dict(
+            part_rows=np.asarray([len(part.data.reconstruction.occupations) for part in parts]),
+            part_occupations=stack(lambda part: part.data.reconstruction.occupations, (rows, modes),
+                                   int, -1),
+            part_cycles=np.asarray(parts[0].data.reconstruction.cycles),
+            part_acquired_A=stack(lambda part: part.data.acquired_reconstruction.A, (rows, cycles), complex),
+            part_A=stack(lambda part: part.data.reconstruction.A, (rows, cycles), complex),
+            part_theory_A=stack(lambda part: part.data.spectrum.theory_A, (rows, cycles), complex),
+            part_played_phase_per_cycle_deg=stack(played, (rows,)),
+            part_couplings_MHz=stack(lambda part: part.data.hardware.couplings_MHz, (modes - 1,)),
+            part_floquet_cycle_us=np.asarray([part.data.hardware.floquet_cycle_us for part in parts]),
+            part_hardware_kerr_MHz=np.asarray([part.data.hardware.physical_kerr_MHz for part in parts]),
+            part_kerr_MHz=np.asarray([part.data.spectrum.physical_kerr_MHz for part in parts]),
+            part_fft_resolution_MHz=np.asarray([part.data.spectrum.fft_resolution_MHz for part in parts]),
+        )
+        if all("matrix_pencil" in part.data for part in parts):
+            arrays["part_mpm_fitted_A"] = stack(
+                lambda part: part.data.matrix_pencil.fit.fitted_return, (rows, cycles), complex)
+        acquired = [part.data.acquired_reconstruction for part in parts]
+        if all("Pe" in a for a in acquired):
+            phases = len(acquired[0].ramsey_phases)
+            arrays.update(
+                part_ramsey_phases=np.asarray(acquired[0].ramsey_phases),
+                part_avgi=stack(lambda part: part.data.acquired_reconstruction.avgi, (rows, cycles, phases)),
+                part_Pe=stack(lambda part: part.data.acquired_reconstruction.Pe, (rows, cycles, phases)),
+                part_readout_Ig=stack(lambda part: part.data.acquired_reconstruction.readout_Ig, (rows,)),
+                part_readout_Ie=stack(lambda part: part.data.acquired_reconstruction.readout_Ie, (rows,)),
+                part_reps=stack(lambda part: part.data.acquired_reconstruction.reps, (rows,), int, 0))
+        dimension = self.data.dimension
+        arrays.update(
+            match_pole_rows=np.asarray([np.pad(analyzed[l].match.pole_rows, (0, dimension - analyzed[l].match.matched_count), constant_values=-1)
+                                        if l in analyzed else np.full(dimension, -1) for l in labels]),
+            match_theory_rows=np.asarray([np.pad(analyzed[l].match.theory_rows, (0, dimension - analyzed[l].match.matched_count), constant_values=-1)
+                                          if l in analyzed else np.full(dimension, -1) for l in labels]),
+            match_tolerance_MHz=np.asarray([analyzed[l].match.tolerance_MHz if l in analyzed else np.nan
+                                            for l in labels]))
+        return arrays
+
+    @classmethod
+    def from_h5file(cls, path):
+        """-> the ensemble from its top-level HDF5 alone, with ``data`` as ``analyze()`` leaves it.
+
+        Per realization: the poles and theory levels as saved; the level match, the gap ratios,
+        the pooled statistics and the form factor are computed again and checked against the
+        saved ones. ``data.parts`` holds each part's spectrum ``data``
+        (``MBRSpectrumExperiment.data_from_saved``) where the file has the part arrays (a
+        rebuild since 2026-12-09). The flat saved arrays stay in ``saved``.
+        """
+        self = super().from_h5file(path)
+        saved, attrs = self.data, self.attrs
+        self.saved = saved
+        self.realizations = list(self.parameters.get("realizations") or [])
+        settings = dict(self.parameters.get("analysis_settings") or {})
+        trim, dimension = int(attrs["trim_count"]), int(attrs["dimension"])
+        records, measured_ratios, theory_ratios, failures = [], {}, {}, {}
+        for index, label in enumerate(np.asarray(saved["realization"]).tolist()):
+            poles = saved["levels_MHz"][index]
+            poles = poles[np.isfinite(poles)]
+            theory = saved["theory_levels_MHz"][index]
+            theory = theory[np.isfinite(theory)]
+            if not len(theory):
+                records.append(AttrDict(realization=label, error="not analyzed (saved levels are NaN)"))
+                continue
+            if "match_tolerance_MHz" in saved:
+                tolerance = float(saved["match_tolerance_MHz"][index])
+            else:
+                tolerance = None
+            record = AttrDict(dict(realization=label, dimension=int(len(theory)), poles_MHz=poles,
+                                   theory_levels_MHz=theory,
+                                   onsite_MHz=-np.asarray(saved["detunings"][index], dtype=float)))
+            if tolerance is not None:
+                record.match = mbr_disorder.match_levels(poles, theory, tolerance)
+                saved_rows = saved["match_pole_rows"][index]
+                if not np.array_equal(record.match.pole_rows, saved_rows[saved_rows >= 0]):
+                    raise ValueError(f"{path}: r={label}: the level match differs from the saved one")
+                record.fft_resolution_MHz = float(saved["part_fft_resolution_MHz"][index])
+            record.theory_ratios = mbr_disorder.adjacent_gap_ratios(theory, trim)
+            theory_ratios[label] = record.theory_ratios
+            try:
+                record.measured_ratios = mbr_disorder.adjacent_gap_ratios(poles, trim)
+                measured_ratios[label] = record.measured_ratios
+            except ValueError as error:
+                record.measured_ratios = None
+                failures[label] = f"{len(poles)} poles: {error}"
+            for name, values in (("measured_gap_ratios", record.measured_ratios),
+                                 ("theory_gap_ratios", record.theory_ratios)):
+                row = saved[name][index]
+                if values is not None and not np.allclose(values, row[np.isfinite(row)]):
+                    raise ValueError(f"{path}: r={label}: {name} differ from the saved ones")
+            records.append(record)
+        data = AttrDict(dict(
+            realizations=records, dimension=dimension, trim_count=trim,
+            edge_fraction=settings.get("edge_fraction"),
+            theory=mbr_disorder.pooled_statistics(theory_ratios),
+            measured=mbr_disorder.pooled_statistics(measured_ratios) if measured_ratios else None,
+            ratio_failures=failures, analysis_settings=settings, form_factor=None))
+        if not np.isclose(data.theory.mean, float(attrs["theory_mean_gap_ratio"])):
+            raise ValueError(f"{path}: the pooled theory mean differs from the saved one")
+        if "sff" in saved:
+            trace = np.asarray(saved["trace_U"])
+            data.form_factor = AttrDict(dict(trace=trace, sff=np.asarray(saved["sff"]),
+                                             sff_normalized=np.asarray(saved["sff"]) / dimension ** 2,
+                                             dimension=dimension, time_us=np.asarray(saved["time_us"])))
+        data.parts = cls._parts_from_saved(saved, attrs, path) if "part_A" in saved else []
+        self.data = data
+        return self
+
+    @staticmethod
+    def _parts_from_saved(saved, attrs, path):
+        """-> each part's spectrum ``data`` from the stacked part arrays."""
+        parts = []
+        labels = attrs.get("mode_labels") or None
+        for index, rows in enumerate(np.asarray(saved["part_rows"]).tolist()):
+            flat = dict(occupations=saved["part_occupations"][index, :rows],
+                        cycles=saved["part_cycles"],
+                        acquired_A=saved["part_acquired_A"][index, :rows],
+                        A=saved["part_A"][index, :rows],
+                        theory_A=saved["part_theory_A"][index, :rows],
+                        couplings_MHz=saved["part_couplings_MHz"][index],
+                        detunings=saved["detunings"][index],
+                        played_phase_per_cycle_deg=saved["part_played_phase_per_cycle_deg"][index, :rows])
+            if "part_Pe" in saved:
+                flat.update(ramsey_phases=saved["part_ramsey_phases"],
+                            avgi=saved["part_avgi"][index, :rows], Pe=saved["part_Pe"][index, :rows],
+                            readout_Ig=saved["part_readout_Ig"][index, :rows],
+                            readout_Ie=saved["part_readout_Ie"][index, :rows],
+                            reps=saved["part_reps"][index, :rows])
+            occupations = flat["occupations"]
+            part_attrs = dict(floquet_cycle_us=float(saved["part_floquet_cycle_us"][index]),
+                              hardware_kerr_MHz=float(saved["part_hardware_kerr_MHz"][index]),
+                              physical_kerr_MHz=float(saved["part_kerr_MHz"][index]),
+                              photon_number=int(np.sum(occupations[0])),
+                              mode_labels=labels or ["M1"] + [f"S{i}" for i in range(1, len(occupations[0]))],
+                              phase_frame=attrs.get("phase_frame"),
+                              cycle_branches=[])
+            data = MBRSpectrumExperiment.data_from_saved(flat, part_attrs, where=f"{path}, part {index}")
+            if "part_mpm_fitted_A" in saved:
+                data.mpm_fitted_A = saved["part_mpm_fitted_A"][index, :rows]
+            parts.append(data)
+        return parts
+
+    @staticmethod
+    def rebuild_settings(saved):
+        """-> the ``analyze()`` keywords that made a saved file (from its manifest's
+        ``analysis_settings``), for ``tools/rebuild_assembled.py``. A failed realization is
+        recorded, not fatal, as in the conversion (``tools/migrate_mbr_jobs.py``)."""
+        settings = dict(saved.parameters["analysis_settings"])
+        settings.pop("readout_refit", None)
+        return dict(settings, on_error="skip")
+
+    def stage_figures(self):
+        """-> [(name, caption, figure)] of the stages in ``data`` (vault notes)."""
+        from experiments.qsim.mbr_stage_figures import disorder_stage_figures
+        return disorder_stage_figures(self)
+
+    def stage_provenance(self):
+        """-> one Markdown line on the settings of the stages, for the vault note."""
+        settings = self.data.analysis_settings
+        return (f"Frame `{settings.get('phase_frame')}`, Matrix Pencil per part, a pole matches a "
+                f"level within {settings.get('match_tolerance_bins')} FFT bins, "
+                f"{self.data.trim_count} levels cut at each edge, "
+                f"{len(self.data.realizations)} realizations.")
 
     def assembled_attrs(self):
         data = self.data
         return dict(
             dimension=int(data.dimension),
             trim_count=int(data.trim_count),
+            phase_frame=str(data.analysis_settings.get("phase_frame")),
+            mode_labels=list(getattr(self, "_analyzed_parts", self.children)[0].data.mode_labels),
             theory_mean_gap_ratio=float(data.theory.mean),
             measured_mean_gap_ratio=(float(data.measured.mean)
                                      if data.measured is not None else float("nan")),

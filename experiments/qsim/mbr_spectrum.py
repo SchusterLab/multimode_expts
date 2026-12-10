@@ -204,12 +204,22 @@ class MBRSpectrumExperiment(AssembledExperiment):
         A = np.asarray([child.data["complex_return"] for child in children], dtype=complex)
         occupations = [child.initial_occupation for child in children]
         final_occupations = [child.final_occupation for child in children]
+        readout = [(child.cfg.device.readout.Ig[child.cfg.expt.qubits[0]],
+                    child.cfg.device.readout.Ie[child.cfg.expt.qubits[0]]) for child in children]
         return AttrDict(dict(
             occupations=occupations,
             final_occupations=final_occupations,
             cycles=np.asarray(children[0].data["cycles"]),
             A=A,
             A_norm=np.asarray([row / row[0] for row in A]),
+            # The readout stage (J1): the averaged I signal of each Ramsey phase pair, the
+            # readout points that turn it into Pe, and Pe.
+            ramsey_phases=np.asarray(children[0].data["xpts"], dtype=float),
+            avgi=np.asarray([child.data["avgi"] for child in children], dtype=float),
+            Pe=np.asarray([child.data["Pe"] for child in children], dtype=float),
+            readout_Ig=np.asarray([ig for ig, _ in readout], dtype=float),
+            readout_Ie=np.asarray([ie for _, ie in readout], dtype=float),
+            reps=np.asarray([int(child.cfg.expt.reps) for child in children]),
         ))
 
     def analyze(self,
@@ -387,12 +397,24 @@ class MBRSpectrumExperiment(AssembledExperiment):
                     realization_record=self.realization_record,
                     readout_refit=self.data.get("readout_refit", []))
 
+    # Arrays of the readout stage; a file from before 2026-12-09 does not have them.
+    READOUT_KEYS = ("ramsey_phases", "avgi", "Pe", "readout_Ig", "readout_Ie", "reps")
+    # Arrays of the spectrum stage that from_h5file computes again from A (and checks).
+    SPECTRUM_KEYS = ("theory_A", "theory_local", "theory", "energies_MHz", "spectral_weights",
+                     "eigenstate_weights", "fft_normalization")
+
     def assembled_arrays(self):
+        """The arrays of every stage, from the readout (J1) to the spectrum (S5).
+
+        Spec: ``docs/qsim/mbr_dataset_stages.md``. The theory arrays are saved too, so a reader
+        without this code sees them; ``from_h5file`` computes them again and checks them.
+        """
         data = self.data
-        return dict(
+        acquired = data.acquired_reconstruction
+        arrays = dict(
             occupations=np.asarray(self.occupations, dtype=int),
-            cycles=data.acquired_reconstruction.cycles,
-            acquired_A=data.acquired_reconstruction.A,
+            cycles=acquired.cycles,
+            acquired_A=acquired.A,
             A=data.reconstruction.A,
             time_us=data.spectrum.time_us,
             energy_MHz=data.spectrum.energy_MHz,
@@ -400,7 +422,22 @@ class MBRSpectrumExperiment(AssembledExperiment):
             measured=data.spectrum.measured,
             couplings_MHz=data.hardware.couplings_MHz,
             detunings=data.detunings,
+            played_phase_per_cycle_deg=np.asarray(
+                [data.saved_correction["phase_by_occupation"][tuple(o)] for o in acquired.occupations],
+                dtype=float),
         )
+        arrays.update({key: acquired[key] for key in self.READOUT_KEYS if key in acquired})
+        arrays.update({key: data.spectrum[key] for key in self.SPECTRUM_KEYS})
+        if data.get("target_correction"):
+            arrays["target_phase_per_cycle_deg"] = np.asarray(
+                [data.target_correction["phase_by_occupation"][tuple(o)] for o in acquired.occupations],
+                dtype=float)
+        calibration = data.get("calibration")
+        if calibration:
+            arrays.update(calibration_occupations=np.asarray(calibration["occupations"], dtype=int),
+                          calibration_phase_mod180=np.asarray(calibration["phase_mod180"], dtype=float),
+                          calibration_phase_error=np.asarray(calibration["phase_error"], dtype=float))
+        return arrays
 
     def assembled_attrs(self):
         data = self.data
@@ -412,8 +449,112 @@ class MBRSpectrumExperiment(AssembledExperiment):
             floquet_cycle_us=float(data.hardware.floquet_cycle_us),
             physical_kerr_MHz=float(data.spectrum.physical_kerr_MHz),
             hardware_source=str(data.hardware.source),
+            hardware_kerr_MHz=float(data.hardware.physical_kerr_MHz),
             mode_labels=list(data.mode_labels),
+            fft_window=str(data.spectrum.fft_window),
+            zero_padding=int(data.spectrum.zero_padding),
+            analyzer_phase_application_sign=float(data.analyzer_phase_application_sign),
         )
+
+    @classmethod
+    def from_h5file(cls, path):
+        """-> the spectrum from its top-level HDF5 alone, with ``data`` as ``analyze()`` leaves it.
+
+        See :meth:`data_from_saved`. So ``display()`` and :meth:`stage_figures` work without the
+        job files. The flat saved arrays stay in ``saved``.
+        """
+        self = super().from_h5file(path)
+        self.saved = self.data
+        self.data = cls.data_from_saved(self.saved, self.attrs, where=path)
+        self.occupations = self.data.reconstruction.occupations
+        return self
+
+    @classmethod
+    def data_from_saved(cls, saved, attrs, where=""):
+        """-> ``data`` as ``analyze()`` leaves it, from the saved arrays and attributes.
+
+        The reconstructions come from the saved ``acquired_A`` and ``A``; the spectrum and the
+        theory are computed again from ``A`` (:func:`fitting.qsim.mbr_spectrum.analyze_spectrum`,
+        fast), and must agree with the saved ``measured_local`` and theory, where the arrays are
+        there (``ValueError`` names ``where`` otherwise). The disorder ensemble calls it for each
+        part, with the part's arrays.
+        """
+        occupations = [tuple(int(n) for n in row) for row in saved["occupations"]]
+        cycles = np.asarray(saved["cycles"])
+
+        def reconstruction(A, readout=False):
+            A = np.asarray(A, dtype=complex)
+            out = dict(occupations=occupations, final_occupations=occupations, cycles=cycles,
+                       A=A, A_norm=np.asarray([row / row[0] for row in A]))
+            if readout:
+                out.update({key: saved[key] for key in cls.READOUT_KEYS if key in saved})
+            return AttrDict(out)
+
+        acquired, analyzed = reconstruction(saved["acquired_A"], True), reconstruction(saved["A"])
+        hardware = AttrDict(dict(
+            floquet_cycle_us=float(attrs["floquet_cycle_us"]),
+            couplings_MHz=np.asarray(saved["couplings_MHz"], dtype=float),
+            physical_kerr_MHz=float(attrs.get("hardware_kerr_MHz", attrs["physical_kerr_MHz"])),
+            source=attrs.get("hardware_source", "")))
+        detunings = np.asarray(saved["detunings"], dtype=float)
+        spectrum = mbr_spectrum_analysis.analyze_spectrum(
+            analyzed, int(attrs["photon_number"]), detunings, hardware.couplings_MHz,
+            hardware.floquet_cycle_us, float(attrs["physical_kerr_MHz"]),
+            attrs.get("fft_window", "raw"), int(attrs.get("zero_padding", 1)))
+        for key in ("measured_local", *cls.SPECTRUM_KEYS):
+            if key in saved and not np.allclose(spectrum[key], saved[key], rtol=1e-9, atol=1e-12):
+                raise ValueError(f"{where}: {key} computed from A differs from the saved one")
+        played = saved.get("played_phase_per_cycle_deg")
+        data = AttrDict(dict(
+            calibration=None if "calibration_phase_mod180" not in saved else dict(
+                occupations=[tuple(int(n) for n in o) for o in saved["calibration_occupations"]],
+                phase_mod180=saved["calibration_phase_mod180"],
+                phase_error=saved["calibration_phase_error"]),
+            saved_correction=None if played is None else dict(
+                phase_by_occupation=dict(zip(occupations, np.asarray(played, dtype=float)))),
+            acquired_reconstruction=acquired,
+            reconstruction=analyzed,
+            spectrum=spectrum,
+            hardware=hardware,
+            photon_number=int(attrs["photon_number"]),
+            detunings=detunings,
+            mode_labels=list(attrs["mode_labels"]),
+            phase_frame=attrs.get("phase_frame"),
+            cycle_branches=list(attrs.get("cycle_branches", [])),
+            analyzer_phase_application_sign=attrs.get("analyzer_phase_application_sign"),
+            spectrum_method=attrs.get("spectrum_method", "fft"),
+        ))
+        data.correction = data.saved_correction
+        return data
+
+    @staticmethod
+    def rebuild_settings(saved):
+        """-> the ``analyze()`` keywords that made a saved file (``saved``: from ``from_h5file``),
+        for a rebuild (``tools/rebuild_assembled.py``). Matrix Pencil options are not saved, so
+        a Matrix Pencil file is refused."""
+        attrs = saved.attrs
+        if attrs.get("spectrum_method", "fft") != "fft":
+            raise ValueError("the Matrix Pencil options are not in the file; rebuild by hand")
+        settings = dict(phase_frame=attrs.get("phase_frame", "as_acquired"),
+                        cycle_branches=[int(b) for b in attrs.get("cycle_branches", [])] or 0,
+                        fft_window=attrs.get("fft_window", "raw"),
+                        zero_padding=int(attrs.get("zero_padding", 1)))
+        if settings["phase_frame"] == "manual_kerr":
+            settings["manual_kerr_MHz"] = float(attrs["physical_kerr_MHz"])
+        return settings
+
+    def stage_figures(self):
+        """-> [(name, caption, figure)], one per stage that ``data`` has (vault notes)."""
+        from experiments.qsim.mbr_stage_figures import spectrum_stage_figures
+        return spectrum_stage_figures(self.data)
+
+    def stage_provenance(self):
+        """-> one Markdown line on the settings of the stages, for the vault note."""
+        data = self.data
+        return (f"Phase frame `{data.phase_frame}`, cycle branches {data.cycle_branches}, "
+                f"Kerr in the theory {1e3 * data.spectrum.physical_kerr_MHz:.2f} kHz, "
+                f"Floquet cycle {data.hardware.floquet_cycle_us:.4f} us, "
+                f"FFT window `{data.spectrum.fft_window}`, zero padding {data.spectrum.zero_padding}.")
 
     @staticmethod
     def _calibration_frequency_errors_MHz(calibration, reconstruction):

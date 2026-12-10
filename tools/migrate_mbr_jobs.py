@@ -91,7 +91,7 @@ from slab import AttrDict  # noqa: E402
 from slab.experiment import NpEncoder  # noqa: E402
 
 from experiments import assembled_data  # noqa: E402
-from experiments.job_paths import resolve_job_paths  # noqa: E402
+from experiments.data_paths import resolve_job_paths  # noqa: E402
 from experiments.qsim.mbr_calibration_set import MBRCalibrationSetExperiment  # noqa: E402
 from experiments.qsim.mbr_ham_tomo import MBRHamTomoExperiment  # noqa: E402
 from experiments.qsim.mbr_ortho_column import MBROrthoColumnExperiment  # noqa: E402
@@ -299,6 +299,11 @@ def analyzer_sign_from_code_history(job):
     return 1. if created < ANALYZER_SIGN_FLIP else -1.
 
 
+def save_name(name, job_ids):
+    """-> ``name``, or ``converted_<first old job>``: ``save()`` needs a name (named saves)."""
+    return name or f"converted_{str(list(job_ids)[0]).split('+')[0]}"
+
+
 def _load_old_jobs(job_ids, timing, load_shots):
     paths = resolve_job_paths(list(job_ids))
     records = job_records(required=False)
@@ -312,7 +317,7 @@ def _load_old_jobs(job_ids, timing, load_shots):
 # --------------------------------------------------------------------------
 
 
-def migrate_stark_cal(job_ids, out_root=None, load_shots=True, notes="", timing=None):
+def migrate_stark_cal(job_ids, out_root=None, load_shots=True, notes="", timing=None, name=None):
     """Convert one calibration dataset. -> the saved MBRCalibrationSetExperiment.
 
     ``out_root`` defaults to the experiment root of the first old job file.
@@ -341,7 +346,7 @@ def migrate_stark_cal(job_ids, out_root=None, load_shots=True, notes="", timing=
     calibration = MBRCalibrationSetExperiment.from_children(
         children, job_ids=sources, notes=notes)
     calibration.analyze()
-    calibration.save(directory=out_root / assembled_data.ASSEMBLED_DIR)
+    calibration.save(save_name(name, job_ids), directory=out_root / assembled_data.ASSEMBLED_DIR)
     return calibration
 
 
@@ -350,7 +355,7 @@ def migrate_stark_cal(job_ids, out_root=None, load_shots=True, notes="", timing=
 # --------------------------------------------------------------------------
 
 
-def migrate_spectrum(job_ids, out_root=None, load_shots=True, notes="", timing=None,
+def migrate_spectrum(job_ids, out_root=None, load_shots=True, notes="", timing=None, name=None,
                      calibration_job_ids=None, calibration=None):
     """Convert one diagonal spectroscopy dataset. -> the saved MBRSpectrumExperiment.
 
@@ -399,7 +404,7 @@ def migrate_spectrum(job_ids, out_root=None, load_shots=True, notes="", timing=N
     spectrum = MBRSpectrumExperiment.from_children(
         children, job_ids=sources, notes=notes, calibration=calibration)
     spectrum.analyze()
-    spectrum.save(directory=out_root / assembled_data.ASSEMBLED_DIR)
+    spectrum.save(save_name(name, job_ids), directory=out_root / assembled_data.ASSEMBLED_DIR)
     return spectrum
 
 
@@ -439,7 +444,7 @@ def realization_record(ecfg):
     raise ValueError("no disorder realization keys in this job")
 
 
-def migrate_disorder(realizations, out_root=None, load_shots=True, notes="", timing=None,
+def migrate_disorder(realizations, out_root=None, load_shots=True, notes="", timing=None, name=None,
                      calibration_job_ids=None, calibration_manifest=None):
     """Convert one disorder dataset. -> the saved MBRDisorderEnsembleExperiment.
 
@@ -480,7 +485,8 @@ def migrate_disorder(realizations, out_root=None, load_shots=True, notes="", tim
     ensemble = MBRDisorderEnsembleExperiment.from_parts(
         parts, realizations=records, calibration=calibration, notes=notes)
     ensemble.analyze(on_error="skip")
-    ensemble.save(directory=Path(parts[0].manifest_path).parent)
+    ensemble.save(save_name(name, realizations[min(realizations)]),
+                  directory=Path(parts[0].manifest_path).parent)
     return ensemble
 
 
@@ -588,7 +594,7 @@ def convert_columns(jobs, converted_dir):
     return dict(sorted(by_cycle.items()))
 
 
-def migrate_orthogonality(job_ids, out_root=None, load_shots=True, notes="", timing=None):
+def migrate_orthogonality(job_ids, out_root=None, load_shots=True, notes="", timing=None, name=None):
     """Convert one zero-cycle orthogonality dataset. -> the saved MBROrthogonalityExperiment."""
     paths, jobs = _load_old_jobs(job_ids, timing, load_shots)
     out_root = Path(out_root) if out_root else assembled_data.experiment_root(paths[job_ids[0]])
@@ -598,11 +604,11 @@ def migrate_orthogonality(job_ids, out_root=None, load_shots=True, notes="", tim
     (children, sources), = convert_columns(jobs, out_root / assembled_data.CONVERTED_DIR).values()
     ortho = MBROrthogonalityExperiment.from_children(children, job_ids=sources, notes=notes)
     ortho.analyze()
-    ortho.save(directory=out_root / assembled_data.ASSEMBLED_DIR)
+    ortho.save(save_name(name, job_ids), directory=out_root / assembled_data.ASSEMBLED_DIR)
     return ortho
 
 
-def migrate_propagator(job_ids, out_root=None, load_shots=True, notes="", timing=None):
+def migrate_propagator(job_ids, out_root=None, load_shots=True, notes="", timing=None, name=None):
     """Convert one propagator dataset. -> the saved MBRHamTomoExperiment.
 
     No calibration set is attached: the old jobs name none. Pass one to
@@ -614,14 +620,17 @@ def migrate_propagator(job_ids, out_root=None, load_shots=True, notes="", timing
         if "cycle_decoder_analyzers" not in job.cfg.expt:
             raise ValueError(f"{job.job_id} is not a propagator job")
     parts = []
-    for children, sources in convert_columns(jobs, out_root / assembled_data.CONVERTED_DIR).values():
+    columns = convert_columns(jobs, out_root / assembled_data.CONVERTED_DIR).values()
+    for index, (children, sources) in enumerate(columns):
         ortho = MBROrthogonalityExperiment.from_children(children, job_ids=sources, notes=notes)
         ortho.analyze()
-        ortho.save(directory=out_root / assembled_data.ASSEMBLED_DIR)
+        # The depths can share their first old job, so the part index is in the name.
+        ortho.save(f"{save_name(None, sources)}_part{index}",
+                   directory=out_root / assembled_data.ASSEMBLED_DIR)
         parts.append(ortho)
     tomo = MBRHamTomoExperiment.from_parts(parts, notes=notes)
     tomo.analyze()
-    tomo.save(directory=out_root / assembled_data.ASSEMBLED_DIR)
+    tomo.save(save_name(name, job_ids), directory=out_root / assembled_data.ASSEMBLED_DIR)
     return tomo
 
 

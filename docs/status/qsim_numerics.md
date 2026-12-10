@@ -1,6 +1,6 @@
 # Where things stand: qsim analysis and numerics
 
-**Last updated: 2026-11-17** (sequential ensemble spectrum display; AGP ensemble display appearance; sequential disorder-ensemble metric; named AGP data sets as of 11-03; spectral display as of 10-26; level-statistics verdict and lab book as of 10-25; `theory/` package and
+**Last updated: 2026-12-09** (12-09: MBR spectra and ensembles with every stage; 12-08: every AGP ensemble stage in the scan file, stage figures on the notes; 12-02: any data set loads by its note key; 12-01: AGP data sets are vault notes, merge of `main` into `theory`; 11-17: sequential ensemble spectrum display; AGP ensemble display appearance; sequential disorder-ensemble metric; named AGP data sets as of 11-03; spectral display as of 10-26; level-statistics verdict and lab book as of 10-25; `theory/` package and
 the AGP analysis of 10-24; the rest as of 2026-10-06: all 25 data sets converted, the "D72" sets
 regrouped; issue 5: the library reads only the files).
 Theme: analysis, numerics, fitting (`fitting/`, `analysis_notebooks/`, offline tools). This file is overwritten at
@@ -8,6 +8,66 @@ the end of each work session on this theme; git keeps the old versions. Cross-th
 the branch rules are in `docs/STATUS.md`.
 
 ## What is next
+
+- **MBR data sets: every stage in the top-level file, figures on the notes (2026-12-09, guan
+  with Claude; branch `theory`).** Record `docs/log/2026-12-08_mbr-dataset-notes.md`, stages
+  `docs/qsim/mbr_dataset_stages.md`. Rebuilt in place, saved values unchanged: 9 spectra, 8 of
+  10 disorder ensembles, the calibration set `september_N3`, the 4 orthogonality matrices and
+  `august_N1_propagator` (`tools/rebuild_assembled.py`, one write rule
+  `assembled_data.replace_in_roots`); stage figures through `expt.stage_figures()`
+  (`tools/dataset_notes.py figures`).
+  Known limit: Matrix Pencil poles of underdetermined fits depend on the machine (pippin and
+  the Mac differ in 1 of 35 poles in 3 realizations of `sep02_pairs_K20_g15` and
+  `sep02to04_pairs_K3p6_g15`; those 2 files are not rebuilt). Fixing pole extraction is out of
+  scope for now. The 18 HamTomo files of 2026-11-18 to 12-04 (all measured; none pending)
+  rebuilt the same way, with the tomography stage: the file keeps the calibration's q = 0
+  self-returns, and `from_h5file` runs the tomography again and checks it.
+
+- **AGP ensemble scans: every stage in the scan file, figures on the notes (2026-12-08/09, guan
+  with Claude; branch `theory`).** Spec `docs/qsim/dataset_stages.md`, record
+  `docs/log/2026-12-08_dataset-stages.md`. The 9 `CentralBosonAGPSequentialEnsembleDisorderScan`
+  files are rebuilt on pippin and slab (`tools/rebuild_ensemble_scans.py`). Each file holds the
+  populations, the bootstrap draws and every stage (correlation, background, spectrum, AGP
+  against mu and W) with errors and theory; the old files are in
+  `assembled_data_old_20261208/` and `..._20261209/`. Stage figures on each note:
+  `tools/dataset_notes.py figures <key>`. Next: guan's answers to the open items in the record
+  (theory Kerr, deleting old files and the superseded `subtract_dc` path); the same stages for
+  family 1 and MBR (`docs/qsim/mbr_dataset_stages.md`, proposal only).
+
+- **AGP data sets are notes in the vault (2026-12-01, guan with Claude; branch `theory`).**
+  Spec `docs/dataset_notes.md`, record `docs/log/2026-12-01_dataset-notes-spec.md`. 34 notes in
+  `<vault>/Lab/datasets/AGP/`; `registered_scans()` lists the current notes of
+  `CentralBosonAGPDisorderScan` (23); `load_scan(key)` finds a key through the notes (any status).
+  `agp_scans.yaml` is deleted. Needs `MULTIMODE_VAULT_ROOT` in `.env` on every machine that loads
+  by key, pippin too (`G:/Shared drives/SLab/Multimode`). Tables: `Lab/datasets/datasets.base`, index
+  `Lab/datasets/AGP.md`. Next: the writer in `save()` on `main` after jonginn agrees. Any class by key: `vault_datasets.load(key)` (12-02, `docs/log/2026-12-02_agp-ensembles-load.md`).
+- **Data roots; a scan analyzes from its one HDF5 (2026-11-10, guan with Claude; branch `theory`,
+  not committed).** Record: `docs/log/2026-11-10_data-roots-and-scan-h5.md`. All file lookup is
+  `experiments/data_paths.py` (`locate`, `resolve_job_paths`; `MULTIMODE_DATA_ROOTS` in `.env`,
+  several roots). The scan HDF5 now holds each W's analysis inputs; `load_scan(key)` reads only
+  that file (0.01 s against 6-15 s per small scan) and `analyze()` gives the same numbers as the
+  job files. `agp_table` (in `agp.py`) is the summary table; `agp_summary_20261110.py` only loads,
+  analyzes and draws. `tools/rewrite_scan_h5.py` writes a scan's HDF5 again from its jobs; the
+  old HDF5 moves to `<experiment>/assembled_data_old_<YYYYMMDD>`.
+
+- **AGP re-analysis of all nine scans; the load reads every job file (2026-11-10, guan with
+  Claude; branch `theory`, not committed).** Record: `docs/log/2026-11-10_agp-summary-and-load-time.md`.
+  Notebook `analysis_notebooks/guan/agp/agp_summary_20261110.py`; five new registry keys for the
+  11-05..07 scans; deck https://claude.ai/artifact/U3miLCq9jrxnrUJ4TSgjt8. `load_scan` opens
+  about 960 job files over SMB (about 0.5 s each, 8 min in all); the aggregate h5 loads in 0.5 s
+  but cannot be analyzed again. **Next (guan to decide):** self-contained aggregates (store the
+  `analyze` inputs, save again on pippin) or run on pippin; move the notebook's table and
+  summary plots into `experiments/qsim/agp.py`; confirm the Kerr set point of the 11-05..07 runs
+  (all record K = -27.13 kHz).
+
+- **AGP displays are one set of stages (2026-11-10, guan with Claude; branch `theory`).** Record:
+  `docs/log/2026-11-10_agp-display-stages.md`. All four AGP classes (single and sequential,
+  one W and the scan) share `experiments/qsim/agp_display.py`: `display_populations`,
+  `display_correlations` (as measured, no theory), `display_traces` (C_1 against the closed
+  system and the fitted decay), `display_spectrum`, `display_agp_mu`, and on the scan
+  `display_agp`. `display()` draws all stages that have data, raw to abstract; not analyzed, it
+  runs the settings-free `analyze_correlations()` first. `analyze` is split into step methods;
+  the sequential copy of it is gone.
 
 - **Sequential ensemble spectra (2026-11-17).** The joint scan now overrides
   `display_spectrum()` for saved `C1(W, direction, time)` arrays. The inherited
@@ -73,7 +133,7 @@ the branch rules are in `docs/STATUS.md`.
 - **AGP data sets have names; jonginn's 10-29 remeasure to-dos A1-A5 done (2026-11-03, guan with
   Claude).** Record: `docs/log/2026-11-03_agp-remeasure-names.md`; notebook
   `analysis_notebooks/guan/agp/agp_remeasure_20261029.py`. Load data sets by key: `load_scan("s7_fine")`
-  (`analysis_notebooks/datasets/agp_scans.yaml`). Each W keeps AGP(mu) on `DEFAULT_MU_KHZ` and S(f);
+  (`analysis_notebooks/datasets/agp_scans.yaml`, replaced by vault notes on 12-01). Each W keeps AGP(mu) on `DEFAULT_MU_KHZ` and S(f);
   `scan.acquire(runner, name)` saves W by W. Open: W = 160 kHz (3 of 15 jobs, no measurement for now);
   jonginn's answer on the 7 S6 jobs of 10-23; 43 tests fail until `tools/migrate_mbr_jobs.py` and
   `tools/convert_fock_population_catalog.py` give

@@ -1,6 +1,6 @@
 # Where things stand
 
-**Last updated: 2026-12-09** (runtime files in `C:\experiments`; QICK daemon as a board service and `pixi run infra`; 12-02: nightly NAS backup is a push from pippin; 12-01: descriptions of
+**Last updated: 2026-12-09** (runtime files in `C:\experiments`; QICK daemon as a board service and `pixi run infra`; 12-08/12-01: rebuilt analysis files, data set notes, data roots (branch `theory`, merged 12-09); 12-02: nightly NAS backup is a push from pippin; 12-01: descriptions of
 branches and worktrees removed: use `git worktree list` and `git branch`; 11-13: M1 Fock prep follow-up; 11-10: `C:\experiments` emptied, test failures, branch clean-up; 11-03: required names for assembled data sets; 10-28: M1 Fock prep item; 10-24: `theory/` package and the jonginn AGP item; AGP layers as of
 2026-10-23; the rest as of 2026-10-15). This file holds only what is
 shared across themes: the branch rules and the cross-theme items. Each theme has its own status
@@ -46,6 +46,26 @@ Rules:
   (`MultimodeStation.refresh_soc_proxy`); a kernel with its own real station must call that method
   after a board restart. Docs: `docs/infra_boot.md`, `tools/board/README.md`; record:
   `docs/log/2026-12-09_infra-boot.md`.
+- **Analysis files rebuilt in place (2026-12-08, guan with Claude; branch `theory`, merged into `main` 12-09):** a
+  top-level analysis HDF5 can be written again by a rebuild tool; the old file moves to
+  `<experiment>/assembled_data_old_<YYYYMMDD>/` (rule in `AGENTS.md`). Done for the 9 AGP
+  ensemble scans in `agp_sequential_disorder_ensemble/` on pippin and slab. Anyone who reads
+  these files gets the new layout (with stages). Record: `docs/log/2026-12-08_dataset-stages.md`.
+- **Data set notes in the vault (2026-12-01, guan with Claude; branch `theory`, merged into `main` 12-09):**
+  `docs/dataset_notes.md`. The AGP data sets are 34 Obsidian notes in
+  `<vault>/Lab/datasets/AGP/`; `load_scan(key)` and `registered_scans()` read them, and
+  `analysis_notebooks/datasets/agp_scans.yaml` is deleted. Every machine that loads AGP data by key
+  needs `MULTIMODE_VAULT_ROOT` in `.env`. `tools/dataset_notes.py` makes, refreshes and checks
+  notes; `Lab/datasets/datasets.base` and `AGP.md` give the tables. Not built: the writer in
+  `save()`, which changes `main`, so jonginn must agree first. Record: `docs/log/2026-12-01_dataset-notes-spec.md`.
+- **Data roots (2026-11-10, guan with Claude; branch `theory`, merged into `main` 12-09):** old experiment folders are moved
+  from pippin's `C:\experiments` to the slabnas copy (`BF5_expts_autosync`); new data lands on
+  pippin. One module finds files in all roots: `experiments/data_paths.py` (`locate`,
+  `resolve_job_paths`), replacing `job_paths.py`, `data_root()`, `agp.local_path` and the
+  transduction `DATA_ROOTS`. Each machine sets `MULTIMODE_DATA_ROOTS` in `.env` (rename
+  `MULTIMODE_DATA_ROOT`; the old name is refused). Unset, it is `C:/experiments`. Pippin cannot
+  reach slabnas, so on pippin only its own data is found. Record:
+  `docs/log/2026-11-10_data-roots-and-scan-h5.md`.
 - **Old data moved from `C:\experiments` to the NAS (2026-11-09, all users).** The disk was
   almost full, so the data folders were moved to the Synology NAS: they were already in its
   nightly copy `/volume1/slab/Multimode/BF5_expts_autosync` (checked file by file), and were then
@@ -58,9 +78,10 @@ Rules:
   the next item). Record: `docs/log/2026-11-10_housekeeping-merge.md`.
 - **The nightly NAS backup is a push from pippin (since 2026-12-02, all users).** The Windows
   Task Scheduler task `Multimode NAS backup` runs `tools/backup_to_nas.py` at 00:00 if slab is
-  logged on. It copies `C:\experiments`, the config-version archive, a snapshot of `jobs.db` and
-  the retired job DBs to the same NAS folders as before, copy only: files deleted on pippin stay
-  on the NAS. The data written from 11-09 to 12-02 (101 GiB) was copied on 12-01/02. Check the
+  logged on. It copies `C:\experiments` (with the config archive since 12-09), a snapshot of `jobs.db`
+  and the retired job DBs to the same NAS folders as before, copy only: files deleted on pippin stay
+  on the NAS. The data written from 11-09 to 12-02 (101 GiB) was copied on 12-01/02 (catch-up
+  run exit=1 with 5 errors not yet read; exit=0 every night from 12-03). Check the
   summary line in `C:\experiments\backup_daily.log`: the Task Scheduler result is 0 even when a
   run fails. The old NAS pull (`~/bin/pippin_backup.sh` on slabnas) stays off
   (`~/bin/pippin_backup.disabled`): the SLAC jump host does not accept its key. Explainer:
@@ -96,7 +117,7 @@ Rules:
     (`multimode_thermalization_sim/notebooks/jonginn/agp_storage7_mu1_to10_t1_theory_ENTIERLYCODEX.ipynb`)
     is now in the classes: `CentralBosonAGPDisorderScan.analyze(mu=[...], t1_us=..., t1_err_us=...,
     kerr_mhz=...)` gives the AGP with shot + calibration errors, the local T1 compensation and
-    the closed-system theory; `display()`, `display_traces()`. It reproduces your notebook's
+    the closed-system theory; `display()` (every stage; 2026-11-10), `display_agp()`. It reproduces your notebook's
     numbers to 1e-12. Example: `analysis_notebooks/guan/agp/agp_disorder_scan.py`. Please check it,
     then work from it; analysis that lives only in a notebook has no tests and no record.
   - **New rule** (`AGENTS.md`, `docs/qsim/theory_package.md`): models go in `theory/`

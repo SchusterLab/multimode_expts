@@ -14,7 +14,9 @@ files to ``<experiment root>/assembled_data/``:
 
 Raw file paths are stored relative to the manifest's directory when they are
 under the same experiment root, so a manifest still resolves when the data is
-mounted somewhere else.
+mounted somewhere else. A listed file that is not beside the manifest (its
+experiment folder is in another data root) is looked up in the data roots
+(``experiments.data_paths.locate``).
 
 Infrastructure, not physics: nothing here knows what is being measured.
 """
@@ -30,6 +32,7 @@ import numpy as np
 import yaml
 
 from experiments.characterization_runner import json_plain
+from experiments.data_paths import DataPathError, locate, mounted_roots, relative
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -40,6 +43,45 @@ CONVERTED_DIR = "converted_data"
 def experiment_root(job_file):
     """-> ``C:\\experiments\\<experiment_name>`` for a job file in its data dir."""
     return Path(job_file).resolve().parent.parent
+
+
+def replace_in_roots(local, h5_path, retire=True):
+    """Write the HDF5 ``local`` over the data set file ``h5_path`` in every root. -> [paths].
+
+    The write rule of a rebuild (``docs/qsim/dataset_stages.md``, "Rebuild"; ``AGENTS.md``):
+    every mounted root whose experiment folder has the file gets the new one, the last root
+    (live, pippin) first, so the nightly backup cannot copy pippin's old file over the new one.
+    In each root the old file moves to ``<experiment>/assembled_data_old_<YYYYMMDD>/``; the
+    manifest is not changed. A second rebuild on the same day is refused, so an original is
+    never overwritten. ``retire=False`` replaces the file without a copy (only for a file that
+    the same rebuild made from the original, which stays in the old folder).
+    """
+    import shutil
+
+    local, tail = Path(local), relative(h5_path)
+    targets = [root / tail for root in reversed(mounted_roots()) if (root / tail).exists()]
+    if not targets:
+        raise DataPathError(f"{tail} is in no mounted data root")
+    stamp = datetime.now().strftime("%Y%m%d")
+    size = local.stat().st_size
+    retired = {target: target.parent.with_name(f"{ASSEMBLED_DIR}_old_{stamp}") / target.name
+               for target in targets}
+    if retire:
+        for old in retired.values():
+            if old.exists():
+                raise FileExistsError(f"{old} exists: the data set was rebuilt today already")
+    written = []
+    for target in targets:
+        new = target.with_name(target.name + ".new")
+        shutil.copyfile(local, new)
+        if new.stat().st_size != size:
+            raise OSError(f"{new}: copied {new.stat().st_size} of {size} bytes")
+        if retire:
+            retired[target].parent.mkdir(exist_ok=True)
+            shutil.move(target, retired[target])
+        os.replace(new, target)
+        written.append(target)
+    return written
 
 
 def code_version():
@@ -110,18 +152,26 @@ def write_manifest(path, manifest, raw_files):
     return path
 
 
+def _listed_file(entry, directory):
+    """-> a file a manifest lists: beside the manifest, else in the data roots, else as written."""
+    path = Path(entry) if Path(entry).is_absolute() else (directory / entry).resolve()
+    if path.exists():
+        return path
+    try:
+        return locate(path)
+    except DataPathError:
+        return path
+
+
 def read_manifest(path):
     """-> the manifest as a dict, with ``raw_files`` resolved to absolute paths."""
     path = Path(path)
     with open(path, encoding="utf-8") as handle:
         manifest = yaml.safe_load(handle)
-    manifest["raw_files"] = [
-        f if Path(f).is_absolute() else (path.parent / f).resolve()
-        for f in manifest.get("raw_files", [])
-    ]
+    manifest["raw_files"] = [_listed_file(f, path.parent) for f in manifest.get("raw_files", [])]
     calibration = manifest.get("calibration_manifest")
-    if calibration and not Path(calibration).is_absolute():
-        manifest["calibration_manifest"] = (path.parent / calibration).resolve()
+    if calibration:
+        manifest["calibration_manifest"] = _listed_file(calibration, path.parent)
     return manifest
 
 
@@ -148,6 +198,37 @@ def read_assembled_h5(path):
         arrays = {key: handle[key][()] for key in handle}
         attrs = dict(handle.attrs)
     return arrays, attrs
+
+
+def decoded_attrs(attrs):
+    """-> HDF5 attributes with the JSON ones (``write_assembled_h5`` writes lists and dicts so) read."""
+    decoded = {}
+    for key, value in attrs.items():
+        if isinstance(value, bytes):
+            value = value.decode()
+        if isinstance(value, str) and value[:1] in "[{":
+            try:
+                value = json.loads(value)
+            except ValueError:
+                pass
+        decoded[key] = value
+    return decoded
+
+
+def contents(arrays):
+    """-> one row per array (pandas DataFrame): ``key``, ``shape``, ``dtype`` and ``value``, the
+    values of an array of at most 8 elements (else None). To see what a loaded ``data`` holds."""
+    import pandas as pd
+
+    rows = []
+    for key in sorted(arrays):
+        value = np.asarray(arrays[key])
+        shown = None
+        if value.size <= 8:
+            flat = np.round(value, 4).ravel() if value.dtype.kind == "f" else value.ravel()
+            shown = [item.decode() if isinstance(item, bytes) else item for item in flat.tolist()]
+        rows.append(dict(key=key, shape=value.shape, dtype=str(value.dtype), value=shown))
+    return pd.DataFrame(rows)
 
 
 class AssembledExperiment:
@@ -253,6 +334,45 @@ class AssembledExperiment:
     def _from_manifest_kwargs(cls, manifest, path):
         """-> extra ``from_children`` keyword arguments read from a manifest."""
         return {}
+
+    @classmethod
+    def from_h5file(cls, path):
+        """-> the data set from its assembled HDF5 and its manifest, without the job files.
+
+        One HDF5 and one YAML, so seconds instead of minutes over SMB. ``data``
+        holds the saved arrays and ``attrs`` the saved attributes (JSON ones
+        decoded). From the manifest beside it (``attrs["manifest"]``), if it is
+        there: ``job_ids``, ``notes``, ``parameters``, and each parameter as an
+        attribute of the same name, as ``__init__`` sets most of them. There
+        are no ``children``, so an ``analyze()`` or ``display()`` that reads
+        the jobs does not work; one that reads only saved arrays does. A
+        subclass that saves its analysis inputs overrides this (for example
+        ``CentralBosonAGPDisorderScan.from_h5file``).
+        """
+        from slab import AttrDict
+
+        path = Path(path)
+        arrays, attrs = read_assembled_h5(path)
+        self = cls.__new__(cls)
+        AssembledExperiment.__init__(self)
+        self.data = AttrDict(arrays)
+        self.attrs = decoded_attrs(attrs)
+        self.fname = str(path)
+        self.parameters = {}
+        name = self.attrs.get("manifest")
+        self.manifest_path = path.with_name(name) if name else None
+        if self.manifest_path is not None and self.manifest_path.is_file():
+            with open(self.manifest_path, encoding="utf-8") as handle:
+                manifest = yaml.safe_load(handle) or {}
+            if manifest.get("class", cls.__name__) != cls.__name__:
+                raise ValueError(f"{self.manifest_path} is a {manifest['class']} manifest")
+            self.job_ids = list(manifest.get("job_ids") or [])
+            self.notes = manifest.get("notes") or ""
+            self.parameters = dict(manifest.get("parameters") or {})
+            for key, value in self.parameters.items():
+                if not hasattr(self, key):
+                    setattr(self, key, value)
+        return self
 
     def save(self, name, directory=None, notes=None):
         """Write ``<Class>_<name>.yaml`` (manifest) and ``.h5``. -> the manifest path.

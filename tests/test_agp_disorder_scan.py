@@ -1,5 +1,6 @@
 """CentralBosonAGPDisorderScan: one CentralBosonAGPExperiment per W, saved as C_k(W, t) maps."""
 import json
+import shutil
 from pathlib import Path
 
 import h5py
@@ -69,38 +70,54 @@ def test_acquire_splits_the_jobs_into_parts_and_saves_three_layers(tmp_path):
     assert [Path(path).name for path in manifest["raw_files"]] == [
         f"CentralBosonAGPExperiment_s7_test_W{w}kHz.yaml" for w in (0, 30, 60)]
     assert manifest["parameters"]["disorder_khz"] == [0, 30, 60]
+    inputs = {"occupations", "ro_stor", "cycles", "swap_stors", "detunings", "time_us",
+              "shot_counts", "p_mod", "n_mean", "n2_mean", "n_err", "n2_err", "p_mod_corrected",
+              "n_mean_corrected", "n2_mean_corrected", "confusion_matrix", "direction",
+              *CentralBosonAGPExperiment.RECORDED_KEYS}
     with h5py.File(manifest_path.with_suffix(".h5"), "r") as handle:
-        assert set(handle) == {"disorder_khz", "cycles", "detunings", "time_us", "C1", "C2",
+        assert set(handle) == {"disorder_khz", "direction", "cycles", "detunings", "time_us",
+                               "C1", "C2", "coupling_mhz",
                                "C1_err", "C2_err", "C1_corrected", "C2_corrected", "C1_theory",
                                "agp_mu", *CentralBosonAGPDisorderScan.AGP_KEYS, "mu_gld_khz",
-                               "frequency_khz", "spectrum", "spectrum_err", "spectrum_theory"}
+                               "frequency_khz", "spectrum", "spectrum_err", "spectrum_theory",
+                               *(f"inputs_{key}" for key in inputs)}
         assert json.loads(handle.attrs["analysis"])["t1_us"] == 600.
 
     reloaded = CentralBosonAGPDisorderScan.from_manifest(manifest_path)
     reloaded.analyze(mu=[5.915, 10.], t1_us=600.)
     for key, value in data.items():
         np.testing.assert_allclose(reloaded.data[key], value)
-    view = CentralBosonAGPDisorderScan.from_h5file(manifest_path.with_suffix(".h5"))
-    for moment in (1, 2):
-        for raw in (False, True):
-            fig, ax = view.display_correlation(moment=moment, raw=raw)
-            assert ("corrected" in ax.get_title()) != raw
-            matplotlib.pyplot.close(fig)
-    fig, axes = view.display()
+    # A file saved before the inputs were kept (2026-11-10) gives the arrays only.
+    old = tmp_path / "old.h5"
+    shutil.copy(manifest_path.with_suffix(".h5"), old)
+    with h5py.File(old, "a") as handle:
+        for key in [key for key in handle if key.startswith("inputs_")]:
+            del handle[key]
+    view = CentralBosonAGPDisorderScan.from_h5file(old)
+    assert view.children == []
+    for raw in (False, True):  # maps of C_1 and C_2 against cycles and W
+        fig = view.display_correlations(raw=raw)
+        assert ("corrected" in fig.axes[0].get_title()) != raw
+        matplotlib.pyplot.close(fig)
+    # display(): every stage, raw to abstract; the arrays-only view has no populations.
+    stages = ["populations", "correlations", "against the models", "spectral function",
+              "AGP against mu", "AGP against W"]
+    titles = [fig.get_suptitle() for fig in scan.display()]
+    assert len(titles) == len(stages) and all(s in t for s, t in zip(stages, titles))
+    assert [fig.get_suptitle() for fig in view.display()] == titles[1:]
+    matplotlib.pyplot.close("all")
+    axes = view.display_agp().axes
     assert len(axes) == 2
     assert axes[1].get_xscale() == axes[1].get_yscale() == "linear"
     np.testing.assert_array_equal(axes[1].lines[0].get_xdata(), [0, 30, 60])
     np.testing.assert_allclose(axes[1].lines[0].get_ydata(), data["agp"][:, 1])
-    matplotlib.pyplot.close(fig)
-    fig, axes = scan.display(mu=10.)  # with the parts: adds the infinite-time theory
-    assert len(axes) == 1 and len(axes[0].lines) > len(view.display(mu=10.)[1][0].lines)
+    axes = scan.display_agp(mu=10.).axes  # with the parts: adds the infinite-time theory
+    assert len(axes) == 1 and len(axes[0].lines) > len(view.display_agp(mu=10.).axes[0].lines)
     matplotlib.pyplot.close("all")
-    fig, axes = scan.display_traces()
-    assert len(axes) == 3
-    matplotlib.pyplot.close(fig)
-    fig, axes = scan.display_spectrum()  # with the parts: adds the binned theory weights
-    assert len(axes) == 3 and len(axes[0].patches) > len(view.display_spectrum()[1][0].patches)
-    fig, axes = scan.display_spectrum(background_start_us=0.)
+    assert len(scan.display_traces().axes) == 3
+    axes = scan.display_spectrum().axes[:3]  # with the parts: adds the binned theory weights
+    assert len(axes[0].patches) > len(view.display_spectrum().axes[0].patches)
+    axes = scan.display_spectrum(background_start_us=0.).axes
     assert "background subtracted" in axes[0].lines[0].get_label()
     matplotlib.pyplot.close("all")
 
@@ -142,7 +159,7 @@ def test_display_needs_one_part_per_w(tmp_path):
         scan.acquire(FakeRunner(tmp_path / "data"), "same_w")
     scan.analyze()
     with pytest.raises(ValueError, match="one part per W"):
-        scan.display_correlation()
+        scan.display_correlations()
 
 
 def test_job_files_assemble_complete_parts_only(tmp_path):
