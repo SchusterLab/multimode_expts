@@ -82,3 +82,19 @@ guan and Claude. First item of the infra clean-up (guan has the machine alone).
   it starts psmux. Tested: a test pane gets `KeyboardInterrupt` from `send-keys C-c`; after a
   restart of nameserver, server and worker, all their python processes have the flag clear.
 - Not changed: `~/bin/nb.ps1` (Lab sessions). Jupyter interrupts kernels by another path.
+
+## 2026-12-10: `fw v1` failed after Brad's v2 slot
+
+- After `fw v2`, `uv run mm-infra board fw v1` failed before `mm-infra` started: `uv run` read
+  the v2 qick metadata again and tried to build pynq 3.0.1 from source (`os.uname` missing on
+  Windows). Cause: `environments` named `win32` without the CPU, so uv also solved for Windows on
+  ARM, where qick needs pynq, and the v2 qick caps pynq <3.1. The pixi round trip above did not
+  re-solve; the uv migration came after it and the round trip was not tested again.
+- Restored by hand with `uv run --no-sync python -m job_server.infra board fw v1`.
+- Fix: `environments` names the CPU (`win32` + `AMD64`, `darwin` + `arm64`). The lock loses pynq,
+  pynqutils, pynqmetadata, grpcio, grpcio-tools, protobuf, python-magic and nest-asyncio, and with
+  pynqutils gone setuptools goes from 80.0.0 to 84.2.1 (Dependabot #7, #8).
+- Tested: full pytest gives 30 failed, 5 errors; the same tests fail on the old lock (golden ASM,
+  fock catalog, matrix pencil, MBR data on the NAS). Round trip with an empty queue: `fw v2`, a
+  plain `uv run` builds qick 0.2.418 and changes `uv.lock`; `fw v1` gives qick 0.2.291, all four
+  pieces up. After it, `uv.lock` differed from HEAD only in line endings (`docs/infra_boot.md`).

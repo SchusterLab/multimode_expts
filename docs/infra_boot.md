@@ -52,6 +52,12 @@ so it would run our v1 programs on the v2 firmware. A kernel that imported qick 
 has the v2 qick: restart it after `fw v1`. `infra status` shows both sides (`FW=v2, PC qick v2`).
 Do not use the launch cell of the board notebook any more.
 
+`uv.lock` records the qick version. So during the slot the first `uv run` writes 0.2.418 into it,
+and `git status` shows it as changed; after `fw v1` it has 0.2.291 again. Do not commit it during
+the slot. If git still shows it as changed after `fw v1`, but `git diff uv.lock` is empty, only
+the line endings differ (uv writes LF): `git checkout -- uv.lock`. If `uv run` itself fails during
+the slot, `uv run --no-sync mm-infra board fw v1` skips the lock step.
+
 ## Autostart at boot
 
 The Task Scheduler task "Multimode infra autostart" runs at Windows startup (1 min delay), as slab
