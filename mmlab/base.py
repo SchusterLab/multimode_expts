@@ -363,8 +363,9 @@ class MMProgramV2(AveragerProgramV2, MM_base):
             self.add_pulse(ch=ch, name=pname, style="flat_top", envelope=env, freq=f + off, phase=0,
                            gain=self.g(gain_dac, ch), length=length)
             for _ in range(iters):
-                self.pulse(ch=ch, name=pname, t=0)
-                self.delay_auto(0)
+                # back to back on this line, as v1's sync_all() between them (only this line plays here); t="auto"
+                # instead of delay_auto(0) + t=0, whose float leftover (~1e-14 us) made qick warn of a conflict
+                self.pulse(ch=ch, name=pname, t="auto")
         self.delay_auto(2.0)
 
     def reset_and_sync(self):
