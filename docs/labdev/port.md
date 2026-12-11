@@ -94,6 +94,13 @@ preparation, `get_parity_str`, swaps, reset bookkeeping). Those that emitted v1 
 - `preload_flattop` envelopes are built with qick 0.2.450's `gauss` helper. v1 kept qick 0.2.291's (its
   "GAUSS_BUG" behaviour); if the two differ, the ramps differ slightly.
 - The phases of the pulse table passed to `custom_pulse` are no longer modified in place.
+- Ramsey (v1 bug, kept by default): v1 converted the wait with `us2cycles(t, gen_ch=qubit)` (399.36 MHz generator
+  cycles) and waited that many 430.08 MHz tProc cycles, so the played wait was 7.1% shorter than `xpts` while the phase
+  advance used the labelled step: fitted detuning x0.93, T2 ~7.7% long; zero detuning unaffected. The port plays v1's
+  wait unless `expt.ramsey_v1_wait_clock=False`. Fix on `main` first (drop `gen_ch`), then flip the v2 default.
+- Swept waits are snapped to the nearest v2 tProc cycle (2.504 ns; v1 2.325 ns); a step under half a cycle raises.
+- Shots: v2 runs reps outermost; ports return shots in v1's flat order so the v1 shot analysis reads them unchanged.
+- Each port's docstring lists its own deviations, including v1 behaviour kept although it looks wrong.
 
 ## To measure on the device before trusting v2 results (with the v2 image, Brad's mornings)
 
@@ -114,9 +121,9 @@ preparation, `get_parity_str`, swaps, reset bookkeeping). Those that emitted v1 
 ## Plan
 
 1. Foundation (done): wiring, base, mock, amplitude Rabi, tests.
-2. Single-qubit tune-up: single shot, resonator and qubit spectroscopy, T1, Ramsey, echo, error amplification,
+2. Single-qubit tune-up (done, offline): single shot, resonator and qubit spectroscopy, T1, Ramsey, echo, error amplification,
    parity delay, f0g1 length Rabi and spectroscopy.
-3. labdev: station, job entries, BF5 setup description with the peripherals (QICK box, two Yokogawa GS200, the
+3. labdev (done, sim only): station, job entries, BF5 setup description with the peripherals (QICK box, two Yokogawa GS200, the
    SignalCore JPA pump, the fridge from the fleet monitor). Sim runs only until the board questions are settled.
 4. The qsim/MBR family (`qsim_base` and its programs), then dual rail, then the rest in order of use.
 5. On the device, in a v2 slot, the measurements above.
