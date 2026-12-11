@@ -6,5 +6,6 @@ Cmnd_Alias QICK_DAEMON = /bin/systemctl start qick-daemon, \
                          /bin/systemctl stop qick-daemon, \
                          /bin/systemctl restart qick-daemon, \
                          /opt/qick-daemon/set_fw.sh v1, \
-                         /opt/qick-daemon/set_fw.sh v2
+                         /opt/qick-daemon/set_fw.sh v2, \
+                         /opt/qick-daemon/set_fw.sh v2l
 xilinx ALL=(root) NOPASSWD: QICK_DAEMON

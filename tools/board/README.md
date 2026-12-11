@@ -11,10 +11,10 @@ board, job server, worker) is in `docs/infra_boot.md`.
 |---|---|---|
 | `qick_daemon.py` | `/opt/qick-daemon/qick_daemon.py` | selects the qick library for the firmware, calls `qick.pyro.start_server`, keeps `Qick101` registered |
 | `run.sh` | `/opt/qick-daemon/run.sh` | sets the PYNQ environment, then runs `qick_daemon.py --fw $FW` |
-| `set_fw.sh` | `/opt/qick-daemon/set_fw.sh` | writes `FW=v1|v2` and restarts the service |
+| `set_fw.sh` | `/opt/qick-daemon/set_fw.sh` | writes `FW=v1|v2|v2l` and restarts the service |
 | `qick-daemon.service` | `/etc/systemd/system/qick-daemon.service` | runs `run.sh` as root, restarts it 10 s after it stops, enabled at boot |
 | (made by `install.sh`) | `/etc/default/qick-daemon` | `FW=v1` or `FW=v2` |
-| `sudoers-qick-daemon` | `/etc/sudoers.d/qick-daemon` | xilinx may start, stop, restart and `set_fw.sh v1|v2` without a password |
+| `sudoers-qick-daemon` | `/etc/sudoers.d/qick-daemon` | xilinx may start, stop, restart and `set_fw.sh v1|v2|v2l` without a password |
 | `install.sh` | - | installs the files above, with dated backups, and enables the service |
 
 ## Why the notebook was needed, and what the service does instead
@@ -31,7 +31,8 @@ same files as `start_jupyter.sh`, and the service runs it as root.
   the name is gone. If the name points to a different daemon, it only logs a warning.
 - **Firmware.** One process imports one qick library, so a firmware change is a restart:
   `v1` = installed qick 0.2.291, `qick_216_double_mem_goodDDs.bit`; `v2` = `/home/xilinx/qick-v2`
-  (0.2.418), `qick_216_rfbv2.bit`. The PC-side qick must match: `uv run mm-infra board fw v1|v2`
+  (0.2.418), `qick_216_rfbv2.bit`; `v2l` (branch labdev) = the same v2 image with the lab's patched qick 0.2.450 in
+  `/home/xilinx/qick-450`, for the labdev engine (docs/labdev/engine.md). The PC-side qick must match: `uv run mm-infra board fw v1|v2`
   also checks out the matching commit in `C:\python\qick` (`docs/infra_boot.md`).
 - **Each start gets a new Pyro port and object id.** The worker follows this before each job
   (`MultimodeStation.refresh_soc_proxy`). Any other long-lived station must call that method, or be

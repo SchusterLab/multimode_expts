@@ -7,4 +7,4 @@ set -a
 set +a
 for f in /etc/profile.d/*.sh; do . "$f"; done
 exec /usr/local/share/pynq-venv/bin/python3 -u /opt/qick-daemon/qick_daemon.py \
-    --fw "${FW:?set FW=v1 or FW=v2 in /etc/default/qick-daemon}" "$@"
+    --fw "${FW:?set FW=v1, v2 or v2l in /etc/default/qick-daemon}" "$@"

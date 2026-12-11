@@ -1,6 +1,6 @@
 #!/bin/bash
 # Install the QICK daemon service on the board. Run on the board from this folder, as root:
-#   sudo bash install.sh [v1|v2]
+#   sudo bash install.sh [v1|v2|v2l]
 # Copies the files, keeps a dated backup of any file it replaces, checks the sudoers file before it
 # installs it, and enables the service at boot. It does not start the service (see README.md:
 # stop the notebook daemon first).

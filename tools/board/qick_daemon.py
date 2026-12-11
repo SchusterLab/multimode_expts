@@ -9,7 +9,8 @@ qick and Pyro4 only.
     run.sh --fw v1          (run.sh sets the PYNQ environment, then runs this file)
 
 1. Selects the qick library for the firmware: v1 = the installed library, v2 = the checkout
-   in /home/xilinx/qick-v2. One process imports one qick, so a firmware change is a service
+   in /home/xilinx/qick-v2, v2l = the same v2 image with the lab's qick 0.2.450 in
+   /home/xilinx/qick-450 (labdev). One process imports one qick, so a firmware change is a service
    restart.
 2. Starts a watcher thread, then calls qick.pyro.start_server, which loads the bitstream,
    registers Qick101 on the nameserver on pippin and serves until the process stops.
@@ -29,6 +30,9 @@ FWDIR = "/home/xilinx/jupyter_notebooks/firmware"
 FIRMWARE = {
     "v1": dict(lib=None, version="0.2.291", bit=FWDIR + "/qick_216_double_mem_goodDDs.bit"),
     "v2": dict(lib="/home/xilinx/qick-v2/qick_lib", version="0.2.418", bit=FWDIR + "/qick_216_rfbv2.bit"),
+    # labdev (mmlab, branch labdev): the same v2 image with the lab's patched qick 0.2.450 in its own folder, so v1 and
+    # v2 stay as they are. Taken with `sudo /opt/qick-daemon/set_fw.sh v2l`, given back with `set_fw.sh v1`.
+    "v2l": dict(lib="/home/xilinx/qick-450/qick_lib", version="0.2.450", bit=FWDIR + "/qick_216_rfbv2.bit"),
 }
 WATCH_PERIOD_S = 30
 NS_TIMEOUT_S = 10
