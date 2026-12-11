@@ -228,7 +228,8 @@ class FloquetProgram(QsimProgram):
         register holding deg2reg(step) when the registers allow (one instruction per step), else the raw step,
         which IncReg adds through qick's scratch register (two). -> [(phase register, step register or raw step)]."""
         n = len(all_pulse_args)
-        free = int(self.tproccfg["dreg_qty"]) - (len(self.loops) + 3)     # loops, scratch, qsim_read, counter
+        free = (int(self.tproccfg["dreg_qty"]) - (len(self.loops) + 3)    # loops, scratch, qsim_read, counter
+                - self.FLOQUET_RESERVED_DREGS)                             # a subclass's own registers
         step_regs = 2 * n <= free
         regs = []
         for k, (args, first, step) in enumerate(zip(all_pulse_args, first_cycle_phases, phase_step_per_cycle)):
@@ -244,6 +245,7 @@ class FloquetProgram(QsimProgram):
         return regs
 
     PULSES_PER_ITERATION = 8
+    FLOQUET_RESERVED_DREGS = 0    # data registers a subclass keeps for itself (not counted as free for step registers)
 
     def _hardware_cycle_loop(self, pulses, regs, n: int):
         """n cycles in a tProc loop: each pulse at its register's phase, the register stepped after the pulse (v1:

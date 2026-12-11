@@ -13,7 +13,8 @@ What it does
 ------------
 `simulate(prog)` runs the compiled program (`prog.prog_list`, `prog.labels`, the waveform memory) through a small
 model of the tProc v2: registers, TEST flags, jumps and loops, the reference time (TIME inc_ref), WAIT, the waveform
-registers (REG_WR r_wave <- wmem, WMEM_WR, WPORT_WR from wmem or r_wave). For every timed output it records the
+registers (REG_WR r_wave <- wmem, WMEM_WR, WPORT_WR from wmem or r_wave), the data memory (the program's
+compile_datamem; REG_WR from dmem, DMEM_WR). For every timed output it records the
 scheduled time (reference + time field) and the time the tProc issues it under a cost model, and keeps the waveform
 word each pulse was sent with. `check_timeline(prog)` returns a `TimelineReport` (feasible or not, the smallest
 lead, the late outputs, memory use); `warn_if_tproc_falls_behind(prog)` warns as v1 did. Tests use
@@ -123,6 +124,8 @@ class _Machine:
         self.regs: dict[str, int | None] = {}
         self.flags = None                     # (zero, sign) or None when unknown
         self.wmem = _wmem(prog)
+        dmem = (getattr(prog, "binprog", None) or {}).get("dmem")
+        self.dmem: dict[int, int] = {} if dmem is None else {k: _signed32(int(v)) for k, v in enumerate(dmem)}
         self.now = 0.0
         self.ref = 0
         self.outputs: list[TimedOutput] = []
@@ -207,6 +210,14 @@ class _Machine:
         return {f: (None if self.regs.get(f"w{k}") is None else self.regs[f"w{k}"] & 0xFFFFFFFF)
                 for k, f in enumerate(WAVE_FIELDS)}
 
+    def dmem_addr(self, tok: str):
+        """'&12', '[&12]', '&r3' or '[&r3]' -> the data-memory address, or None when unknown."""
+        tok = str(tok).strip().strip("[]").lstrip("&")
+        if tok.lstrip("-").isdigit():
+            return int(tok)
+        v = self.value(tok)
+        return None if v is None else int(v)
+
     # ---- time ----
     def spend(self, core_clocks: float):
         self.now += core_clocks * self.ticks_per_core
@@ -282,7 +293,10 @@ class _Machine:
                     w = self.wmem[int(str(inst["ADDR"]).lstrip("&"))]
                     for k, f in enumerate(WAVE_FIELDS):
                         self.regs[f"w{k}"] = _signed32(w[f])
-                else:                                  # dmem: unknown
+                elif src == "dmem":                    # the program's data memory (compile_datamem), as written
+                    a = self.dmem_addr(inst["ADDR"])
+                    self.write(dst, None if a is None else self.dmem.get(a))
+                else:
                     self.write(dst, None)
             elif cmd == "TEST":
                 v = self.evaluate(inst["OP"])
@@ -337,6 +351,11 @@ class _Machine:
             elif cmd == "WMEM_WR":
                 self.wmem[int(str(inst["DST"]).lstrip("&"))] = {
                     f: (self.regs.get(f"w{k}") or 0) & 0xFFFFFFFF for k, f in enumerate(WAVE_FIELDS)}
+            elif cmd == "DMEM_WR":
+                a = self.dmem_addr(inst["DST"])
+                v = int(str(inst["LIT"]).lstrip("#")) if inst.get("SRC") == "imm" else self.evaluate(inst["OP"])
+                if a is not None:
+                    self.dmem[a] = None if v is None else _signed32(v)
             elif cmd == "DPORT_RD":
                 self.regs["s8"] = self.regs["s9"] = None
             idx = nxt
