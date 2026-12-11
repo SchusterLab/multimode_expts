@@ -706,3 +706,83 @@ def _files(run) -> list:
     if isinstance(run, CouplerSweepRun):
         out += [os.path.join(run.path, f) for f in os.listdir(run.path) if f.endswith(".h5")]
     return out
+
+
+# ------------------------------------------------------------------------------------------------ JPA without pump
+def _phase_row(i, q) -> np.ndarray:
+    """Unwrapped phase with its straight line removed (cable delay), so a resonance's phase roll stands out."""
+    ph = np.unwrap(np.angle(np.asarray(i) + 1j * np.asarray(q)))
+    k = np.arange(ph.size)
+    return ph - np.polyval(np.polyfit(k, ph, 1), k) if ph.size > 1 else ph
+
+
+def jpa_flux_spec(ctx, current_start: float, current_stop: float, current_step: float, expt: dict | str,
+                  end_current: float = 0.0, station: LabdevStation | None = None) -> dict:
+    """The JPA's resonance without a pump: resonator spectroscopy (the readout tone reflected off the JPA) at each
+    JPA flux current. The pump output is switched off first. Currents in mA (np.arange, the stop included if on
+    the grid), checked against the setup's limit before anything is written; the flux ends at end_current.
+    Live: two images, phase (line removed) and amplitude, a row per current as it is measured.
+
+        bin/labdev submit bf5 mmlab.jobs:... -> mmlab.sequential:jpa_flux_spec current_start=-8 current_stop=8 \
+            current_step=0.5 'expt={"start": 600, "step": 2, "expts": 151, "reps": 200, ...}'"""
+    expt = json.loads(expt) if isinstance(expt, str) else dict(expt)
+    station = station or LabdevStation.from_ctx(ctx)
+    cur = np.arange(float(current_start), float(current_stop) + float(current_step) / 2, float(current_step))
+    check_currents(station, "yoko_jpa", "JPA flux", [c * 1e-3 for c in list(cur) + [float(end_current)]],
+                   extra=(V1_JPA_CURRENT_MA[0] * 1e-3, V1_JPA_CURRENT_MA[1] * 1e-3))
+    pump = station.jpa_pump
+    if not isinstance(pump, _Missing):
+        pump.set_output_state(False)
+    cls = jobs.experiment_class("single_qubit.resonator_spectroscopy:ResonatorSpectroscopyExperiment")
+    freqs = float(expt["start"]) + float(expt["step"]) * np.arange(int(expt["expts"]))
+    live = getattr(ctx, "live", None)
+    streams = {}
+    if callable(live):
+        for what in ("phase", "amplitude"):
+            streams[what] = live(f"JPA flux map: {what}", kind="2d", yvals=[float(c) for c in cur],
+                                 xlabel="readout frequency (MHz, DAC)", ylabel="JPA current (mA)")
+    I = np.full((cur.size, freqs.size), np.nan)
+    Q = np.full_like(I, np.nan)
+    track = getattr(ctx, "progress", None)
+    try:
+        for k, c in enumerate(cur):
+            _set_flux(station.yoko_jpa, c * 1e-3)
+            e = jobs.make(station, cls, expt)
+            station.set_coupler_for(e.cfg.expt)
+            e.acquire(progress=False)
+            I[k], Q[k] = np.asarray(e.data["avgi"]).ravel(), np.asarray(e.data["avgq"]).ravel()
+            for what, s in streams.items():
+                z = _phase_row(I[k], Q[k]) if what == "phase" else np.abs(I[k] + 1j * Q[k])
+                try:
+                    s.row(k, [float(v) for v in z], x=[float(f) for f in freqs])
+                except Exception as ex:              # a preview never stops the measurement
+                    print(f"live preview off: {ex}")
+                    streams = {}
+                    break
+            if callable(track):
+                track(k + 1, cur.size)
+    finally:
+        _set_flux(station.yoko_jpa, float(end_current) * 1e-3)
+    done = int(np.sum(~np.isnan(I[:, 0])))
+    phase = np.array([_phase_row(I[k], Q[k]) for k in range(cur.size)])
+    ctx.save("JpaFluxSpec", dict(current_mA=cur, freq_MHz=freqs, avgi=I, avgq=Q, phase=phase),
+             dict(ok=False, trust=TRUST, n_currents=done, n_planned=int(cur.size), end_current_mA=float(end_current)),
+             cfg=dict(expt=_plain(expt)), title=f"JPA flux map without pump, {cur[0]:g}..{cur[-1]:g} mA (mmlab)",
+             figure=_flux_map_png(cur, freqs, phase))
+    return dict(ok=False, trust=TRUST, n_currents=done)
+
+
+def _flux_map_png(cur, freqs, phase) -> bytes | None:
+    try:
+        import io
+        fig, ax = plt.subplots(figsize=(8, 5))
+        ax.pcolormesh(freqs, cur, phase, shading="auto", cmap="RdBu_r")
+        ax.set_xlabel("readout frequency (MHz, DAC)")
+        ax.set_ylabel("JPA current (mA)")
+        ax.set_title("phase, line removed (rad)")
+        buf = io.BytesIO()
+        fig.savefig(buf, format="png", dpi=100, bbox_inches="tight")
+        plt.close(fig)
+        return buf.getvalue()
+    except Exception:
+        return None
