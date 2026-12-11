@@ -23,6 +23,7 @@ import numpy as np
 
 from slab import AttrDict
 
+from . import base as _base
 from .station import LabdevStation
 
 PKG = "mmlab.experiments"
@@ -109,7 +110,8 @@ def run(ctx, experiment: str, expt: dict | str | None = None, analyze: bool = Tr
     station = LabdevStation.from_ctx(ctx)
     e = make(station, cls, expt)
     station.set_coupler_for(e.cfg.expt)
-    e.acquire(progress=progress)
+    with live_preview(ctx, e.cfg.expt, cls.__name__.removesuffix("Experiment")):
+        e.acquire(progress=progress)
     if analyze:
         e.analyze()
     before = deepcopy(station.plain_cfg()["device"])
@@ -189,3 +191,54 @@ def board_info(ctx):
                   differences=diff)
     ctx.save("BoardInfo", {}, result, cfg=dict(soccfg=live), title="board soccfg (mmlab)")
     return result
+
+
+# ---- live preview ------------------------------------------------------------------------------------------------
+LIVE_SHOW = ["amplitude", "phase"]
+
+
+def live_x(expt, n: int):
+    """The x values of a preview of n points: the experiment's sweep (start + step * k) when it has n points, else
+    the point index."""
+    try:
+        if int(expt.get("expts")) == n and "start" in expt and "step" in expt:
+            return float(expt["start"]) + float(expt["step"]) * np.arange(n), "sweep (expt.start + k * expt.step)"
+    except (TypeError, ValueError):
+        pass
+    return np.arange(n, dtype=float), "point"
+
+
+class live_preview:
+    """While a job acquires: every MMProgramV2 acquisition sends its running average (first readout, first read per
+    shot, all sweep points flattened) to one labdev live stream, I and Q, drawn as `LIVE_SHOW` (mmlab.base LIVE).
+    Nothing happens without ctx.live (an older engine, the tests' contexts) or with expt.live = false. A stream is
+    opened on the first data, so acquisitions without the averaged path open none."""
+
+    def __init__(self, ctx, expt, name: str):
+        self.ctx, self.expt, self.name = ctx, dict(expt or {}), name
+        self.streams: dict = {}
+
+    def sink(self, prog, avg, note: str):
+        a = np.asarray(avg[0])[0]                   # first readout channel, first read: (*sweep dims, 2)
+        i, q = a[..., 0].ravel(), a[..., 1].ravel()
+        key = (id(prog), i.size)
+        s = self.streams.get(key)
+        if s is None:
+            x, xlabel = live_x(self.expt, i.size)
+            n = len(self.streams)
+            s = self.ctx.live(self.name if not n else f"{self.name} ({n + 1})", kind="1d", show=LIVE_SHOW,
+                              xlabel=xlabel, ylabel="I, Q (ADC units)")
+            self.streams[key] = s
+        else:
+            x, _ = live_x(self.expt, i.size)
+        s.replace(x, note=note, I=i, Q=q)
+
+    def __enter__(self):
+        self.prev = _base.LIVE
+        if callable(getattr(self.ctx, "live", None)) and self.expt.get("live", True) is not False:
+            _base.LIVE = self.sink
+        return self
+
+    def __exit__(self, *exc):
+        _base.LIVE = self.prev
+        return False

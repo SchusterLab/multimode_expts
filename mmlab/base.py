@@ -80,6 +80,16 @@ class PhasePulse(Pulse):
         return insts
 
 
+# ---- live preview ---------------------------------------------------------------------------------------------------
+# A job sets LIVE (mmlab.jobs.live_preview) to f(prog, avg, note), where avg is what qick's acquire() returns for the
+# data so far (one array per readout channel, shape (reads, *sweep dims, 2)). MMProgramV2.finish_round calls it while
+# a round runs (every LIVE_PERIOD_S, averaging the complete repetitions so far) and after each round (all rounds so far).
+# Only the averaged path ('accumulated'); decimated and run_rounds acquisitions are not previewed. A failing sink is
+# switched off for the rest of the acquisition, never allowed to stop it.
+LIVE = None
+LIVE_PERIOD_S = 0.5
+
+
 class MMProgramV2(AveragerProgramV2, MM_base):
     # Feedback timing (v1: wait_after_readout 0.10 us, wait_fin 2.0 us). The v2 readout-to-branch latency is not yet
     # measured on the BF5 image: settle and margin can be set per job (cfg.expt.feedback_settle_us / _margin_us).
@@ -96,6 +106,68 @@ class MMProgramV2(AveragerProgramV2, MM_base):
         self._env_context = None
         reps = int(reps if reps is not None else cfg.expt.get("reps", 1))
         AveragerProgramV2.__init__(self, soccfg, reps=reps, final_delay=final_delay, cfg=cfg, **kw)
+
+    # ---- live preview (LIVE above) -------------------------------------------------------------------------------
+    def finish_round(self):
+        sink = LIVE
+        if sink is None or self.acquire_params.get("type") != "accumulated":
+            return super().finish_round()
+        import time
+        import qick.qick_asm as qa
+        prog, real_tqdm, state = self, qa.tqdm, dict(count=0, at=time.time(), sink=sink)
+
+        def bar(*a, **k):
+            b = real_tqdm(*a, **k)
+            up = b.update
+
+            def update(n=1):
+                r = up(n)
+                state["count"] += n
+                if state["sink"] is not None and time.time() - state["at"] > LIVE_PERIOD_S:
+                    state["at"] = time.time()
+                    prog._live_send(state, prog._live_partial(state["count"]), "running")
+                return r
+            b.update = update
+            return b
+
+        qa.tqdm = bar
+        try:
+            more = super().finish_round()
+        finally:
+            qa.tqdm = real_tqdm
+        done = len(self.rounds_buf)
+        total = done + self.acquire_params["rounds_remaining"]
+        self._live_send(state, self._summarize_accumulated(self.rounds_buf), f"round {done}/{total}")
+        return more
+
+    def _live_partial(self, count: int):
+        """The average of the complete repetitions so far in this round, with the finished rounds; None when the
+        repetitions are not the outermost loop (then a partial round is not a set of whole sweeps)."""
+        if self.avg_level != 0 or not self.loop_dims:
+            return None
+        reps = self.loop_dims[0]
+        per_rep = int(np.prod(self.loop_dims[1:])) if len(self.loop_dims) > 1 else 1
+        k = min(reps, count // max(per_rep, 1))
+        if k < 1:
+            return None
+        part = self._average_buf([b[:k] for b in self.acc_buf], length_norm=True,
+                                 remove_offset=self.acquire_params["remove_offset"])
+        if not self.rounds_buf:
+            return part
+        w = k / reps
+        prev = self._summarize_accumulated(self.rounds_buf)
+        n = len(self.rounds_buf)
+        return [(p * n + c * w) / (n + w) for p, c in zip(prev, part)]
+
+    def _live_send(self, state: dict, avg, note: str) -> None:
+        if avg is None or state["sink"] is None:
+            return
+        try:
+            state["sink"](self, avg, note)
+        except Exception as ex:                    # a preview must never stop an acquisition
+            state["sink"] = None
+            import logging
+            logging.getLogger(__name__).warning("live preview switched off: %r", ex)
 
     def make_program(self):
         # qick stores cfg.copy(), which turns an AttrDict into a plain dict (shallow); the v1 helpers need attributes
