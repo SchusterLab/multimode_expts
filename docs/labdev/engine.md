@@ -2,14 +2,16 @@ Status: current (2026-12-11). How the BF5 labdev engine is set up to run this re
 
 # The BF5 labdev engine
 
-Dave (2026-12-11): the engine runs on the BF5 agent's computer; the goal is the whole system on labdev, after which it
-stays there. Until then the multimode worker (`main`, `C:\python\multimode_expts`) keeps the board on the v1 image.
+Dave (2026-12-11): the engine runs on the BF5 agent's computer, DESKTOP-GONKTN3 (192.168.137.25; not pippin); the goal is
+the whole system on labdev, after which it stays there. On that PC multimode runs from a pixi env
+(`D:\python\multimode_expts\.pixi\envs\default`), and there is no other usable Python 3.12: labdev's host installer
+brings the engine's own. Until then the multimode worker (`main`, `C:\python\multimode_expts`) keeps the board on the v1 image.
 
 ## Environment
 
 labdev runs a job in the engine's own environment, from a clean checkout of the submitted commit. So the engine's venv
 needs labdev's `requirements.txt` and this repository's `requirements-labdev.txt`. It is not this repository's uv
-environment: the engine needs qick 0.2.450 (tProc v2); the uv env follows the board's v1/v2 slot.
+environment (pixi on the BF5 PC, uv elsewhere): the engine needs qick 0.2.450 (tProc v2); that env follows the board's v1/v2 slot.
 
 ```
 python3.12 -m venv C:\labdev\bf5-venv            # or wherever labdev's host installer puts it
