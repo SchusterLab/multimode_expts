@@ -140,3 +140,52 @@ def sequential(ctx, name: str, **params):
     (its docstring says how to submit, and which labdev runs it stores)."""
     from .sequential import sequential as _sequential
     return _sequential(ctx, name, **params)
+
+
+# what of the board's soccfg the port depends on: tProc, generators (by DAC port) and readouts (by ADC port)
+_TPROC_KEYS = ("type", "revision", "f_time", "f_core", "pmem_size", "dmem_size", "wmem_size")
+_GEN_KEYS = ("type", "dac", "fs", "maxlen", "samps_per_clk", "maxv", "has_dds", "f_fabric")
+_RO_KEYS = ("adc", "ro_type", "fs", "f_output", "avg_maxlen", "buf_maxlen", "decimation", "has_weights")
+
+
+def soccfg_diff(live: dict, snap: dict) -> list[str]:
+    """Where a board's soccfg differs from the snapshot the port was built against (configs/soccfg_snapshot_v2.json),
+    in the fields the port depends on; empty when the board is the one the port expects."""
+    out = []
+    for k in _TPROC_KEYS:
+        a, b = live["tprocs"][0].get(k), snap["tprocs"][0].get(k)
+        if a != b:
+            out.append(f"tproc.{k}: board {a!r}, snapshot {b!r}")
+    for what, keys in (("gens", _GEN_KEYS), ("readouts", _RO_KEYS)):
+        la, sa = live.get(what) or [], snap.get(what) or []
+        if len(la) != len(sa):
+            out.append(f"{what}: board has {len(la)}, snapshot {len(sa)}")
+        for i, (a, b) in enumerate(zip(la, sa)):
+            for k in keys:
+                if a.get(k) != b.get(k):
+                    out.append(f"{what}[{i}].{k}: board {a.get(k)!r}, snapshot {b.get(k)!r}")
+    return out
+
+
+def board_info(ctx):
+    """Read the board's soccfg and compare it with the snapshot the port was built against. Touches nothing else: no
+    program runs, no Yokogawa or pump is set, and a v1 board is reported, not refused.
+
+        bin/labdev submit bf5 mmlab.jobs:board_info --wait
+    """
+    from . import hw as HW
+    boxes = ctx.instruments.role("qick_box")
+    if not boxes:
+        raise RuntimeError("the setup has no QICK box instrument (role qick_box)")
+    soc, soccfg = boxes[0].board().connect()
+    live = json.loads(json.dumps(soccfg.get_cfg() if hasattr(soccfg, "get_cfg") else soccfg._cfg, default=str))
+    snap = HW.load_soccfg(HW.V2_SNAPSHOT)
+    t = live["tprocs"][0]
+    diff = soccfg_diff(live, snap) if t.get("type") == snap["tprocs"][0]["type"] else ["tProc v1 image: not compared"]
+    result = dict(ok=not diff, tproc=t.get("type"), tproc_revision=t.get("revision"), f_time=t.get("f_time"),
+                  sw_version=live.get("sw_version"), fw_timestamp=live.get("fw_timestamp"),
+                  gens=[f"{g.get('dac')}:{g.get('type')}" for g in live.get("gens", [])],
+                  readouts=[f"{r.get('adc')}:{r.get('ro_type')}" for r in live.get("readouts", [])],
+                  differences=diff)
+    ctx.save("BoardInfo", {}, result, cfg=dict(soccfg=live), title="board soccfg (mmlab)")
+    return result
