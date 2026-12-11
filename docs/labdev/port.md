@@ -113,7 +113,10 @@ preparation, `get_parity_str`, swaps, reset bookkeeping). Those that emitted v1 
 
 ## Hardware questions (only a person can answer)
 
-- `storage_in`: cable DAC 00 to a port the v2 image has (32, 33 or 10), or build the v2 image with DAC 00.
+- `storage_in` (Dave 2026-12-11: fix it): the v2 image has no DAC 00, but gens 6, 7, 8 (DACs 32, 33, 10, full speed) are
+  unused. Moving the storage_in cable from DAC 00 to DAC 32 makes it v2 gen 6 (`to_v2(..., wiring=...)`). v1 has no
+  generator on DAC 32, so the move ends storage_in on the v1 image. The other way is a v2 image built with DAC 00.
+- Front end: no QICK box under software control (the daemon starts a plain `QickSoc`; no card settings anywhere).
 - `cavity_out`: the transduction experiments read a second PFB channel; the v2 image has one readout.
 - Who may run the v2 image when: today Brad's mornings (`mm-infra board fw v2`), the worker stops. labdev must not load
   firmware on this board until that is agreed.
