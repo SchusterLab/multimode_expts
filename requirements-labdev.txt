@@ -1,7 +1,7 @@
 # What a labdev engine needs to run this repository's jobs (mmlab.jobs), on top of labdev's own requirements.txt.
 # A separate venv from this repo's uv environment: the engine needs qick 0.2.450 (tProc v2), the worker's env does not.
 # Bounds follow pyproject.toml; the tested set (2026-12-11, Python 3.12) is in docs/labdev/engine.md.
-qick==0.2.450
+qick @ git+https://github.com/SchusterLab/qick@slab-0.2.450.1   # the lab's patched 0.2.450 (slab-qick, yap #2261); board and engine must match
 numpy<2.0
 scipy
 h5py>=3.15.1,<4

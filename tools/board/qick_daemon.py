@@ -30,9 +30,10 @@ FWDIR = "/home/xilinx/jupyter_notebooks/firmware"
 FIRMWARE = {
     "v1": dict(lib=None, version="0.2.291", bit=FWDIR + "/qick_216_double_mem_goodDDs.bit"),
     "v2": dict(lib="/home/xilinx/qick-v2/qick_lib", version="0.2.418", bit=FWDIR + "/qick_216_rfbv2.bit"),
-    # labdev (mmlab, branch labdev): the same v2 image with the lab's patched qick 0.2.450 in its own folder, so v1 and
+    # labdev (mmlab, branch labdev): the same v2 image with the lab's patched qick slab-0.2.450.1, a checkout beside
+    # qick-v2 (`git clone --branch slab-0.2.450.1 https://github.com/SchusterLab/qick /home/xilinx/qick-450`), so v1 and
     # v2 stay as they are. Taken with `sudo /opt/qick-daemon/set_fw.sh v2l`, given back with `set_fw.sh v1`.
-    "v2l": dict(lib="/home/xilinx/qick-450/qick_lib", version="0.2.450", bit=FWDIR + "/qick_216_rfbv2.bit"),
+    "v2l": dict(lib="/home/xilinx/qick-450/qick_lib", version="0.2.450.1", bit=FWDIR + "/qick_216_rfbv2.bit"),
 }
 WATCH_PERIOD_S = 30
 NS_TIMEOUT_S = 10
