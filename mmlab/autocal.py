@@ -62,6 +62,12 @@ PHASES = ("readout", "qubit", "ladder", "manipulate", "storage")
 DATASETS = (("ds_storage", "mm.storage_swap_csv"), ("ds_floquet", "mm.floquet_swap_csv"))
 
 
+# Bare names that more than one v1 module defines: v1's `experiments.<Name>` is then whichever module experiments/
+# __init__.py imported last, which follows the directory listing order (qubit_cavity's PulseProbeSpectroscopyExperiment
+# on Linux, single_qubit/pulse_probe_spectroscopy's on Windows). These are resolved by this table instead.
+BARE_NAMES = {"PulseProbeSpectroscopyExperiment": "single_qubit.pulse_probe_spectroscopy"}
+
+
 class UnportedExperiment(RuntimeError):
     """A step's experiment class has no tProc v2 port in mmlab.experiments yet."""
 
@@ -89,12 +95,15 @@ def port_class(spec: str):
     """The mmlab port of an autocal step's class: `Name` (as the notebooks' meas.<Name>) or `pkg.module.Name`.
 
     1. the module of the same path under mmlab.experiments (`single_qubit.t2_cavity.CavityRamseyExperiment` ->
-       mmlab.experiments.single_qubit.t2_cavity; a bare name: the module v1's `experiments.<Name>` comes from);
+       mmlab.experiments.single_qubit.t2_cavity; a bare name: the module v1's `experiments.<Name>` comes from, or the
+       module BARE_NAMES gives for names more than one v1 module defines);
     2. else the one class of that name defined anywhere under mmlab.experiments.
     Raises UnportedExperiment naming the class when there is none (or more than one)."""
     *path, name = spec.split(".")
     if path:
         candidates = [".".join(path)]
+    elif name in BARE_NAMES:
+        candidates = [BARE_NAMES[name]]
     else:
         try:
             v1 = _core.resolve(spec)

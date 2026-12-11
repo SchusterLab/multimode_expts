@@ -60,8 +60,9 @@ that logic as it is.
 Methods of `MM_base` that only build pulse tables or read datasets are inherited unchanged (gate tables, state
 preparation, `get_parity_str`, swaps, reset bookkeeping). Those that emitted v1 instructions are rewritten in
 `mmlab/base.py`. Not ported yet (they raise `NotImplementedError` naming themselves): `custom_pulse(waveform_preload=)`,
-`load_opt_ctrl_pulse`, `custom_pulse_with_preloaded_wfm`, the long-pulse helpers, `slow_ge_pulse_active_reset`,
-`joint_parity_active_reset`, `play_joint_parity_pulse` (`play_parity_pulse` is ported).
+`load_opt_ctrl_pulse`, `custom_pulse_with_preloaded_wfm`, the long-pulse helpers. Ported: `play_parity_pulse`,
+`play_joint_parity_pulse`, `joint_parity_active_reset` (as v1, the readout starts with the second pi/2;
+`expt.jp_sync_before_readout=True` waits for it), `slow_ge_pulse_active_reset`.
 
 ## Units and wiring (mmlab/hw.py)
 
@@ -150,6 +151,15 @@ preparation, `get_parity_str`, swaps, reset bookkeeping). Those that emitted v1 
    HeraldedConfusionMatrixExperiment, the sequential confusion matrices (plain and heralded), the heralded sequential
    population and disorder-ensemble jobs, fock_population_2d, dark_mode_t1, and v2 entry points of the AGP assembly
    (`agp_ensemble`, `agp_sequential_ensemble`: v1's classes with `child_class` re-pointed to the v2 jobs);
-   tests/labdev/test_port_agp.py runs the heralded sequential ensemble flow on the mock. Next: the small
-   `core_pulses` subclasses; then dual rail.
+   tests/labdev/test_port_agp.py runs the heralded sequential ensemble flow on the mock. Done offline (2026-12-11): 14 small
+   `core_pulses` subclasses (sideband amp Rabi, Kerr, Floquet gain chevron, cavity T2, ...).
+   Done offline (2026-12-11): 1-mode Wigner and process tomography (`qubit_cavity/single_mode_wigner_tomography`; the
+   inline optimal-control path is stubbed), 1-qubit state tomography, dual-rail single shot, `mmlab/dual_rail_base.py`,
+   and `dual_rail/`: parity phase, both sandboxes, T1, Ramsey, fidelity checks (tests/labdev/test_port_wigner_dualrail.py).
+   Done offline (2026-12-11): cavity and sideband single-qubit experiments (pulse cavity probe readout, t1/t2 cavity
+   and cavity mode, t2_cavity_mod, sideband general and sideband T1, length Rabi and length Rabi general, single shot
+   with prepulse, displace pulse probe, displacement-enhanced sideband; tests/labdev/test_port_cavity.py). Skipped
+   because v1 cannot run: amplitude_rabi_general, qubit_cavity/amplitude_rabi_f0g1. Next: preloaded and
+   optimal-control waveforms and long pulses in the base (the gate-based prepulse, the default in
+   experiment_config.yml, needs them), then the remaining single-qubit modules (coupler, fluxonium, RB).
 5. On the device, in a v2 slot, the measurements above.

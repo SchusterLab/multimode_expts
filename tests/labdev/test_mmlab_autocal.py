@@ -75,8 +75,8 @@ def station_with(respond):
 def test_port_class_resolves_to_mmlab():
     c = port_class("AmplitudeRabiExperiment")
     assert c.__module__ == "mmlab.experiments.single_qubit.amplitude_rabi"
-    # v1's `experiments.PulseProbeSpectroscopyExperiment` is the qubit_cavity copy (the last one imported); the port is
-    # single_qubit's, found by name
+    # v1's `experiments.PulseProbeSpectroscopyExperiment` depends on the directory listing order (the qubit_cavity copy
+    # here); the port is single_qubit's, through mmlab.autocal.BARE_NAMES
     c = port_class("PulseProbeSpectroscopyExperiment")
     assert c.__module__ == "mmlab.experiments.single_qubit.pulse_probe_spectroscopy"
 

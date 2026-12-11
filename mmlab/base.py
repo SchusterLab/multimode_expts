@@ -350,6 +350,60 @@ class MMProgramV2(AveragerProgramV2, MM_base):
         self.delay_auto(revival)                  # v1: sync_all(); sync_all(us2cycles(revival)) (tProc clock)
         self.pulse(ch=qch, name=second, t=0)
 
+    # ---- joint parity and slow-pi readout (dual rail) ----------------------------------------------------------------
+    def play_joint_parity_pulse(self, stor_pair_name, qubit_no=0, second_phase=0, fast=False):
+        """v1 MM_base.play_joint_parity_pulse: pi/2 on the qubit, sync, the joint-parity flux pulse (flat_top through
+        custom_pulse, dataset row `stor_pair_name`, flux_low below 1800 MHz else flux_high, device.storage.ramp_sigma),
+        wait the calibrated time, pi/2 at `second_phase`.
+        As v1: the first pi/2 plays at t='auto' on the qubit line; the second is the first one with only its phase
+        changed (v1 wrote the phase register), so fast=True plays the gn-en pi/2 twice and adds no AC-Stark phase (v1
+        TODO); nothing syncs after the second pi/2."""
+        ds = self.cfg.device.storage.get("_ds_storage")
+        if ds is None:
+            raise ValueError("ds_storage not found in cfg.device.storage._ds_storage")
+        jp = ds.get_joint_parity(stor_pair_name)
+        if jp is None:
+            raise ValueError(f"Joint parity parameters not found for {stor_pair_name}")
+        freq_bs, gain, length, wait_time = jp
+        dacs = self.cfg.hw.soc.dacs
+        flux_ch = dacs.flux_low.ch if freq_bs < 1800 else dacs.flux_high.ch
+        qch = self._ch(self.qubit_chs)
+        first = "hpi_qubit_ge_fast" if fast else "hpi_qubit_ge"
+        second = self._qubit_pulse_copy(first, second_phase)
+        self.pulse(ch=qch, name=first, t="auto")
+        self.delay_auto()                                   # v1 sync_all()
+        self.custom_pulse(self.cfg, [[freq_bs], [int(gain)], [length], [0], [flux_ch], ["flat_top"],
+                                     [self.cfg.device.storage.ramp_sigma]], prefix="jp_flux_")
+        self.delay_auto(float(wait_time))                   # v1 sync_all(us2cycles(wait_time)) (tProc clock)
+        self.pulse(ch=qch, name=second, t=0)
+
+    def joint_parity_active_reset(self, stor_pair_name, name="jp_reset", register_label="jp_label", second_phase=0,
+                                  fast=False):
+        """v1 MM_base.joint_parity_active_reset: joint parity pulse, readout, conditional ge pi, 2 us (JP_RESET_SYNC_TIME).
+        One readout. Kept from v1: the readout starts with the second pi/2 (v1 measure(t='auto') on the readout line,
+        whose last pulse had ended), so the readout tone overlaps that pi/2. cfg.expt.jp_sync_before_readout=True waits
+        for the pi/2 to end first (not v1). The conditional pi uses the base's feedback timing (docs/labdev/port.md)."""
+        q = self.cfg.expt.qubits[0]
+        self.play_joint_parity_pulse(stor_pair_name, second_phase=second_phase, fast=fast)
+        if self.cfg.expt.get("jp_sync_before_readout", False):
+            self.delay_auto()
+        self._readout(q)
+        self._conditional_pi_ge(self._name(register_label), q)
+        self.delay_auto(float(self.JP_RESET_SYNC_TIME))
+
+    def slow_ge_pulse_active_reset(self, name="slow_ge_reset", register_label="base", qubit_idx=0, final_sync=False):
+        """v1 MM_base.slow_ge_pulse_active_reset: a slow flat-top ge pi (device.qubit.pulses.very_slow_pi_ge, which
+        flips the qubit only when the manipulate mode is empty), readout, conditional ge pi, then relax_delay
+        (final_sync) or 2 us. One readout."""
+        cfg = self.cfg
+        q = cfg.expt.qubits[qubit_idx]
+        p = cfg.device.qubit.pulses.very_slow_pi_ge
+        self.custom_pulse(cfg, [[cfg.device.qubit.f_ge[q]], [p.gain[q]], [p.length[q]], [0], [self.qubit_chs[q]],
+                                ["flat_top"], [p.sigma[q]]], prefix="slow_ge_reset")
+        self._readout(q)
+        self._conditional_pi_ge(self._name(register_label), q)
+        self.delay_auto(float(cfg.device.readout.relax_delay[q]) if final_sync else self.FEEDBACK_WAIT_FIN_US)
+
     def man_reset(self, man_idx=1, dump_mode_idx=2, chi_dressed=True):
         """v1 man_reset: flat-top dump pulses on the flux-high line, one per qubit-state offset."""
         name = f"M{man_idx}-D{dump_mode_idx}"
@@ -494,9 +548,6 @@ class MMProgramV2(AveragerProgramV2, MM_base):
     def load_opt_ctrl_pulse(self, *a, **k): self._todo("load_opt_ctrl_pulse")
     def register_long_pulse(self, *a, **k): self._todo("register_long_pulse")
     def play_long_pulse(self, *a, **k): self._todo("play_long_pulse")
-    def slow_ge_pulse_active_reset(self, *a, **k): self._todo("slow_ge_pulse_active_reset")
-    def joint_parity_active_reset(self, *a, **k): self._todo("joint_parity_active_reset")
-    def play_joint_parity_pulse(self, *a, **k): self._todo("play_joint_parity_pulse")
     def add_preloaded_flat_top(self, *a, **k): self._todo("add_preloaded_flat_top (use a 'preload_flattop' row in custom_pulse)")
 
     # ---- acquisition in the v1 shapes ------------------------------------------------------------------------------
