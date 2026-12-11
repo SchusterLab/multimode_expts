@@ -142,6 +142,27 @@ those, but they are the only v1 code that steps the coupler). The rest of `seque
   Two coupler sweeps (cavity_t1_*) cannot run on v1 or v2 (3-element f0g1_param).
 - Tests: `tests/labdev/test_mmlab_sequential.py` (labdev's simulated GS200 and SC5511A on the mock soc).
 
+## Measured on BF5, 2026-12-11 (v2l, labdev setup bf5; runs in labdev's bf5 notebook)
+
+Coupler left where the multimode worker set it (`avoid_yoko`: labdev could not reach the Yokogawas). Calibration
+values: the live v1 set of 12-10 (CFG-HW-20261210-00071, M1-20261210-00018, FL-20261208-00250), passed per job; the
+seed in labdev (pinned set of 2026-09-08) is stale and must be replaced.
+- Board: soccfg equals `configs/soccfg_snapshot_v2.json` (board_info cr9by).
+- Time of flight: the readout pulse arrives 0.47 us after the trigger (cgeb2).
+- Qubit frequency: as v1's (spectroscopy cp72b 3563.0; Ramsey cq2x6 +0.4 kHz from 3563.023); waits are right on v2
+  (Ramsey cc6mh: 1.0004 MHz fringes for 1.0 MHz set). T2* 284 +/- 25 us (cq2x6), T1 about 250 us (cqp3n, loose).
+- Gains (item 2): v2 drives harder at the same DAC value. ge pi 6930 vs v1 9263 (chpc3, 1.34x), ef pi 5666 vs
+  7628 (cc3cr, 1.346x). Both fit v2 output = 1.466 x v1 times sinc(f/fs_v2) / sinc(f/fs_v1) (fs 6389.76 vs
+  6881.28 Msps; the v2 image's DACs are in VOP mode, run at DAC_AVTT 2.5 V). Predicted: 1.46 at 750 MHz (readout),
+  1.43 at 1986 MHz. Readout used 2300 / 1.34 = 1720 (c83eg: F 0.86 without reset).
+- Readout phase for branching: 317.5 deg (I axis along g-e, e at higher I; c23nz), threshold -2.671.
+- Active reset (item 3): works (cjyf5: F 0.986 with herald). The settle time after the readout is what matters:
+  0.05 us e kept 52 %, 0.10 us 83-90 %, 0.15-0.20 us 98-99 %; the margin has no effect. Defaults now settle 0.20,
+  margin 0 (0631488).
+- f0g1 (man 1): line at 1989.95 MHz (cq4en), 3.7 MHz above 12-10; swap 0.263 us at gain 5594 (c3ajf), 2.7x v1's
+  rate per gain. Not comparable until the coupler is at its calibrated current: the sideband lines' gain factor is
+  still open.
+
 ## To measure on the device before trusting v2 results (with the v2 image, Brad's mornings)
 
 1. Readout: time of flight (trigger offset in us), the readout phase and the threshold (`single_shot`); the dynamic
