@@ -61,7 +61,7 @@ Methods of `MM_base` that only build pulse tables or read datasets are inherited
 preparation, `get_parity_str`, swaps, reset bookkeeping). Those that emitted v1 instructions are rewritten in
 `mmlab/base.py`. Not ported yet (they raise `NotImplementedError` naming themselves): `custom_pulse(waveform_preload=)`,
 `load_opt_ctrl_pulse`, `custom_pulse_with_preloaded_wfm`, the long-pulse helpers, `slow_ge_pulse_active_reset`,
-`joint_parity_active_reset`, `play_joint_parity_pulse`, `play_parity_pulse`.
+`joint_parity_active_reset`, `play_joint_parity_pulse` (`play_parity_pulse` is ported).
 
 ## Units and wiring (mmlab/hw.py)
 
@@ -108,7 +108,9 @@ preparation, `get_parity_str`, swaps, reset bookkeeping). Those that emitted v1 
    readout's IQ offset and scale differ from the v1 PFB readout, so v1 thresholds are not valid.
 2. Gains: one same-day amplitude Rabi on v1 and v2 (pi gain); expected equal at the register.
 3. Feedback latency: the shortest `feedback_margin_us` for which active reset still works; then fix the default.
-4. Nyquist zones and filters on the lines whose generator moved sampling rate (v1 gens 4, 5 at 6881.28 Msps; v2 at
+4. Multiparity readout: the second pi/2's phase is chosen at run time by copying a waveform-memory entry
+   (`read_wmem`/`write_wmem`) after the first read; check it against v1 on the device.
+5. Nyquist zones and filters on the lines whose generator moved sampling rate (v1 gens 4, 5 at 6881.28 Msps; v2 at
    6389.76 Msps): the readout DAC (31) is one of them.
 
 ## Hardware questions (only a person can answer)
@@ -128,5 +130,8 @@ preparation, `get_parity_str`, swaps, reset bookkeeping). Those that emitted v1 
    parity delay, f0g1 length Rabi and spectroscopy.
 3. labdev (done, sim only): station, job entries, BF5 setup description with the peripherals (QICK box, two Yokogawa GS200, the
    SignalCore JPA pump, the fridge from the fleet monitor). Sim runs only until the board questions are settled.
-4. The qsim/MBR family (`qsim_base` and its programs), then dual rail, then the rest in order of use.
+4. The qsim/MBR family. Done offline: `qsim_base` (QsimProgram / QsimRProgram / QsimExperiment, v1 hook order kept),
+   `play_parity_pulse`, the Floquet chevron. Next: `floquet_train.FloquetProgram` (Floquet cycles as tProc loops with
+   per-cycle phase steps), on which MBR ramsey/orthogonality, fock_population and dark_mode build; then the small
+   `core_pulses` subclasses; then dual rail and the rest in order of use.
 5. On the device, in a v2 slot, the measurements above.

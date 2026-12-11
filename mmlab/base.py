@@ -276,6 +276,36 @@ class MMProgramV2(AveragerProgramV2, MM_base):
         self._conditional_pi_ge(self._name(register_label), q)
         self.delay_auto(float(self.cfg.device.readout.relax_delay[q]) if final_sync else self.FEEDBACK_WAIT_FIN_US)
 
+    def _qubit_pulse_copy(self, base: str, phase: float) -> str:
+        """A copy of one of the standard qubit pulses (initialize_waveforms) at another phase, declared once."""
+        key = ("qcopy", base, round(float(phase) % 360, 9))
+        if key not in self._envs:
+            src = {"hpi_qubit_ge": (self.hpi_ge_sigma_us, self.f_ge, self.hpi_ge_gain),
+                   "hpi_qubit_ge_fast": (self.hpi_ge_sigma_fast_us, self.f_ge_hpi_fast, self.hpi_ge_gain_fast),
+                   "pi_qubit_ge": (self.pi_ge_sigma_us, self.f_ge, self.pi_ge_gain)}[base]
+            name = self._name(f"{base}_ph")
+            self._named_arb(self._ch(self.qubit_chs), name, src[0], 4, src[1], src[2], phase=float(phase) % 360)
+            self._envs[key] = name
+        return self._envs[key]
+
+    def play_parity_pulse(self, man_mode_no, qubit_no=0, second_phase=180, fast=False):
+        """v1 MM_base.play_parity_pulse: pi/2, wait the revival time, pi/2 at `second_phase` (fast: the gn-en pi/2 and
+        the revival_time_fast wait, second phase plus the AC-Stark phase of that wait).
+        As v1, `man_mode_no` indexes the device.manipulate lists directly (0-based, despite the name); the first pi/2
+        plays at t='auto' on the qubit line (after its last pulse) and nothing syncs after the second one."""
+        man = self.cfg.device.manipulate
+        qch = self._ch(self.qubit_chs)
+        revival = float((man.revival_time_fast if fast else man.revival_time)[man_mode_no])
+        if fast:
+            first = "hpi_qubit_ge_fast"
+            theta_2 = (second_phase + 2 * np.pi * man.revival_stark_shift[man_mode_no] * revival * 180 / np.pi) % 360
+        else:
+            first, theta_2 = "hpi_qubit_ge", second_phase
+        second = self._qubit_pulse_copy(first, theta_2)
+        self.pulse(ch=qch, name=first, t="auto")
+        self.delay_auto(revival)                  # v1: sync_all(); sync_all(us2cycles(revival)) (tProc clock)
+        self.pulse(ch=qch, name=second, t=0)
+
     def man_reset(self, man_idx=1, dump_mode_idx=2, chi_dressed=True):
         """v1 man_reset: flat-top dump pulses on the flux-high line, one per qubit-state offset."""
         name = f"M{man_idx}-D{dump_mode_idx}"
@@ -306,8 +336,9 @@ class MMProgramV2(AveragerProgramV2, MM_base):
                 continue
             done.add(ch)
             name = f"phrst_{ch}"
-            self.add_pulse(ch=ch, name=name, style="const", freq=f, phase=0, gain=0,
-                           length=self.cycles2us(10, gen_ch=ch), phrst=1)
+            if name not in self.pulses:       # declared once: a body may reset the phases more than once
+                self.add_pulse(ch=ch, name=name, style="const", freq=f, phase=0, gain=0,
+                               length=self.cycles2us(10, gen_ch=ch), phrst=1)
             self.pulse(ch=ch, name=name, t=0)
         self.delay_auto(self.cycles2us(10))
 
@@ -421,7 +452,6 @@ class MMProgramV2(AveragerProgramV2, MM_base):
     def slow_ge_pulse_active_reset(self, *a, **k): self._todo("slow_ge_pulse_active_reset")
     def joint_parity_active_reset(self, *a, **k): self._todo("joint_parity_active_reset")
     def play_joint_parity_pulse(self, *a, **k): self._todo("play_joint_parity_pulse")
-    def play_parity_pulse(self, *a, **k): self._todo("play_parity_pulse")
     def add_preloaded_flat_top(self, *a, **k): self._todo("add_preloaded_flat_top (use a 'preload_flattop' row in custom_pulse)")
 
     # ---- acquisition in the v1 shapes ------------------------------------------------------------------------------
