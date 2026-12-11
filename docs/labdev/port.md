@@ -59,8 +59,13 @@ that logic as it is.
 
 Methods of `MM_base` that only build pulse tables or read datasets are inherited unchanged (gate tables, state
 preparation, `get_parity_str`, swaps, reset bookkeeping). Those that emitted v1 instructions are rewritten in
-`mmlab/base.py`. Not ported yet (they raise `NotImplementedError` naming themselves): `custom_pulse(waveform_preload=)`,
-`load_opt_ctrl_pulse`, `custom_pulse_with_preloaded_wfm`, the long-pulse helpers. Ported: `play_parity_pulse`,
+`mmlab/base.py`. Waveform features (2026-12-11), v1 names and signatures: `custom_pulse(waveform_preload=)` with
+`load_opt_ctrl_pulse` (inline optimal-control I/Q, scaled as v1: not normalised, Q negated),
+`custom_pulse_with_preloaded_wfm` (gate tables; `expt.preloaded_pulses` / `use_arb_waveform` raise: v1 could not run
+them), `add_preloaded_flat_top`, `register_long_pulse` / `play_long_pulse(_rise/_const/_fall)` (rise, const chunks of
+at most 65000 cycles at gain // 2, fall, back to back). Envelopes are shared per line and shape; an overflow of a
+generator's envelope memory (65536 samples = 10.3 us on gens 0-7, 16384 on gen 8) raises `EnvelopeMemoryError` while
+the program is built, naming the pulses. Their docstrings list the deviations. Ported: `play_parity_pulse`,
 `play_joint_parity_pulse`, `joint_parity_active_reset` (as v1, the readout starts with the second pi/2;
 `expt.jp_sync_before_readout=True` waits for it), `slow_ge_pulse_active_reset`.
 
@@ -96,6 +101,10 @@ preparation, `get_parity_str`, swaps, reset bookkeeping). Those that emitted v1 
 - `preload_flattop` envelopes are built with qick 0.2.450's `gauss` helper. v1 kept qick 0.2.291's (its
   "GAUSS_BUG" behaviour); if the two differ, the ramps differ slightly.
 - The phases of the pulse table passed to `custom_pulse` are no longer modified in place.
+- Gate-based prepulse (`custom_pulse_with_preloaded_wfm`): kept from v1, every qubit gauss row plays the pi_ge envelope
+  (pi_ge sigma) and every flux flat_top row the `device.manipulate.ramp_sigma` ramp, whatever the row's sigma; gen
+  numbers are read by role (gen 3 -> flux_high). Not v1: f0-g1 / `man` flat_top rows play custom_pulse's envelope (v1
+  asked for a `pi_f0g1` envelope no code adds, so the default HistogramPrepulse table failed on v1).
 - Ramsey (v1 bug, kept by default): v1 converted the wait with `us2cycles(t, gen_ch=qubit)` (399.36 MHz generator
   cycles) and waited that many 430.08 MHz tProc cycles, so the played wait was 7.1% shorter than `xpts` while the phase
   advance used the labelled step: fitted detuning x0.93, T2 ~7.7% long; zero detuning unaffected. The port plays v1's
@@ -159,7 +168,19 @@ preparation, `get_parity_str`, swaps, reset bookkeeping). Those that emitted v1 
    Done offline (2026-12-11): cavity and sideband single-qubit experiments (pulse cavity probe readout, t1/t2 cavity
    and cavity mode, t2_cavity_mod, sideband general and sideband T1, length Rabi and length Rabi general, single shot
    with prepulse, displace pulse probe, displacement-enhanced sideband; tests/labdev/test_port_cavity.py). Skipped
-   because v1 cannot run: amplitude_rabi_general, qubit_cavity/amplitude_rabi_f0g1. Next: preloaded and
-   optimal-control waveforms and long pulses in the base (the gate-based prepulse, the default in
-   experiment_config.yml, needs them), then the remaining single-qubit modules (coupler, fluxonium, RB).
+   because v1 cannot run: amplitude_rabi_general, qubit_cavity/amplitude_rabi_f0g1. Done offline (2026-12-11):
+   preloaded and optimal-control waveforms and long pulses in the base (above), and the port paths that waited for
+   them: the gate-based prepulse of single shot with prepulse, the inline I/Q-table paths of 1-mode Wigner and 1-qubit
+   state tomography, the cavity Ramsey replay of an opt_cont pulse (tests/labdev/test_mmlab_waveforms.py). Done offline
+   (2026-12-11): the remaining single-qubit modules (tests/labdev/test_port_single_qubit_rest.py): the coupler T1,
+   pulse probe, Ramsey/CPMG, length and amplitude Rabi; flux_sweep (power and current sweeps, the current through the
+   station's coupler source; FluxSweepExperiment stubbed: QDAC voltage); RB (rb_BSgate, rb_BSgate_postselection[_storage],
+   rb_ziqian); cavity spectroscopy, phase sweeps, parity_measurement_temp, active-reset single shot, fast reset test;
+   the Stark Ramseys and f0g1 Stark spectroscopy (base long pulse), CPMG, displacement Ramsey, AC Stark, ND
+   spectroscopy, DAC code toggle, single-shot gain sweep; amplitude Rabi ef / f0g1 general, RF flux modulation, DRAG
+   calibration, cavity2qubit, prepulse spectroscopy, ToF calibration. Skipped: normalize (a helper), single_shot_old (old
+   copy), t1/t2_fluxonium (unused), ramsey_ef and rf_flux_spectroscopy (superseded), and because v1 cannot run:
+   rb_BSgate_check_target, rb_BSgate_ramsey, rbam, t1_ring_down, square_pulse. Each module's docstring lists its
+   deviations; the new v1-clock flags: t1_coupler_v1_wait_clock, ramsey_v1_wait_clock (coupler Ramsey, CPMG),
+   acstark_v1_offset_clock, f0g1_v1_length_clock, rf_v1_length_clock, c2q_v1_length_clock, drag_v1_delta.
 5. On the device, in a v2 slot, the measurements above.
