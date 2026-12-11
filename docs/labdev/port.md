@@ -166,6 +166,17 @@ those, but they are the only v1 code that steps the coupler). The rest of `seque
   unused. Moving the storage_in cable from DAC 00 to DAC 32 makes it v2 gen 6 (`to_v2(..., wiring=...)`). v1 has no
   generator on DAC 32, so the move ends storage_in on the v1 image. The other way is a v2 image built with DAC 00.
 - Front end: no QICK box under software control (the daemon starts a plain `QickSoc`; no card settings anywhere).
+  The board is a bare ZCU216 eval board (soccfg `board: ZCU216`, no `extra_description`; labdev's QickBox driver
+  finds no daughter cards). The v2 image `qick_216_rfbv2.bit` is an RF-board build (slab-qick, yap #2261), but the
+  daemon runs it as a plain `QickSoc`, as the v2 slot always has; whether an RF board is physically attached is not
+  known (someone at the rack). Dave 2026-12-11: note it, stay compatible for now, upgrade later.
+- Compatibility as run today (v2l): the same image and the same plain `QickSoc` as the team's v2 slot, with qick
+  slab-0.2.450.1 instead of 0.2.418; DAC_AVTT kept at 2.5 V as both older libraries leave it (`tools/board`
+  keep_avtt: 0.2.450 would raise it to 3.0 V through /dev/gpiochip2, which this PYNQ 2.7 board lacks). Check after
+  every switch: `mmlab.jobs:board_info` (soccfg against `configs/soccfg_snapshot_v2.json`, `differences` empty).
+- Later (Dave: "later we should upgrade"): a board image with current PYNQ (3.x), so qick manages DAC_AVTT itself
+  and the RF-board image can run as intended (3.0 V, and the RF board's own soc class if one is fitted), or a QICK
+  box; the v1 image must then not run at 3.0 V (20 mA mode). Until then v2 programs run at 2.5 V.
 - `cavity_out` (checked 2026-12-11, no firmware need): no transduction experiment reads it. `fock_decoder` reads only
   `readout` (measure_wrapper, active reset), and `process_tomo` runs the 1-mode Wigner, which reads only `readout`;
   channel_model, decoder, estimators and sequences build no program. In all of v1 only cavity_spectroscopy (ported:
