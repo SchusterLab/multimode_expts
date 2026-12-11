@@ -217,10 +217,14 @@ class live_preview:
     def __init__(self, ctx, expt, name: str):
         self.ctx, self.expt, self.name = ctx, dict(expt or {}), name
         self.streams: dict = {}
+        self.points: list = []
+        self.point_prog = self.point_stream = None
 
     def sink(self, prog, avg, note: str):
         a = np.asarray(avg[0])[0]                   # first readout channel, first read: (*sweep dims, 2)
         i, q = a[..., 0].ravel(), a[..., 1].ravel()
+        if i.size == 1:
+            return self._point(prog, float(i[0]), float(q[0]), note)
         key = (id(prog), i.size)
         s = self.streams.get(key)
         if s is None:
@@ -232,6 +236,23 @@ class live_preview:
         else:
             x, _ = live_x(self.expt, i.size)
         s.replace(x, note=note, I=i, Q=q)
+
+    def _point(self, prog, i: float, q: float, note: str):
+        """An experiment that acquires one point per program (a Python loop over frequencies or lengths): one stream,
+        a point per program, x from the experiment's sweep. The program is kept, so a new one is never taken for it."""
+        if self.point_prog is not prog:
+            self.point_prog = prog
+            self.points.append((i, q))
+        else:
+            self.points[-1] = (i, q)                # the same program's later rounds refine its point
+        n = len(self.points)
+        xs, xlabel = live_x(self.expt, int(self.expt.get("expts") or 0))
+        x = xs[:n] if len(xs) >= n else np.arange(n, dtype=float)
+        if self.point_stream is None:
+            self.point_stream = self.ctx.live(self.name, kind="1d", show=LIVE_SHOW, xlabel=xlabel if len(xs) >= n else "point",
+                                              ylabel="I, Q (ADC units)")
+        pts = np.asarray(self.points)
+        self.point_stream.replace(x, note=f"point {n}" + (f" of {len(xs)}" if len(xs) else ""), I=pts[:, 0], Q=pts[:, 1])
 
     def __enter__(self):
         self.prev = _base.LIVE

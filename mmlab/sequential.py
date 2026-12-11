@@ -233,6 +233,22 @@ class _OnStation:
         self.yaml_cfg = AttrDict(station.plain_cfg())
         self.loaded = load_params(self.exp_param_file)
         self.stored: list = []
+        self.live = None                       # ctx.live of the job (sequential() sets it): previews while it runs
+        self.live_streams: dict = {}
+
+    def live_point(self, stream: str, x: float, xlabel: str, **values):
+        """Append one point of a sweep to the job's live preview (stream per name; series as given, drawn raw)."""
+        if not callable(self.live):
+            return
+        try:
+            s = self.live_streams.get(stream)
+            if s is None:
+                s = self.live_streams[stream] = self.live(stream, kind="1d", show=["raw"], xlabel=xlabel,
+                                                          ylabel=", ".join(values))
+            s.append([float(x)], **{k: [float(v)] for k, v in values.items()})
+        except Exception as e:                 # a preview never stops a measurement
+            self.log(f"live preview off: {e}")
+            self.live = None
 
     def _store(self, **run):
         if self.sink is not None:
@@ -315,6 +331,9 @@ class histogram_sweep_class(_OnStation, v1c.histogram_sweep_class):  # noqa: N80
                 run_exp.data["jpa_current"] = jpa_current
 
                 analysis_result = self.perform_historgam_analysis(run_exp)
+                gain = self.loaded[self.experiment_name].get("jpa_gain")
+                self.live_point("fidelity" + (f", pump {float(gain):g} dBm" if gain is not None else ""), jpa_current,
+                                "JPA current (mA)", fidelity=run_exp.data["fids"], contrast=run_exp.data["contrast"])
                 self.save_sweep_data("jpa_current_sweep", jpa_current, run_exp)
                 done += 1
                 self.perform_lineplotting()
@@ -650,6 +669,7 @@ def sequential(ctx, name: str, station: LabdevStation | None = None, **params) -
         cls = CLASS_SWEEPS[name]
         extra = {"title": control["title"]} if cls is MM_DualRailRB and "title" in control else {}
         run = cls(station, **kw, **extra)
+        run.live = getattr(ctx, "live", None)
         run.loaded[name] = {**(run.loaded.get(name) or {}), **sweep}
         run.sweep_experiment_name = name
         saved = deepcopy(run.loaded[run.experiment_name])
