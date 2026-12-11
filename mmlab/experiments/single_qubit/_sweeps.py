@@ -27,3 +27,9 @@ def wait_sweep(prog, loop: str, start_us: float, step_us: float, n: int):
 def v1_shot_order(x):
     """(reps, expts, reads) -> flat in v1 (expts, reps, reads) order."""
     return np.ascontiguousarray(np.swapaxes(x, 0, 1)).ravel()
+
+
+def v1_sync_us(t_us: float) -> float:
+    """A v1 `sync_all(us2cycles(t))` wait in us: t rounded to whole v1 tProc cycles (430.08 MHz), as v1 played it."""
+    from mmlab.hw import V1_TPROC_MHZ
+    return int(np.round(float(t_us) * V1_TPROC_MHZ)) / V1_TPROC_MHZ
