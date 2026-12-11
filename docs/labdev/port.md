@@ -71,7 +71,8 @@ preparation, `get_parity_str`, swaps, reset bookkeeping). Those that emitted v1 
   channels on ADC 20) land on the single dynamic readout of ADC 20.
 - **Gains** stay in DAC units everywhere (configs, datasets, sweep starts and steps). `gain_v2 = gain_dac / 32766`.
   Exact at the register: v1 writes the integer, v2 writes `fraction * maxv` for arb, const and flat_top (both halve the
-  flat_top plateau internally).
+  flat_top plateau internally). Exception: qick 0.2.450 makes a flat_top pulse's ramp gain even, so an odd DAC gain
+  plays its ramps one unit lower than v1 (e.g. 8175 -> 8174); the plateau is the same.
 - **Trigger offset**: v1 `device.readout.trig_offset` is v1 tProc cycles (430.08 MHz); v2 uses us
   (`trig_offset_us` wins when present). The v2 tProc runs at 399.36 MHz, so cycles must not be carried over.
 - **Feedback threshold**: v1 compared the accumulated I with `threshold * readout length in readout cycles`; so does v2.
