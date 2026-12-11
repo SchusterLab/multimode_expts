@@ -1,0 +1,2 @@
+# This repository as a labdev job repository (labdev/jobrepos.py): the tProc v2 ports in mmlab/, run by the BF5 engine.
+needs: {labdev_api: 2}      # ctx.expect

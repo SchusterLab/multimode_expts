@@ -1,0 +1,126 @@
+"""mmlab.jobs on a fake labdev ctx (the engine's interface: device, instruments, save, set_param), backend sim."""
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from experiments.qsim.mbr_campaign import pinned_config_set
+from mmlab import config, jobs
+from mmlab.station import LabdevStation, NotV2
+
+
+class FakeBench:
+    def __init__(self, inst=None):
+        self.inst = inst or {}
+
+    def role(self, role):
+        return []
+
+
+class FakeCtx:
+    setup = "bf5sim"
+
+    def __init__(self, dev):
+        self.dev, self.instruments, self.saved, self.params = dev, FakeBench(), [], []
+
+    def device(self):
+        return self.dev
+
+    def set_param(self, key, value, target=None):
+        self.params.append((target, key, value))
+
+    def save(self, name, data, result, cfg=None, title=None, figure=None, axes=None):
+        self.saved.append(dict(name=name, data=data, result=result, cfg=cfg, title=title, figure=figure))
+        return 1
+
+
+@pytest.fixture(scope="module")
+def dev():
+    values = config.values_from_files(**pinned_config_set())
+    wiring = config.pinned().hw.soc
+    return dict(backend={"type": "sim"}, mm_hw=dict(wiring), **values)
+
+
+def test_values_round_trip(dev, tmp_path):
+    a = config.from_values(dev, dev["mm_hw"], tmp_path)
+    b = config.pinned()
+    assert a.device.qubit.f_ge == b.device.qubit.f_ge
+    assert a.hw.soc.dacs.qubit.ch == b.hw.soc.dacs.qubit.ch == [2]
+    assert a.device.storage._ds_storage.get_freq("M1-S1") == b.device.storage._ds_storage.get_freq("M1-S1")
+
+
+def bump_pi_gain(station, expt):
+    station.hardware_cfg.device.qubit.pulses.pi_ge.gain = [1234]
+
+
+def test_amplitude_rabi_job(dev):
+    ctx = FakeCtx(dev)
+    expt = dict(qubits=[0], reps=10, rounds=1, start=0, step=200, expts=21, checkEF=False, checkZZ=False,
+                pulse_type="gauss", sigma_test=0.035, prepulse=False, postpulse=False, gate_based=False,
+                single_shot=False, user_defined_freq=[False, 0], normalize=False)
+    result = jobs.run(ctx, "single_qubit.amplitude_rabi:AmplitudeRabiExperiment", expt, analyze=False,
+                      postprocess="tests.labdev.test_mmlab_jobs:bump_pi_gain")
+    (run,) = ctx.saved
+    assert run["name"] == "AmplitudeRabi" and run["data"]["avgi"].shape == (21,)
+    assert np.allclose(run["data"]["xpts"][[0, -1]], [0, 4000])
+    assert result["ok"] is False and "no trust rule" in result["_trust"]
+    assert ctx.params == [("", "mm.hardware.device.qubit.pulses.pi_ge.gain", [1234])]
+    assert run["cfg"]["v2_wiring"]["source"] == "setup description"
+
+
+def test_refuses_v1_board(dev, monkeypatch):
+    class Box:
+        def board(self):
+            return self
+
+        def connect(self):
+            import json
+            from qick import QickConfig
+            from mmlab import hw
+            return object(), QickConfig(json.loads(hw.V1_SNAPSHOT.read_text()))
+
+    ctx = FakeCtx(dict(dev, backend={"type": "pyro"}))
+    ctx.instruments.role = lambda r: [Box()]
+    with pytest.raises(NotV2):
+        LabdevStation.from_ctx(ctx)
+
+
+def test_offline_station_sources():
+    st = LabdevStation.offline()
+    st.yoko_coupler.ramp_current(0.5e-3)
+    assert st.is_mock and st.im[st.hardware_cfg.aliases.soc] is not None
+
+
+def test_sources_go_through_labdev_drivers(tmp_path, monkeypatch):
+    """The station's sources write through labdev's drivers (simulated twins), so the setup's limits apply."""
+    pytest.importorskip("labdev_drivers")
+    monkeypatch.setenv("LABDEV_DRIVERS_STATE", str(tmp_path))
+    from labdev_drivers.signalcore_sc5511a import SC5511A
+    from labdev_drivers.yokogawa_gs200 import YokogawaGS200
+    from mmlab.station import FluxSource, Pump
+    f = FluxSource(YokogawaGS200("yoko_coupler", "sim:yoko_coupler", slew={"level": 1e-3},
+                                 limits={"max_abs_level": {"voltage": 0.1, "current": 1e-3}}), "yoko_coupler")
+    f.set_mode("current"); f.output_on(); f.ramp_current(0.5e-3)
+    assert f.get_current() == pytest.approx(0.5e-3)
+    with pytest.raises(ValueError, match="max_abs_level"):
+        f.ramp_current(2e-3)
+    p = Pump(SC5511A("jpa_pump", dll="sim:", serial="10001E48", limits={"max_power": -5}), "jpa_pump")
+    p.set_power(-11.67)
+    with pytest.raises(ValueError, match="max_power"):
+        p.set_power(0)
+
+
+def test_seed_survives_labdev_store():
+    """labdev stores one value per leaf and rebuilds the tree in Worker.device(): the calibration must come back exact."""
+    pytest.importorskip("labdev")
+    from labdev.config import _leaves
+    from mmlab import seed
+    vals = seed.setup_doc(sim=True)["targets"][""]
+    back: dict = {}
+    for key, value in _leaves(vals):
+        node = back
+        *path, last = key.split(".")
+        for k in path:
+            node = node.setdefault(k, {})
+        node[last] = value
+    assert back == vals

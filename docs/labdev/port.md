@@ -1,0 +1,122 @@
+Status: current (2026-12-11). Design and rules of the tProc v2 / labdev port on branch `labdev`.
+
+# The multimode experiments on tProc v2 and labdev
+
+Branch `labdev` ports the BF5 multimode experiments from tProc v1 (qick 0.2.291, `axis_tproc64x32_x8`) to tProc v2
+(qick 0.2.450, the newest release, `qick_processor` revision 27 on the BF5 v2 image `qick_216_rfbv2.bit`) and runs
+them through labdev (SchusterLab/qubit-measurement, branch `engine`): labdev owns the instruments, the queue, the
+configuration store and the data; this repository supplies the experiments as a labdev job repository.
+
+It builds on branch `v2` (guan, 2026-10-29): its survey `docs/v2/v2-port-summary.md` (95% of programs are plain
+sweeps; the work is ~8 feedback routines and 3 long-pulse experiments) and its v2 image description. It does not use
+Strumento (not public; labdev and the newest qick do not need it).
+
+## Why a parallel package
+
+`mmlab/` sits beside `experiments/`. A port subclasses the v1 Experiment of the same name and replaces only the QICK
+program and `acquire()`; `analyze()` and `display()` are inherited. So:
+- `main` keeps running on pippin (v1, the worker) until the v2 path is trusted; nothing in `experiments/` changes;
+- changes to analysis on `main` reach the v2 path by a merge, without conflicts;
+- calibrations stay in one store, in v1 units, read by both (gains in DAC units, see below).
+
+## Layout
+
+| Path | What |
+|---|---|
+| `mmlab/hw.py` | v1 -> v2 wiring by physical port; gain and trigger-offset units |
+| `mmlab/config.py` | the multimode cfg (hw, device, datasets) from the four config files or from labdev values |
+| `mmlab/base.py` | `MMProgramV2` = `AveragerProgramV2` + `MM_base`: the v2 base program |
+| `mmlab/mock.py` | `MockQickSocV2`: qick 0.2.450's soc calls stubbed, resource checks kept |
+| `mmlab/experiments/<theme>/<module>.py` | ports, same module and class names as in `experiments/` |
+| `mmlab/station.py`, `mmlab/jobs.py` | labdev: a station on labdev's instruments, job entry points |
+| `configs/soccfg_snapshot_v2.json` | the BF5 v2 image description (from branch `v2`, 2026-12-01) |
+| `tests/labdev/` | offline tests: translation, compile, mock acquisition |
+
+## Porting rules
+
+| v1 | v2 (`MMProgramV2`) |
+|---|---|
+| `class P(MMAveragerProgram / MMRAveragerProgram / MMNDAveragerProgram / AveragerProgram / RAveragerProgram)` | `class P(MMProgramV2)` |
+| `__init__` copying reps/rounds into cfg | delete: the base reads `cfg.expt.reps` (and `rounds` in `acquire_iq`) |
+| `initialize()` + `self.MM_base_initialize()` | `_initialize(self, cfg)` + `self.MM_base_initialize()` |
+| `body()` | `_body(self, cfg)` |
+| `update()` with `mathi` on a register | `self.add_loop("x", n)` in `_initialize`, `QickSweep1D("x", start, stop)` on the parameter |
+| gain sweep in DAC units | `self.gsweep("x", start_dac, stop_dac, ch)` |
+| `add_gauss(ch, name, sigma=us2cycles(s), length=...)` | `self._gauss_env(ch, s_us, mult)` -> envelope name; or `add_gauss(..., sigma=s_us, length=...)` (us) |
+| `set_pulse_registers(...)` + `pulse(ch)` / `setup_and_pulse` | `self.add_pulse(ch, name, style, freq=MHz, phase=deg, gain=self.g(dac, ch), ...)` once, `self.pulse(ch, name, t=0)` |
+| `freq2reg`, `deg2reg`, `us2cycles` for pulse parameters | none: MHz, degrees, us |
+| `sync_all(self.us2cycles(t))` | `self.delay_auto(t)` |
+| `sync_all()` | `self.delay_auto()` |
+| `measure_wrapper()` | `self.measure_wrapper()` (same timing: 10 cycles, readout, wait, relax_delay) |
+| `measure(...)` + `wait_all` + `read` + `condj` + pi + `label` | `self._readout(q)` + `self._conditional_pi_ge(label)` (or `_read_and_branch`) |
+| `prog.acquire(soc, readouts_per_experiment=n, ...)` -> `xpts, avgi, avgq` | `prog.acquire_iq(soc, progress=...)` -> `avgi, avgq` (per readout, `(n_reads, *loops)`); x points computed by the Experiment |
+| `prog.collect_shots()` (`di_buf`) | `prog.collect_shots()` -> I, Q `(*loops incl. reps, n_reads)` |
+| `self.im[self.cfg.aliases.soc]` | unchanged: the station puts the v2 soc there |
+
+Experiment ports keep `self.data` keys and shapes, so the v1 `analyze()`/`display()` work unchanged. Where an
+Experiment's own `acquire()` does more than run the program (a Python loop over points, a calibration first), port
+that logic as it is.
+
+Methods of `MM_base` that only build pulse tables or read datasets are inherited unchanged (gate tables, state
+preparation, `get_parity_str`, swaps, reset bookkeeping). Those that emitted v1 instructions are rewritten in
+`mmlab/base.py`. Not ported yet (they raise `NotImplementedError` naming themselves): `custom_pulse(waveform_preload=)`,
+`load_opt_ctrl_pulse`, `custom_pulse_with_preloaded_wfm`, the long-pulse helpers, `slow_ge_pulse_active_reset`,
+`joint_parity_active_reset`, `play_joint_parity_pulse`, `play_parity_pulse`.
+
+## Units and wiring (mmlab/hw.py)
+
+- **Channels by port.** v1 gen/readout indices -> DAC/ADC name in the v1 description -> index on that port in the v2
+  description. BF5: gens 0-5 keep their indices (DACs 20-23, 30, 31). `storage_in` (v1 gen 6, mux4 on DAC 00) has no
+  port on the v2 image: unmapped, any use fails with the reason. Both v1 readouts (`readout`, `cavity_out`: PFB
+  channels on ADC 20) land on the single dynamic readout of ADC 20.
+- **Gains** stay in DAC units everywhere (configs, datasets, sweep starts and steps). `gain_v2 = gain_dac / 32766`.
+  Exact at the register: v1 writes the integer, v2 writes `fraction * maxv` for arb, const and flat_top (both halve the
+  flat_top plateau internally).
+- **Trigger offset**: v1 `device.readout.trig_offset` is v1 tProc cycles (430.08 MHz); v2 uses us
+  (`trig_offset_us` wins when present). The v2 tProc runs at 399.36 MHz, so cycles must not be carried over.
+- **Feedback threshold**: v1 compared the accumulated I with `threshold * readout length in readout cycles`; so does v2.
+- `prepulse_creator2.qubit()` and `.buffer()` hard-code gens 2 and 1 (v1 indices). They equal the v2 indices on this
+  image; `tests/labdev` pins that.
+
+## Timing equivalences
+
+- `custom_pulse`: each pulse 10 ns after the previous one ends, as v1 (sync before arb/flat_top pulses and after every
+  pulse; none after an opt_cont pulse on the qubit line). A zero-gain const row is a wait.
+- Feedback: v1 played the conditional pi "as soon as the read returned" (late, after a 0.10 us wait). v2 schedules
+  against a reference time, so the base waits for the readout data (`wait_auto(settle)`), moves the reference past
+  the readout end (`delay_auto(settle + margin)`), then branches. settle 0.10 us (v1), margin 0.10 us; both can be set
+  per job (`feedback_settle_us`, `feedback_margin_us`).
+
+## Known deviations
+
+- Amplitude Rabi, `pulse_type='flat_top'`: v1 wrote the swept register to ramp and plateau gains, so the ramps were at
+  half the plateau. v2 keeps them matched. Same plateau amplitude for `start=0`.
+- `preload_flattop` envelopes are built with qick 0.2.450's `gauss` helper. v1 kept qick 0.2.291's (its
+  "GAUSS_BUG" behaviour); if the two differ, the ramps differ slightly.
+- The phases of the pulse table passed to `custom_pulse` are no longer modified in place.
+
+## To measure on the device before trusting v2 results (with the v2 image, Brad's mornings)
+
+1. Readout: time of flight (trigger offset in us), the readout phase and the threshold (`single_shot`); the dynamic
+   readout's IQ offset and scale differ from the v1 PFB readout, so v1 thresholds are not valid.
+2. Gains: one same-day amplitude Rabi on v1 and v2 (pi gain); expected equal at the register.
+3. Feedback latency: the shortest `feedback_margin_us` for which active reset still works; then fix the default.
+4. Nyquist zones and filters on the lines whose generator moved sampling rate (v1 gens 4, 5 at 6881.28 Msps; v2 at
+   6389.76 Msps): the readout DAC (31) is one of them.
+
+## Hardware questions (only a person can answer)
+
+- `storage_in`: cable DAC 00 to a port the v2 image has (32, 33 or 10), or build the v2 image with DAC 00.
+- `cavity_out`: the transduction experiments read a second PFB channel; the v2 image has one readout.
+- Who may run the v2 image when: today Brad's mornings (`mm-infra board fw v2`), the worker stops. labdev must not load
+  firmware on this board until that is agreed.
+
+## Plan
+
+1. Foundation (done): wiring, base, mock, amplitude Rabi, tests.
+2. Single-qubit tune-up: single shot, resonator and qubit spectroscopy, T1, Ramsey, echo, error amplification,
+   parity delay, f0g1 length Rabi and spectroscopy.
+3. labdev: station, job entries, BF5 setup description with the peripherals (QICK box, two Yokogawa GS200, the
+   SignalCore JPA pump, the fridge from the fleet monitor). Sim runs only until the board questions are settled.
+4. The qsim/MBR family (`qsim_base` and its programs), then dual rail, then the rest in order of use.
+5. On the device, in a v2 slot, the measurements above.
