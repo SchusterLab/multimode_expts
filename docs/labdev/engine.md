@@ -2,10 +2,14 @@ Status: current (2026-12-11). How the BF5 labdev engine is set up to run this re
 
 # The BF5 labdev engine
 
-Dave (2026-12-11): the engine runs on the BF5 agent's computer, DESKTOP-GONKTN3 (192.168.137.25; not pippin); the goal is
-the whole system on labdev, after which it stays there. On that PC multimode runs from a pixi env
-(`D:\python\multimode_expts\.pixi\envs\default`), and there is no other usable Python 3.12: labdev's host installer
-brings the engine's own. Until then the multimode worker (`main`, `C:\python\multimode_expts`) keeps the board on the v1 image.
+The engine runs on the measurement PC pippin-meas (pippin, 192.168.137.26), beside the multimode name server and worker
+(2026-12-11: it was first installed on the old PC DESKTOP-GONKTN3 by mistake and moved; agent there: dave/bf5-newpc).
+labdev's host installer brings the engine's own Python 3.12 under ~/labdev, apart from `C:\python\multimode_expts\.venv`
+(the worker's env, qick 0.2.291), which the engine must not use. Install notes from the first PC: the installer needs
+uv >= 0.8; `labdev host configure` rewrites host.toml from defaults, so pass all `--extra-requirement`s in one call;
+the clock must sync from the subnet gateway 192.168.137.200 (NTP from source port 123 is dropped upstream).
+No JPA pump in the setup (its USB cable is on the old PC; Dave: leave it out for now). The GS200 Yokogawas take a
+limited number of socket clients: the worker and notebook kernels must leave two free for the engine.
 
 ## Environment
 
