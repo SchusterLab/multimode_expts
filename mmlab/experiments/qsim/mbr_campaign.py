@@ -3,7 +3,10 @@
 What is v1's, re-exported unchanged (pure: no program, no clock): the config sets (pinned_config_set, pinned_sets,
 config_set, config_set_for_job), mbr_defaults, MBRCampaign, build_campaign, fixed_n_occupations and the smoke grids.
 The assembled classes (MBRCalibrationSetExperiment, MBRSpectrumExperiment, MBROrthogonalityExperiment, ...) are v1's
-too: their job_overrides() plan the jobs and from_children() assembles acquired jobs, whichever image ran them.
+too: their job_overrides() plan the jobs and from_children() assembles acquired jobs, whichever image ran them. Their
+v2 entry points (same names, child_class re-pointed to the v2 jobs, so a runner of v2 jobs is accepted) are
+mmlab/experiments/qsim/mbr_calibration_set.py, mbr_spectrum.py, mbr_orthogonality.py, mbr_time_trace_set.py,
+mbr_ham_tomo.py and mbr_disorder_ensemble.py; acquire_jobs takes either.
 
 What depends on the image, and is v2 here:
   encoder_pads_us(cfg, soccfg, campaign, occupations)   the pads from compiled v2 TimeTrace programs (v1's compiled
@@ -94,10 +97,11 @@ def job_experiment(cls, cfg, soccfg, expt: dict, soc=None):
 
 
 def acquire_jobs(product, cfg, soccfg, campaign, soc=None, pads: dict | None = None, progress=False):
-    """Acquire every job of an assembled v1 product (its job_overrides()) with the v2 job class, assemble them with
-    the product's from_children, and return the assembled product. `pads` ({initial occupation: us}, from
-    encoder_pads_us) set each job's encoder_pad_us, as the v1 notebooks do."""
-    child_cls = V2_CHILD[product.child_class]
+    """Acquire every job of an assembled product (its job_overrides()) with the v2 job class, assemble them with
+    the product's from_children, and return the assembled product. The product is a v1 class (its v1 child class is
+    mapped through V2_CHILD) or a v2 entry point (mmlab/experiments/qsim/mbr_spectrum.py etc.: child_class is v2).
+    `pads` ({initial occupation: us}, from encoder_pads_us) set each job's encoder_pad_us, as the v1 notebooks do."""
+    child_cls = V2_CHILD.get(product.child_class, product.child_class)    # a v2 product names its v2 job class
     children = []
     for override in product.job_overrides():
         override = dict(override)

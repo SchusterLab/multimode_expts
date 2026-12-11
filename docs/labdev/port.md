@@ -29,6 +29,7 @@ program and `acquire()`; `analyze()` and `display()` are inherited. So:
 | `mmlab/mock.py` | `MockQickSocV2`: qick 0.2.450's soc calls stubbed, resource checks kept |
 | `mmlab/experiments/<theme>/<module>.py` | ports, same module and class names as in `experiments/` |
 | `mmlab/station.py`, `mmlab/jobs.py` | labdev: a station on labdev's instruments, job entry points |
+| `mmlab/sequential.py` | v1's sequential sweeps (JPA, coupler, RB depth) on the station's sources |
 | `configs/soccfg_snapshot_v2.json` | the BF5 v2 image description (from branch `v2`, 2026-12-01) |
 | `tests/labdev/` | offline tests: translation, compile, mock acquisition |
 
@@ -116,6 +117,31 @@ the program is built, naming the pulses. Their docstrings list the deviations. P
 - Shots: v2 runs reps outermost; ports return shots in v1's flat order so the v1 shot analysis reads them unchanged.
 - Each port's docstring lists its own deviations, including v1 behaviour kept although it looks wrong.
 
+## Sequential sweeps (mmlab/sequential.py)
+
+v1's sequential experiments run one Experiment many times while they step an instrument or a parameter. The
+notebooks use two of them: `histogram_sweep_class` (JPA current, and pump power x JPA current) and `MM_DualRailRB`
+(RB depth). Both are ported, with the seven coupler-current sweeps of `sequential_experiment.py` (no notebook calls
+those, but they are the only v1 code that steps the coupler). The rest of `sequential_experiment.py` is not ported.
+
+- Job: `bin/labdev submit bf5 mmlab.jobs:sequential --wait name=histogram_jpa_current_sweep jpa_current_start=-5
+  jpa_current_stop=-4 jpa_current_step=0.05 reps=1000`. The parameters are merged over the sweep's section of
+  `configs/experiment_config.yml` (or `exp_param_file`), as the notebooks set `loaded[sweep]`.
+- The sources are the station's (`yoko_coupler`, `yoko_jpa`, `jpa_pump`, labdev drivers); no instrument is built
+  by address. The Experiments are the v2 ports. v1's sweep loops, data keys and files are kept.
+- Limits: the whole sweep is checked before the first write: every point, plus where v1 starts (coupler 0) and
+  ends (0.32 mA or 0). The checks use the setup's `max_abs_level.current` and slew for the Yokogawas, the pump's
+  `max_power`, and v1's own bounds (JPA -10..10 mA, pump -15..-5 dBm). If the setup gives the JPA flux no limit
+  (BF5 today), every JPA sweep is refused before anything is written.
+- labdev runs: one per file v1 writes. That is one run per histogram current sweep (one per pump power in the
+  2D sweep), and one run per point for the RB and coupler sweeps. A sweep stopped by an error keeps the runs it
+  stored.
+- Deviations are listed in the module docstring. The main ones: the ramp rate is the setup's slew, not v1's
+  sweeprate. The order is mode, output, level (the pump: power, then output). The histogram and RB sweeps set the
+  coupler first, as the worker does before a job (`avoid_yoko`). v1's 30 mA stop is replaced by the check up front.
+  Two coupler sweeps (cavity_t1_*) cannot run on v1 or v2 (3-element f0g1_param).
+- Tests: `tests/labdev/test_mmlab_sequential.py` (labdev's simulated GS200 and SC5511A on the mock soc).
+
 ## To measure on the device before trusting v2 results (with the v2 image, Brad's mornings)
 
 1. Readout: time of flight (trigger offset in us), the readout phase and the threshold (`single_shot`); the dynamic
@@ -140,7 +166,11 @@ the program is built, naming the pulses. Their docstrings list the deviations. P
   unused. Moving the storage_in cable from DAC 00 to DAC 32 makes it v2 gen 6 (`to_v2(..., wiring=...)`). v1 has no
   generator on DAC 32, so the move ends storage_in on the v1 image. The other way is a v2 image built with DAC 00.
 - Front end: no QICK box under software control (the daemon starts a plain `QickSoc`; no card settings anywhere).
-- `cavity_out`: the transduction experiments read a second PFB channel; the v2 image has one readout.
+- `cavity_out` (checked 2026-12-11, no firmware need): no transduction experiment reads it. `fock_decoder` reads only
+  `readout` (measure_wrapper, active reset), and `process_tomo` runs the 1-mode Wigner, which reads only `readout`;
+  channel_model, decoder, estimators and sequences build no program. In all of v1 only cavity_spectroscopy (ported:
+  the one dynamic readout) and t1_ring_down (v1 cannot run) read `cavity_out`, and never at the same time as
+  `readout`. So no experiment needs two simultaneous reads; the one v2 readout is enough.
 - Who may run the v2 image when: today Brad's mornings (`mm-infra board fw v2`), the worker stops. labdev must not load
   firmware on this board until that is agreed.
 
@@ -183,4 +213,21 @@ the program is built, naming the pulses. Their docstrings list the deviations. P
    rb_BSgate_check_target, rb_BSgate_ramsey, rbam, t1_ring_down, square_pulse. Each module's docstring lists its
    deviations; the new v1-clock flags: t1_coupler_v1_wait_clock, ramsey_v1_wait_clock (coupler Ramsey, CPMG),
    acstark_v1_offset_clock, f0g1_v1_length_clock, rf_v1_length_clock, c2q_v1_length_clock, drag_v1_delta.
+   Done offline (2026-12-11): the remaining qubit_cavity modules and transduction (tests/labdev/test_port_cavity_rest.py):
+   displacement amplitude calibration, ECD, ECD readout spectroscopy (segments that drive the qubit or cavity raise:
+   v1 calls an undefined add_gauss_ecd_specific1), demolition readout, small-chi calibration, photon-resolved pulse
+   probe, out-and-back, cat Wigner tomography (optpulse raises: v1 calls an undefined add_opt_pulse),
+   transduction/fock_decoder. transduction/process_tomo has no program (it queues the ported 1-mode Wigner); the other
+   transduction modules are analysis only. Several of these read config keys the BF5 config lacks (device.QM,
+   pi_ge_middle, cycles_add_to_Q): v1 failed there; the ports raise naming the key, and read device.QM only where it
+   is used. Skipped: qubit_cavity_opt (v1 cannot run: add_opt_pulse is undefined), ecd_backup and test_opt* (no
+   notebook uses them). New v1-clock flags: disp_cal_v1_ratio_clock, ecd_v1_length_clock, small_chi_v1_sigma_clock,
+   oab_v1_length_clock.
 5. On the device, in a v2 slot, the measurements above.
+   Done offline (2026-12-11): the remaining qsim programs (sideband scramble, cooling, coupler Rabi freq sweep, f-state
+   hold, flux excursion debugging, cavity Ramsey flux excursion, sideband amplitude sweep, sideband Ramsey / chevron,
+   multiparity, multiparity confusion matrix, qsim_base_wigner, diagnose_blob), v2 entry points of the MBR / AGP
+   data-set modules (mbr_calibration_set, mbr_spectrum, mbr_orthogonality, mbr_ham_tomo, mbr_time_trace_set,
+   mbr_disorder_ensemble, agp, agp_sequential, readout_calibration), the remaining qubit_cavity modules and the
+   transduction Fock decoder, and the sequential sweep helpers (`mmlab/sequential.py`). Every experiment the notebooks
+   use now has a v2 port or a stated reason for none. v1 clock bugs: docs/labdev/v1-clock-bugs.md.

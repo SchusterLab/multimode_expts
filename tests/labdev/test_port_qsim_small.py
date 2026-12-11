@@ -383,8 +383,7 @@ def test_t2_cavity_fluxexcursion_programs(cfg):
     check_table(p, with_prefix(p, "prep_man_1"), p.get_prepulse_creator(p.prep_man_photon(1)).pulse)
     assert all(k["style"] == "flat_top" and k["envelope"] is None for k in p.m1s_kwargs)
     assert [n for n in names(p) if n.startswith("displace")]
-    with pytest.raises(NotImplementedError, match="SidebandScrambleProgram"):
-        t2.SidebandScrambleDarkProgram(SOCCFG, with_expt(cfg, **BASE))
+    # SidebandScrambleDarkProgram: tests/labdev/test_port_qsim_rest.py (ported with sideband_scramble)
 
 
 # ---- Kerr --------------------------------------------------------------------------------------------------------
