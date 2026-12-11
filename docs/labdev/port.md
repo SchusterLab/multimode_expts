@@ -99,6 +99,9 @@ preparation, `get_parity_str`, swaps, reset bookkeeping). Those that emitted v1 
   cycles) and waited that many 430.08 MHz tProc cycles, so the played wait was 7.1% shorter than `xpts` while the phase
   advance used the labelled step: fitted detuning x0.93, T2 ~7.7% long; zero detuning unaffected. The port plays v1's
   wait unless `expt.ramsey_v1_wait_clock=False`. Fix on `main` first (drop `gen_ch`), then flip the v2 default.
+- Same v1 clock bug elsewhere (kept by default, a flag plays the requested length): v1 wrote pulse lengths in tProc
+  cycles into generator registers, ~7.7% long: `man_f0g1_ramsey`'s const excursion (`kerr_v1_length_clock`), both
+  flux pulses in `flux_amplitude_calibration` and `Qsimf0g1Sepctroscopy` (`flux_v1_length_clock`).
 - Swept waits are snapped to the nearest v2 tProc cycle (2.504 ns; v1 2.325 ns); a step under half a cycle raises.
 - Shots: v2 runs reps outermost; ports return shots in v1's flat order so the v1 shot analysis reads them unchanged.
 - Each port's docstring lists its own deviations, including v1 behaviour kept although it looks wrong.
