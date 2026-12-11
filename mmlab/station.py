@@ -132,6 +132,36 @@ class LabdevStation:
                                                                       if not str(k).startswith("_")}}})
         return c
 
+    def set_coupler_for(self, expt: dict, log=print) -> float | None:
+        """What the multimode worker does before every job (job_server/worker.py): ramp the coupler Yokogawa to
+        `expt.coupler_current` if given, else `hw.yoko_coupler.current` of the configuration (amperes), in current mode
+        with the output on; skipped with `avoid_yoko`. The ramp rate and the largest current are the setup's (labdev
+        driver: slew and max_abs_level); the worker's own 5 mA sanity check is kept. -> the current set, or None."""
+        expt = expt or {}
+        if expt.get("avoid_yoko", False):
+            log("coupler: avoid_yoko, left as it is")
+            return None
+        if "coupler_current" in expt:
+            amps, src = float(expt["coupler_current"]), "expt.coupler_current"
+        else:
+            amps, src = float(self.hardware_cfg.hw.yoko_coupler.current), "hw.yoko_coupler.current"
+        if not abs(amps) < 5e-3:
+            raise ValueError(f"coupler {amps * 1e3:g} mA from {src} sounds really high: the unit is amperes")
+        if isinstance(self.yoko_coupler, _Missing) and self.is_mock:
+            log(f"coupler: no source on this simulated setup; would set {amps * 1e3:g} mA from {src}")
+            return None
+        if isinstance(self.yoko_coupler, _Missing):
+            raise RuntimeError("this setup has no coupler flux source (mm_instruments.coupler_flux), so the coupler "
+                               "cannot be set as the multimode worker does before every job; pass avoid_yoko=true "
+                               "to measure at whatever current it has")
+        c = self.yoko_coupler
+        for call, arg in (("set_mode", "current"), ("set_output", True)):
+            if hasattr(c, call):                 # experiments.mock_hardware.MockYokogawa (offline) has no set_mode
+                getattr(c, call)(arg)
+        c.ramp_current(amps)
+        log(f"coupler: {amps * 1e3:g} mA from {src}")
+        return amps
+
     # ---- construction --------------------------------------------------------------------------------------------
     @classmethod
     def offline(cls, config_set: str = "preload_current", respond=None, workdir=None) -> "LabdevStation":

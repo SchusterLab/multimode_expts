@@ -125,3 +125,25 @@ def test_seed_survives_labdev_store():
             node = node.setdefault(k, {})
         node[last] = value
     assert back == vals
+
+
+def test_coupler_set_before_each_job_as_the_worker(tmp_path, monkeypatch):
+    """set_coupler_for: expt.coupler_current, else hw.yoko_coupler.current; avoid_yoko skips; the setup's limit holds."""
+    pytest.importorskip("labdev_drivers")
+    monkeypatch.setenv("LABDEV_DRIVERS_STATE", str(tmp_path))
+    from labdev_drivers.yokogawa_gs200 import YokogawaGS200
+    from mmlab.station import FluxSource
+    st = LabdevStation.offline()
+    st.yoko_coupler = FluxSource(YokogawaGS200("yoko_coupler", "sim:yoko_coupler", slew={"level": 2e-3},
+                                               limits={"max_abs_level": {"voltage": 0.0, "current": 1.95e-3}}),
+                                 "yoko_coupler")
+    st.yoko_coupler.inst.set("range", 0.01)
+    assert st.set_coupler_for({}) == pytest.approx(float(st.hardware_cfg.hw.yoko_coupler.current))
+    assert st.yoko_coupler.get_current() == pytest.approx(float(st.hardware_cfg.hw.yoko_coupler.current))
+    assert st.set_coupler_for({"coupler_current": 0.3e-3}) == pytest.approx(0.3e-3)
+    assert st.set_coupler_for({"coupler_current": 1.9e-3, "avoid_yoko": True}) is None
+    assert st.yoko_coupler.get_current() == pytest.approx(0.3e-3)
+    with pytest.raises(ValueError, match="max_abs_level"):
+        st.set_coupler_for({"coupler_current": 2.5e-3})
+    with pytest.raises(ValueError, match="really high"):
+        st.set_coupler_for({"coupler_current": 0.5})

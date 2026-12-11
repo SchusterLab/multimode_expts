@@ -108,6 +108,7 @@ def run(ctx, experiment: str, expt: dict | str | None = None, analyze: bool = Tr
     expt = json.loads(expt) if isinstance(expt, str) else dict(expt or {})
     station = LabdevStation.from_ctx(ctx)
     e = make(station, cls, expt)
+    station.set_coupler_for(e.cfg.expt)
     e.acquire(progress=progress)
     if analyze:
         e.analyze()
@@ -126,3 +127,9 @@ def run(ctx, experiment: str, expt: dict | str | None = None, analyze: bool = Tr
     ctx.save(name, arrays, result, cfg=dict(expt=e.cfg.expt, v2_wiring=station.hardware_cfg.get("_v2_report")),
              title=f"{name} (mmlab, tProc v2)", figure=figure_png(e, fit=analyze))
     return result
+
+
+def autocal(ctx, **params):
+    """The autocal ladder as one job, one labdev run per step: mmlab.autocal.autocal (its docstring says how to submit)."""
+    from .autocal import autocal as _autocal
+    return _autocal(ctx, **params)

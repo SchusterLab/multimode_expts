@@ -25,8 +25,15 @@ from . import hw as HW
 
 def _datasets(storage_path: Path, floquet_path: Path):
     from experiments.dataset import FloquetStorageSwapDataset, StorageManSwapDataset
-    return (StorageManSwapDataset(storage_path.name, storage_path.parent),
-            FloquetStorageSwapDataset(floquet_path.name, floquet_path.parent))
+    out = (StorageManSwapDataset(storage_path.name, storage_path.parent),
+           FloquetStorageSwapDataset(floquet_path.name, floquet_path.parent))
+    for ds in out:
+        # pandas >= 3 reads text columns as its string dtype, and MMDataset.update_value writes datetime.now() into
+        # `last_update`, which that dtype refuses (TypeError). The repository pins pandas < 3; labdev's environment
+        # has 3.x. An object column takes both and writes the same CSV text.
+        if "last_update" in ds.df.columns:
+            ds.df["last_update"] = ds.df["last_update"].astype(object)
+    return out
 
 
 def attach(cfg: AttrDict, ds_storage, ds_floquet, multiphoton: dict | None = None) -> AttrDict:

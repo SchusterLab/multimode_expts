@@ -36,3 +36,9 @@ JPA pump, and `job_repos: [SchusterLab/multimode_expts]`.
   stops the worker).
 - Submit: `labdev submit bf5 mmlab.jobs:run experiment=single_qubit.amplitude_rabi:AmplitudeRabiExperiment expt=...`
   from a checkout of branch `labdev`.
+- Autocal ladder (`mmlab/autocal.py`, the steps of `experiments/autocal` on the v2 ports): one job, one labdev run per
+  step (`autocal.<step>`), values written back after each step's run; it stops at the first failed check (job done,
+  not ok, `error` names the step):
+  `labdev submit bf5 mmlab.autocal:autocal --wait ladder=readout,qubit`,
+  `... steps=qubit.ge_spec,qubit.ge_ramsey`, `... ladder=qubit start_at=qubit.ge_amprabi stop_at=qubit.t1_ge`,
+  `... overrides='{"*": {"reps": 50}}'` (merged over the steps' arguments). Same function: `mmlab.jobs:autocal`.
