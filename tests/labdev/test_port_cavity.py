@@ -485,12 +485,14 @@ def test_histogram_prepulse(cfg, active_reset):
     assert [nm.split("_")[0] for nm in pulses_on(p, p._ch(p.qubit_chs)) if nm.startswith("pre_")] == ["pre"] * 2
 
 
-def test_histogram_prepulse_gate_based_is_stubbed(cfg):
+def test_histogram_prepulse_gate_based(cfg):
+    """Gate-based prepulse: custom_pulse_with_preloaded_wfm (tests/labdev/test_mmlab_waveforms.py has the details)."""
     from mmlab.experiments.single_qubit.single_shot_prepulse import HistogramPrepulseExperiment
     x = make(HistogramPrepulseExperiment, cfg, active_reset=False, prepulse=True, gate_based=True,
              pre_sweep_pulse=[["qubit", "ge", "pi", 0]])
-    with pytest.raises(NotImplementedError, match="preloaded"):
-        x.acquire()
+    x.acquire()
+    p = x.prog
+    assert [nm for nm in pulses_on(p, p._ch(p.qubit_chs)) if nm.startswith("pre_gate_based_")] != []
 
 
 # ---- qubit_cavity/displacement_enhanced_sideband -----------------------------------------------------------------

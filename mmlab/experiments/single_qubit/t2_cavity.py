@@ -18,7 +18,8 @@ up on that generator, with the phase register replaced by the swept phase on the
 storage_ramsey[2] or coupler_ramsey, else the cavity line). The port finds that last pulse in the same order (prepulse
 table, prep_e_first, user pulse, storage / coupler / f0-g1 table; zero-gain const rows are waits and set nothing),
 declares it again with the swept phase (or its own phase if its line is not the phase-update line), and raises if the
-line had no such pulse (v1 then replayed a reset or active-reset pulse).
+line had no such pulse (v1 then replayed a reset or active-reset pulse). An opt_cont row is replayed with its
+optimal-control envelope (the base loads it once per line and file); an all-zero one raises (v1 skipped it).
 
 Sweep (one hardware loop "wait"): the wait, `start` + `step` * k us, as v1 in tProc cycles (round(t * 430.08)), snapped
 to the nearest 399.36 MHz v2 cycle (mmlab _sweeps.wait_sweep); the second-pulse phase k * 360 * ramsey_freq * step
@@ -71,7 +72,11 @@ class CavityRamseyProgram(MMProgramV2):
             extra = dict(length=spec["length"]) if spec["style"] == "flat_top" else {}
             self.add_pulse(style=spec["style"], envelope=spec["env"], **common, **extra)
         elif isinstance(shape, (list, tuple)):
-            raise NotImplementedError("replaying an opt_cont pulse is not ported")
+            env = self._opt_cont_env(ch, shape[1], shape[2])                # the same envelope, loaded once
+            if env is None:
+                raise ValueError("replaying an all-zero opt_cont pulse: v1 skipped that row, so it replayed an "
+                                 "earlier pulse on the line; not ported")
+            self.add_pulse(style="arb", envelope=env, **common)
         elif shape in GAUSS:
             self.add_pulse(style="arb", envelope=self._gauss_env(ch, spec["sigma"], 4), **common)
         elif shape in FLAT_TOP:

@@ -13,7 +13,14 @@ Porting a v1 program (docs/labdev/port.md has the full table):
 Inherited unchanged from MM_base (pure: pulse tables, gate names, datasets): get_prepulse_creator, prep_man_photon,
 compound_storage_gate, man_stor_swap, coup_stor_swap, prep_* state preparation, get_parity_str, dual-rail tables, the
 active-reset bookkeeping (get_active_reset_params, active_reset_read_num, lane_layout). Methods that emitted v1
-instructions are rewritten below; the ones not yet ported raise NotImplementedError naming the method.
+instructions are rewritten below, including the waveform features: custom_pulse(waveform_preload=) with
+load_opt_ctrl_pulse (inline optimal-control I/Q), custom_pulse_with_preloaded_wfm (gate tables, the gate-based prepulse),
+add_preloaded_flat_top, register_long_pulse / play_long_pulse(_rise/_const/_fall). Each docstring lists its deviations.
+
+Envelope memory: each generator holds `maxlen` samples of envelopes (BF5 v2 image: 65536 = 10.3 us on gens 0-7, 16384
+on gen 8). Envelopes are shared wherever v1 shared or could share them (one per line and shape: Gaussians, preloaded
+flat tops, opt_cont files, long-pulse ramps); an overflow raises EnvelopeMemoryError while the program is built, listing
+the generator's envelopes, the pulses using them and the pulse that needed the new one.
 
 Names kept from v1 but now in physical units: self.f_ge, self.f_ef, self.f_ge_reg[q], self.f_res_reg[q] are MHz;
 self.pi_ge_gain etc. stay DAC units (the pulses here convert); self.readout_lengths_adc is the readout length in readout
@@ -22,6 +29,7 @@ cycles (what acquire() normalises by and the feedback threshold is scaled by, as
 from __future__ import annotations
 
 import itertools
+from contextlib import contextmanager
 from numbers import Integral
 
 import numpy as np
@@ -30,6 +38,7 @@ from qick.helpers import gauss as _qick_gauss
 
 from slab import AttrDict
 from experiments.MM_base import MM_base
+from experiments.board_resources import BoardResourceError
 
 from . import hw as HW
 
@@ -41,6 +50,10 @@ def int32(raw: int) -> int:
     """A 32-bit register value (0 .. 2**32-1, e.g. deg2reg) as the signed literal the tProc v2 assembler takes."""
     raw = int(raw) % 2 ** 32
     return raw - 2 ** 32 if raw >= 2 ** 31 else raw
+
+
+class EnvelopeMemoryError(BoardResourceError):
+    """The envelopes declared on a generator need more samples than its envelope memory (soccfg maxlen) holds."""
 
 
 class PhasePulse(Pulse):
@@ -80,6 +93,7 @@ class MMProgramV2(AveragerProgramV2, MM_base):
         cfg.update(cfg.get("expt", {}))
         self._names = itertools.count()
         self._envs: dict = {}
+        self._env_context = None
         reps = int(reps if reps is not None else cfg.expt.get("reps", 1))
         AveragerProgramV2.__init__(self, soccfg, reps=reps, final_delay=final_delay, cfg=cfg, **kw)
 
@@ -441,21 +455,72 @@ class MMProgramV2(AveragerProgramV2, MM_base):
             self.pulse(ch=ch, name=name, t=0)
         self.delay_auto(self.cycles2us(10))
 
+    # ---- envelope memory --------------------------------------------------------------------------------------------
+    @contextmanager
+    def _for_pulse(self, what: str):
+        """Name the pulse an envelope is made for, so an envelope-memory overflow can say which pulse needed it."""
+        prev, self._env_context = getattr(self, "_env_context", None), what
+        try:
+            yield
+        finally:
+            self._env_context = prev
+
+    def envelope_usage(self, ch: int) -> list:
+        """-> [(envelope names sharing one memory block, samples, pulses using it)] on generator `ch`, in address
+        order. Envelopes declared under several names (add_preloaded_flat_top aliases) are one block."""
+        blocks: dict = {}
+        for name, env in self.envelopes[ch]["envs"].items():
+            blocks.setdefault(env["addr"], ([], len(env["data"])))[0].append(name)
+        out = []
+        for addr in sorted(blocks):
+            names, n = blocks[addr]
+            users = [p for p, obj in self.pulses.items()
+                     if obj.params.get("envelope") in names and ch in (obj.gen_chs or [])]
+            out.append((names, n, users))
+        return out
+
+    def add_envelope(self, ch, name, idata=None, qdata=None):
+        """qick's add_envelope, with the envelope-memory check done first and reported by pulse: the generator's
+        envelopes, their sizes and the pulses that use them, and the pulse the new envelope is for. Raised while the
+        program is built (before compile and before any upload)."""
+        data = idata if idata is not None else qdata
+        n = len(data) if data is not None else 0
+        gen = self.soccfg["gens"][ch]
+        used = self.envelopes[ch]["next_addr"]
+        if "maxlen" in gen and used + n > gen["maxlen"]:
+            lines = [f"generator {ch}: envelope memory holds {gen['maxlen']} samples "
+                     f"({gen['maxlen'] / gen['samps_per_clk'] / gen['f_fabric']:.2f} us), the envelopes would need "
+                     f"{used + n} ({used + n - gen['maxlen']} too many).",
+                     f"  new: {name!r}, {n} samples, for {getattr(self, '_env_context', None) or 'an envelope'}",
+                     "  already there:"]
+            for names, size, users in self.envelope_usage(ch):
+                lines.append(f"    {'/'.join(names)}: {size} samples, pulses {users or '(none yet)'}")
+            raise EnvelopeMemoryError("\n".join(lines))
+        super().add_envelope(ch, name, idata=idata, qdata=qdata)
+
     # ---- generic pulse tables ------------------------------------------------------------------------------------
     def _ramp_mult(self, ch) -> int:
         """v1 used 6-sigma ramps on gens 0, 1, 3 (sideband, flux, manipulate) and 4 elsewhere: by role here."""
         six = {self._ch(c) for c in (self.f0g1_ch, self.flux_low_ch, self.flux_high_ch, self.man_ch)}
         return 6 if ch in six else 4
 
+    def _preload_flattop_cycles(self, ch, flat_us, sigma_us):
+        s_cyc, f_cyc = self.us2cycles(sigma_us, gen_ch=ch), self.us2cycles(flat_us, gen_ch=ch)
+        if s_cyc < 1:
+            raise ValueError("preload_flattop ramp_sigma is shorter than one generator cycle")
+        if f_cyc < 0:
+            raise ValueError("preload_flattop length must be non-negative")
+        return s_cyc, f_cyc
+
     def _preload_flattop_env(self, ch, flat_us, sigma_us) -> str:
-        """One arb envelope: a 6-sigma Gaussian split around a full-scale plateau (v1 add_preloaded_flat_top)."""
+        """One arb envelope: a 6-sigma Gaussian split around a full-scale plateau (v1 add_preloaded_flat_top). Made
+        once per (line, plateau, sigma) and shared by every pulse that needs it (v1 shared it only with
+        expt.dedupe_waveforms; here always)."""
         key = ("pft", ch, round(flat_us, 9), round(sigma_us, 9))
         if key in self._envs:
             return self._envs[key]
         spc = int(self.soccfg["gens"][ch]["samps_per_clk"])
-        s_cyc, f_cyc = self.us2cycles(sigma_us, gen_ch=ch), self.us2cycles(flat_us, gen_ch=ch)
-        if s_cyc < 1:
-            raise ValueError("preload_flattop ramp_sigma is shorter than one generator cycle")
+        s_cyc, f_cyc = self._preload_flattop_cycles(ch, flat_us, sigma_us)
         maxv = self.soccfg.get_maxv(ch)
         n_ramp, sig = 6 * s_cyc * spc, s_cyc * spc
         ramp = _qick_gauss(mu=n_ramp / 2 - 0.5, si=sig, length=n_ramp, maxv=maxv)
@@ -465,8 +530,32 @@ class MMProgramV2(AveragerProgramV2, MM_base):
         self._envs[key] = name
         return name
 
+    def add_preloaded_flat_top(self, ch, name, flat_length_us, ramp_sigma_us):
+        """v1 MM_base.add_preloaded_flat_top: a whole Gaussian-ramped flat top (6-sigma ramp split around a full-scale
+        plateau of flat_length_us) as one envelope called `name` on gen `ch`; returns its length in generator cycles
+        (6 * sigma + plateau), as v1. Play it with add_pulse(style='arb', envelope=name, ...).
+        v2: the samples are made once per (line, plateau, sigma) (_preload_flattop_env, also used by custom_pulse's
+        'preload_flattop' rows); a second name for the same shape is an alias of the same memory, as v1's
+        dedupe_waveforms shared it. As v1, a name already on the line raises. Ramps from qick 0.2.450's gauss helper
+        (docs/labdev/port.md, Known deviations)."""
+        ch = self._ch(ch)
+        if name in self.envelopes[ch]["envs"]:
+            raise ValueError(f"waveform {name!r} is already defined on channel {ch}")
+        s_cyc, f_cyc = self._preload_flattop_cycles(ch, flat_length_us, ramp_sigma_us)
+        with self._for_pulse(f"add_preloaded_flat_top {name!r}"):
+            env = self._preload_flattop_env(ch, flat_length_us, ramp_sigma_us)
+        self.envelopes[ch]["envs"][name] = self.envelopes[ch]["envs"][env]
+        return 6 * s_cyc + f_cyc
+
     def _opt_cont_env(self, ch, encoding, state) -> str | None:
-        """v1 custom_pulse 'opt_cont' branch: an optimal-control waveform from its npz, resampled, peak at full scale."""
+        """v1 custom_pulse 'opt_cont' branch: the optimal-control waveform of cfg.device.optimal_control[encoding]
+        [state].filename (npz: times in ns, I_q/Q_q on the qubit line, I_c/Q_c on the manipulate line), resampled
+        linearly to the generator's samples, Q negated, divided by max(|I|, |Q|) and scaled to maxv * maxv_scale - 1.
+        None when the waveform is all zero (v1 then skipped the row). Loaded once per (line, encoding, state) (v1
+        loaded and stored a copy for every row that played it)."""
+        key = ("oc", ch, encoding, state)
+        if key in self._envs:
+            return self._envs[key]
         import scipy as sp
         data = np.load(self.cfg.device.optimal_control[encoding][state]["filename"], allow_pickle=True)
         if ch == self._ch(self.qubit_ch):
@@ -481,25 +570,91 @@ class MMProgramV2(AveragerProgramV2, MM_base):
         n = int(spc * self.us2cycles(times_us[-1], gen_ch=ch))
         scale = max(np.max(np.abs(i)), np.max(np.abs(qd)))
         if scale == 0:
+            self._envs[key] = None
             return None
         x = np.linspace(0, n, len(times_us))
         fi = sp.interpolate.interp1d(x, i / scale, kind="linear", fill_value=0)
         fq = sp.interpolate.interp1d(x, qd / scale, kind="linear", fill_value=0)
         name = self._name(f"{encoding}_{state}{tag}")
         self.add_envelope(ch=ch, name=name, idata=maxv * fi(np.arange(n)), qdata=maxv * fq(np.arange(n)))
+        self._envs[key] = name
         return name
+
+    # ---- optimal control from an inline I/Q table ---------------------------------------------------------------------
+    def load_opt_ctrl_pulse(self, pulse_conf, IQ_table):
+        """v1 MM_base.load_opt_ctrl_pulse: load an inline optimal-control waveform pair and return its envelope names
+        [cavity ('..._man'), qubit ('..._qb')], for custom_pulse(..., waveform_preload=names).
+
+        pulse_conf is a gate list whose first entry names the slot, [['optimal_control', encoding, state, [idx, ..]]]
+        (what the closed loop sends); the lines are those of prepulse_creator2.optimal_control (its row 0: qubit, row 1:
+        manipulate). IQ_table = {'times', 'I_c', 'Q_c', 'I_q', 'Q_q'}: times in us (not ns as in the npz files).
+        As v1: each component resampled linearly onto the generator's samples over us2cycles(times[-1]) cycles, Q
+        negated (DAC qdata = -Q), multiplied by maxv * maxv_scale - 1 WITHOUT normalisation (the caller normalises: the
+        closed loop sends peak 1; a peak above 1 exceeds the DAC range and qick raises), and a 10 ns sync after each
+        of the two loads (here delay_auto(0.01), in _initialize as v1 called it from initialize()).
+        Deviations: (a) a gate entry ['opt_cont', encoding, state] (the form of a pre_sweep_pulse row, which v1's
+        Wigner tomography passes here) is read as ['optimal_control', encoding, state, [0]]: v1 failed on it with an
+        AttributeError (prepulse_creator2 has no 'opt_cont'); (b) IQ_table None raises a ValueError (v1: TypeError);
+        (c) envelope names are unique per program ('<enc>_<state>[_<k>]_man/_qb'): v1 re-used the name and qick
+        0.2.291 overwrote the entry while still taking new memory. Sample rounding is qick 0.2.450's add_envelope
+        (np.round); 0.2.291's conversion was not checked here."""
+        import scipy as sp
+        if IQ_table is None:
+            raise ValueError("load_opt_ctrl_pulse: IQ_table is None (expected {'times', 'I_c', 'Q_c', 'I_q', 'Q_q'})")
+        self.IQ_table = IQ_table
+        conf = [list(x) for x in pulse_conf]
+        if conf[0][0] == "opt_cont":
+            conf[0] = ["optimal_control", conf[0][1], conf[0][2], [0]]
+        pulse_param = self.get_prepulse_creator(conf).pulse
+        qb_channel, cav_channel = int(self._ch(pulse_param[4][0])), int(self._ch(pulse_param[4][1]))
+        times = np.asarray(IQ_table["times"], dtype=float)
+        comps = {"Ic": np.asarray(IQ_table["I_c"], dtype=float), "Qc": -np.asarray(IQ_table["Q_c"], dtype=float),
+                 "Iq": np.asarray(IQ_table["I_q"], dtype=float), "Qq": -np.asarray(IQ_table["Q_q"], dtype=float)}
+
+        def samples(ch, i, q):
+            g = self.soccfg["gens"][ch]
+            maxv, spc = g["maxv"] * g["maxv_scale"] - 1, g["samps_per_clk"]
+            n = spc * self.us2cycles(times[-1], gen_ch=ch)
+            x = np.linspace(0, n, len(times))
+            t = np.arange(0, int(n))
+            return (maxv * sp.interpolate.interp1d(x, i, kind="linear", fill_value=0)(t),
+                    maxv * sp.interpolate.interp1d(x, q, kind="linear", fill_value=0)(t))
+
+        encoding, state = conf[0][1], conf[0][2]
+        names = []
+        for ch, (i, q), tag in ((cav_channel, samples(cav_channel, comps["Ic"], comps["Qc"]), "_man"),
+                                (qb_channel, samples(qb_channel, comps["Iq"], comps["Qq"]), "_qb")):
+            name = f"{encoding}_{state}{tag}"
+            k = 0
+            while name in self.envelopes[ch]["envs"]:
+                k += 1
+                name = f"{encoding}_{state}_{k}{tag}"
+            with self._for_pulse(f"load_opt_ctrl_pulse {encoding}/{state} ({tag[1:]} line)"):
+                self.add_envelope(ch=ch, name=name, idata=i, qdata=q)
+            self.delay_auto(self.CUSTOM_PULSE_SYNC)
+            names.append(name)
+        return names
 
     def custom_pulse(self, cfg=None, pulse_data=None, advance_qubit_phase: float = 0, sync_zero_const: bool = True,
                      waveform_preload=None, prefix: str = "pre"):
         """Play a pulse table [[freq MHz], [gain DAC], [length us], [phase deg], [gen], [shape], [sigma us]] in order,
         each pulse 10 ns after the previous one ends (v1 timing: sync before arb/flat-top pulses and after every pulse,
-        none after an opt_cont pulse on the qubit line). The caller's table is not modified (v1 mutated its phases)."""
+        none after an opt_cont pulse on the qubit line). The caller's table is not modified (v1 mutated its phases).
+
+        waveform_preload (v1): the envelope names returned by load_opt_ctrl_pulse. Then every row must be an
+        ['opt_cont', ...] row and there must be as many names as rows (else ValueError, as v1); a row on the qubit line
+        plays the name ending in '_qb', one on the manipulate line the name ending in '_man', as arb pulses with the
+        row's frequency, phase and gain, without a sync before (as v1) and with none after the qubit row. A row on
+        another line raises (v1: NameError or the previous row's waveform)."""
         if pulse_data is None:
             return None
-        if waveform_preload is not None:
-            raise NotImplementedError("custom_pulse(waveform_preload=...) is not ported yet (load_opt_ctrl_pulse)")
         rows = [list(r) for r in pulse_data]
         rows[3] = [float(x) + advance_qubit_phase for x in rows[3]]
+        if waveform_preload is not None:
+            if len(waveform_preload) != len(rows[0]):
+                raise ValueError("Waveform preload length does not match pulse data length")
+            if not all(isinstance(x, (list, tuple)) and x and x[0] == "opt_cont" for x in rows[5]):
+                raise ValueError("Waveform preload must be of kind 'opt_cont'")
         gap = self.CUSTOM_PULSE_SYNC
         for j in range(len(rows[0])):
             freq, gain_dac, length, phase = float(rows[0][j]), rows[1][j], float(rows[2][j]), float(rows[3][j])
@@ -509,26 +664,47 @@ class MMProgramV2(AveragerProgramV2, MM_base):
             ch = int(ch)
             sync_after = True
             name = self._name(f"{prefix}{ch}")
-            if isinstance(shape, (list, tuple)) and shape and shape[0] == "opt_cont":
-                env = self._opt_cont_env(ch, shape[1], shape[2])
+            ctx = self._for_pulse(f"pulse {name!r} (custom_pulse row {j}, {shape}, gen {ch})")
+            if waveform_preload is not None:
+                if ch == self._ch(self.qubit_ch):
+                    env = [w for w in waveform_preload if w.endswith("_qb")]
+                    sync_after = False
+                    which = "qubit"
+                elif ch == self._ch(self.man_ch):
+                    env = [w for w in waveform_preload if w.endswith("_man")]
+                    which = "manipulation"
+                else:
+                    raise ValueError(f"waveform_preload: row {j} is on gen {ch}, neither the qubit nor the "
+                                     "manipulate line")
+                if not env:
+                    raise ValueError(f"No waveform found for {which} channel in waveform_preload")
+                self.add_pulse(ch=ch, name=name, style="arb", envelope=env[0], freq=freq, phase=phase,
+                               gain=self.g(gain_dac, ch))
+                self.pulse(ch=ch, name=name, t=0)
+            elif isinstance(shape, (list, tuple)) and shape and shape[0] == "opt_cont":
+                with ctx:
+                    env = self._opt_cont_env(ch, shape[1], shape[2])
                 if env is None:
                     continue
                 self.add_pulse(ch=ch, name=name, style="arb", envelope=env, freq=freq, phase=phase, gain=self.g(gain_dac, ch))
                 self.pulse(ch=ch, name=name, t=0)
                 sync_after = ch != self._ch(self.qubit_ch)
             elif shape in GAUSS:
-                env = self._gauss_env(ch, sigma, 4)
+                with ctx:
+                    env = self._gauss_env(ch, sigma, 4)
                 self.delay_auto(gap)
                 self.add_pulse(ch=ch, name=name, style="arb", envelope=env, freq=freq, phase=phase, gain=self.g(gain_dac, ch))
                 self.pulse(ch=ch, name=name, t=0)
             elif shape in FLAT_TOP:
-                env = self._gauss_env(ch, sigma, self._ramp_mult(ch))
+                with ctx:
+                    env = self._gauss_env(ch, sigma, self._ramp_mult(ch))
                 self.delay_auto(gap)
                 self.add_pulse(ch=ch, name=name, style="flat_top", envelope=env, freq=freq, phase=phase,
                                gain=self.g(gain_dac, ch), length=length)
                 self.pulse(ch=ch, name=name, t=0)
             elif shape == "preload_flattop":
-                env = self._preload_flattop_env(ch, length, sigma)
+                with ctx:
+                    env = self._preload_flattop_env(ch, length, sigma)
                 self.delay_auto(gap)
                 self.add_pulse(ch=ch, name=name, style="arb", envelope=env, freq=freq, phase=phase, gain=self.g(gain_dac, ch))
                 self.pulse(ch=ch, name=name, t=0)
@@ -540,15 +716,169 @@ class MMProgramV2(AveragerProgramV2, MM_base):
             if sync_after:
                 self.delay_auto(gap)
 
-    # ---- not ported yet: fail loudly rather than play something else ---------------------------------------------
-    def _todo(self, what):
-        raise NotImplementedError(f"MMProgramV2.{what} is not ported to tProc v2 yet (docs/labdev/port.md)")
+    # ---- gate tables with the preloaded waveforms (v1 MM_base / MM_rb_base) ------------------------------------------
+    # v1 translated the table's gen number by role, not by index (so on BF5 a row on gen 3, the manipulate line, played
+    # on flux_high, gen 1; a row on gen 4 on the manipulate line)
+    PRELOADED_LINES = {1: "flux_low_ch", 2: "qubit_ch", 3: "flux_high_ch", 6: "storage_ch", 0: "f0g1_ch", 4: "man_ch"}
 
-    def custom_pulse_with_preloaded_wfm(self, *a, **k): self._todo("custom_pulse_with_preloaded_wfm")
-    def load_opt_ctrl_pulse(self, *a, **k): self._todo("load_opt_ctrl_pulse")
-    def register_long_pulse(self, *a, **k): self._todo("register_long_pulse")
-    def play_long_pulse(self, *a, **k): self._todo("play_long_pulse")
-    def add_preloaded_flat_top(self, *a, **k): self._todo("add_preloaded_flat_top (use a 'preload_flattop' row in custom_pulse)")
+    def custom_pulse_with_preloaded_wfm(self, cfg, pulse_data, advance_qubit_phase=None, sync_zero_const=False,
+                                        prefix="pre", same_storage=False, same_qubit_pulse=False, storage_no=1):
+        """v1 MM_base / MM_rb_base.custom_pulse_with_preloaded_wfm, with expt.preloaded_pulses and use_arb_waveform off
+        (their defaults in experiment_config.yml). Each row of the table, in order:
+          * the gen number is translated by role as v1 (PRELOADED_LINES: 0 sideband, 1 flux_low, 2 qubit, 3 flux_high,
+            4 manipulate, 6 storage_in);
+          * gauss rows on the qubit line play the preloaded ge pi envelope (pi_ge sigma, 4 sigma: the envelope of
+            'pi_qubit_ge', shared) with the row's frequency, phase and gain: the row's sigma is ignored, as v1 (an ef pi
+            or a hpi plays with the pi_ge sigma);
+          * flat_top rows on the flux lines play the preloaded 6-sigma ramp of device.manipulate.ramp_sigma (v1
+            pi_m1si_low / pi_m1si_high; the row's sigma is ignored, as v1) with the row's length;
+          * any other row is a const pulse of the row's length, frequency, phase and gain (a 'preload_flattop' row too,
+            as v1); with sync_zero_const (default False, as v1) a zero-gain const row is a wait instead;
+          * no sync before a pulse; each plays at the reference time and is followed by a 10 ns sync (v1 t='auto' after
+            sync_all, then sync_all(10 ns)).
+        advance_qubit_phase, same_storage, same_qubit_pulse and storage_no are accepted and unused, as v1 with
+        preloaded_pulses off.
+        Deviations (where v1 failed): flat_top rows on the sideband line ask v1 for a 'pi_f0g1' envelope that no v1
+        code adds (KeyError), so the default gate-based prepulse with an f0-g1 or 'man' row could not run on v1; here
+        they, flat_top rows on the qubit or manipulate lines (v1: no envelope) and gauss rows off the qubit line (v1:
+        KeyError) play custom_pulse's envelope for the row (row sigma; 4 sigma for gauss, _ramp_mult for flat_top).
+        An opt_cont row raises (v1 played a zero-length const). A row gen that is a list is read as its first element
+        (v1 kept the previous row's line, or failed on the first row); an unknown gen number raises.
+        expt.preloaded_pulses / use_arb_waveform = True raise NotImplementedError: v1's register reuse needs
+        MM_rb_base.initialize_pulse_registers, which sets up the 'pi_f0g1' / 'pi_f0g1_arb' / 'pi_m1s<n>_arb'
+        envelopes that no v1 code adds, so v1 failed there too. A missing flag counts as False (v1: AttributeError).
+        """
+        if pulse_data is None:
+            return None
+        e = self.cfg.get("expt", {})
+        for flag in ("preloaded_pulses", "use_arb_waveform"):
+            if e.get(flag, False):
+                raise NotImplementedError(f"custom_pulse_with_preloaded_wfm with expt.{flag}=True: v1 replays "
+                                          "registers set by MM_rb_base.initialize_pulse_registers with envelopes no v1 "
+                                          "code adds ('pi_f0g1', 'pi_f0g1_arb', 'pi_m1s<n>_arb'); not ported")
+        rows = [list(r) for r in pulse_data]
+        gap = self.CUSTOM_PULSE_SYNC
+        qch = self._ch(self.qubit_ch)
+        flux = {self._ch(self.flux_low_ch), self._ch(self.flux_high_ch)}
+        for j in range(len(rows[0])):
+            code = self._ch(rows[4][j])
+            role = self.PRELOADED_LINES.get(int(code)) if code is not None else None
+            if role is None:
+                raise ValueError(f"custom_pulse_with_preloaded_wfm: row {j} gen {rows[4][j]!r} is not one of v1's line "
+                                 f"numbers {sorted(self.PRELOADED_LINES)}")
+            ch = self._ch(getattr(self, role))
+            if ch is None:
+                self._unmapped(role.replace("_ch", ""))
+            ch = int(ch)
+            freq, gain_dac, length, phase = float(rows[0][j]), rows[1][j], float(rows[2][j]), float(rows[3][j])
+            shape, sigma = rows[5][j], float(rows[6][j])
+            name = self._name(f"{prefix}{ch}")
+            common = dict(ch=ch, name=name, freq=freq, phase=phase, gain=self.g(gain_dac, ch))
+            with self._for_pulse(f"pulse {name!r} (custom_pulse_with_preloaded_wfm row {j}, {shape}, gen {ch})"):
+                if isinstance(shape, (list, tuple)):
+                    raise ValueError(f"custom_pulse_with_preloaded_wfm: row {j} is {shape}; v1 played it as a "
+                                     "zero-length const pulse (failed). Use custom_pulse")
+                if shape in GAUSS:
+                    env = self._gauss_env(ch, self.pi_ge_sigma_us if ch == qch else sigma, 4)
+                    self.add_pulse(style="arb", envelope=env, **common)
+                elif shape in FLAT_TOP:
+                    if ch in flux:
+                        env = self._gauss_env(ch, float(self.cfg.device.manipulate.ramp_sigma), 6)
+                    else:
+                        env = self._gauss_env(ch, sigma, self._ramp_mult(ch))
+                    self.add_pulse(style="flat_top", envelope=env, length=length, **common)
+                elif sync_zero_const and float(gain_dac) == 0:
+                    self.delay_auto(length + gap)
+                    continue
+                else:
+                    self.add_pulse(style="const", length=length, **common)
+            self.pulse(ch=ch, name=name, t=0)
+            self.delay_auto(gap)
+
+    # ---- long constant-amplitude pulses (arb rise + const chunks + arb fall) -----------------------------------------
+    # qick's const and flat_top lengths are one 16-bit field (< 2**16 generator cycles, 164 us at 399.36 MHz) and an
+    # arb pulse is at most one envelope (65536 samples = 10.3 us on gens 0-7, 16384 on gen 8): a long drive is a
+    # Gaussian rise, back-to-back const pulses of at most LONG_PULSE_MAX_CHUNK_CYCLES, and a Gaussian fall, as v1.
+    LONG_PULSE_MAX_CHUNK_CYCLES = 65000  # margin below 2**16
+
+    def register_long_pulse(self, ch, freq_MHz, gain, rise_time_us, name="long_pulse"):
+        """v1 MM_base.register_long_pulse: declare the rise and fall of a long drive on gen `ch` and return the handle
+        for play_long_pulse(_rise/_const/_fall).
+        As v1: sigma = rise_time_us / 2 in whole generator cycles (>= 1, else ValueError; v1 assert); the rise and
+        fall are the two halves of a 4-sigma Gaussian (qick's gauss helper at maxv), arb pulses at `gain` (DAC); the
+        const middle plays at gain // 2 (v1's flat_top scaling: same DAC registers as v1); phase 0.
+        Handle keys as v1: ch, freq_reg (now MHz, as the base's other *_reg names), gain_arb, gain_const (DAC units),
+        rise_name, fall_name (declared pulse names, '<name>_rise' / '<name>_fall'), rise_time_us, sigma_us; plus name.
+        v2: the two half envelopes are made once per (line, sigma) and shared by every long pulse with that rise
+        time (v1 stored them again per handle). A name already registered raises (v1 overwrote it)."""
+        ch = self._ch(ch)
+        if ch is None:
+            self._unmapped("long pulse")
+        ch = int(ch)
+        sigma_us = rise_time_us / 2.0
+        sigma_cyc = self.us2cycles(sigma_us, gen_ch=ch)
+        if sigma_cyc < 1:
+            raise ValueError(f"rise_time too small: sigma={sigma_cyc} fabric cycles (need >= 1)")
+        rise_name, fall_name = f"{name}_rise", f"{name}_fall"
+        if rise_name in self.pulses or fall_name in self.pulses:
+            raise ValueError(f"long pulse {name!r} is already registered")
+        key = ("lp", ch, sigma_cyc)
+        if key not in self._envs:
+            spc = int(self.soccfg["gens"][ch]["samps_per_clk"])
+            n, sig = 4 * sigma_cyc * spc, sigma_cyc * spc
+            g = _qick_gauss(mu=n / 2 - 0.5, si=sig, length=n, maxv=self.soccfg.get_maxv(ch))
+            envs = []
+            for part, data in (("rise", g[: n // 2]), ("fall", g[n // 2:])):
+                env = self._name(f"env_lp{part}{ch}")
+                with self._for_pulse(f"long pulse {name!r} {part}"):
+                    self.add_envelope(ch=ch, name=env, idata=data, qdata=np.zeros_like(data))
+                envs.append(env)
+            self._envs[key] = tuple(envs)
+        for pname, env in zip((rise_name, fall_name), self._envs[key]):
+            self.add_pulse(ch=ch, name=pname, style="arb", envelope=env, freq=float(freq_MHz), phase=0,
+                           gain=self.g(int(gain), ch))
+        return AttrDict({"ch": ch, "freq_reg": float(freq_MHz), "gain_arb": int(gain), "gain_const": int(gain) // 2,
+                         "rise_name": rise_name, "fall_name": fall_name, "rise_time_us": float(rise_time_us),
+                         "sigma_us": float(sigma_us), "name": name})
+
+    def _long_pulse_chunk_cycles(self, handle, total_us):
+        """v1: total_us in generator cycles, split into near-equal chunks of at most LONG_PULSE_MAX_CHUNK_CYCLES (the
+        last takes the remainder). ValueError (v1: assert) for a chunk under 3 cycles or past 2**16."""
+        cyc_total = int(self.us2cycles(total_us, gen_ch=handle.ch))
+        if cyc_total <= 0:
+            return []
+        n = max(1, int(np.ceil(cyc_total / self.LONG_PULSE_MAX_CHUNK_CYCLES)))
+        base = cyc_total // n
+        chunks = [base] * (n - 1) + [base + cyc_total - base * n]
+        if min(chunks) < 3:
+            raise ValueError(f"per-chunk const length ({min(chunks)} cycles) below QICK minimum of 3")
+        if max(chunks) >= 2 ** 16:
+            raise ValueError(f"per-chunk const length ({max(chunks)} cycles) exceeds 16-bit limit")
+        return chunks
+
+    def play_long_pulse_rise(self, handle):
+        """v1: the Gaussian rise (0 -> peak, 2 sigma), at t='auto' on its line (after its last pulse)."""
+        self.pulse(ch=handle.ch, name=handle.rise_name, t="auto")
+
+    def play_long_pulse_const(self, handle, total_us):
+        """v1: back-to-back const pulses (t='auto') of total_us in all, at gain_const, phase 0. One declared pulse per
+        distinct chunk length (at most two per total)."""
+        for cyc in self._long_pulse_chunk_cycles(handle, total_us):
+            pname = f"{handle.name}_const{cyc}"
+            if pname not in self.pulses:
+                self.add_pulse(ch=handle.ch, name=pname, style="const", freq=handle.freq_reg, phase=0,
+                               gain=self.g(handle.gain_const, handle.ch), length=self.cycles2us(cyc, gen_ch=handle.ch))
+            self.pulse(ch=handle.ch, name=pname, t="auto")
+
+    def play_long_pulse_fall(self, handle):
+        """v1: the Gaussian fall (peak -> 0, 2 sigma), at t='auto' on its line."""
+        self.pulse(ch=handle.ch, name=handle.fall_name, t="auto")
+
+    def play_long_pulse(self, handle, total_flat_us):
+        """v1: rise + const(total_flat_us) + fall, back to back."""
+        self.play_long_pulse_rise(handle)
+        self.play_long_pulse_const(handle, total_flat_us)
+        self.play_long_pulse_fall(handle)
 
     # ---- acquisition in the v1 shapes ------------------------------------------------------------------------------
     def acquire_iq(self, soc, rounds: int | None = None, progress: bool = False):

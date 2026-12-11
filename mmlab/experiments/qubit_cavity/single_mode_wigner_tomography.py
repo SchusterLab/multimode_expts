@@ -13,11 +13,13 @@ measure_wrapper.
 The Experiments run one program per displacement (and per pulse_correction phase), as v1, and keep v1's data keys and
 shapes: i0/q0 per program (1, reps * read_num) in v1 order (shot by shot, reads within a shot), the last round only.
 
-Stubbed (NotImplementedError, need base features not ported yet):
-* opt_pulse / IQ_table in WignerTomography1Mode: the inline optimal-control envelope is loaded by
-  load_opt_ctrl_pulse and played by custom_pulse(waveform_preload=...). An 'opt_cont' row in pre_sweep_pulse without
-  IQ_table (the canonical npz path) is ported (base custom_pulse). v1's ValueError for an IQ_table without opt_pulse and
-  without an opt_cont row is kept.
+Optimal control in WignerTomography1Mode, as v1: (1) an 'opt_cont' row in pre_sweep_pulse without IQ_table plays the
+canonical npz (base custom_pulse); (2) opt_pulse ([['optimal_control', enc, state, [idx]]], what the closed loop sends)
+with IQ_table: the inline envelope is loaded in _initialize by load_opt_ctrl_pulse and played after the prepulse by
+custom_pulse(waveform_preload=...); (3) IQ_table without opt_pulse but with an opt_cont row in a raw pre_sweep_pulse:
+the prepulse plays the inline envelope (v1 failed here with an AttributeError, prepulse_creator2 has no 'opt_cont'; the
+base reads the row as ['optimal_control', enc, state, [0]]). v1's ValueError for an IQ_table without opt_pulse and
+without an opt_cont row is kept. Scaling as v1 (base load_opt_ctrl_pulse: no normalisation, Q negated).
 
 Deviations from v1, and v1 behaviour kept although it looks wrong
 * ProcessTomography: v1 loaded opt_pulse / IQ_table waveforms in initialize() and never played them. v2 does not load
@@ -95,21 +97,23 @@ class _WignerProgramBase(MMProgramV2):
 class WignerTomography1ModeProgram(_WignerProgramBase):
     def _initialize(self, cfg):
         e = cfg.expt
-        if e.get("opt_pulse"):
-            raise NotImplementedError("WignerTomography1Mode opt_pulse / IQ_table: the inline optimal-control envelope "
-                                      "needs load_opt_ctrl_pulse and custom_pulse(waveform_preload=...), not ported to "
-                                      "tProc v2 yet")
-        if e.get("IQ_table") is not None:
+        opt_cont_rows = []
+        if not e.get("opt_pulse") and e.get("IQ_table") is not None:
             shapes = e.pre_sweep_pulse[5] if (e.get("prepulse") and e.get("pre_sweep_pulse")) else []
-            if not [s for s in shapes if isinstance(s, list) and s and s[0] == "opt_cont"]:
+            opt_cont_rows = [s for s in shapes if isinstance(s, list) and s and s[0] == "opt_cont"]
+            if not opt_cont_rows:
                 raise ValueError(
                     "cfg.expt.IQ_table is set but cfg.expt.opt_pulse is not, and no ['opt_cont', enc, state] row was "
                     "found in cfg.expt.pre_sweep_pulse (v1 check)")
-            raise NotImplementedError("WignerTomography1Mode IQ_table with an opt_cont prepulse row: the inline "
-                                      "envelope needs load_opt_ctrl_pulse, not ported to tProc v2 yet")
         self.MM_base_initialize()
         self._setup_displacement()
         self.delay_auto(INIT_SYNC_US)
+        self.waveforms_opt_ctrl = self.waveforms_opt_ctrl_prepulse = None
+        if e.get("opt_pulse"):
+            self.waveforms_opt_ctrl = self.load_opt_ctrl_pulse(pulse_conf=e.opt_pulse, IQ_table=e.get("IQ_table"))
+        elif opt_cont_rows:
+            self.waveforms_opt_ctrl_prepulse = self.load_opt_ctrl_pulse(pulse_conf=[opt_cont_rows[0]],
+                                                                        IQ_table=e.IQ_table)
 
     def _body(self, cfg):
         e = cfg.expt
@@ -117,7 +121,14 @@ class WignerTomography1ModeProgram(_WignerProgramBase):
         if e.get("active_reset", False):
             self.active_reset(**MM_base.get_active_reset_params(cfg))
         if e.prepulse:
-            self.custom_pulse(cfg, self._table(cfg, e.pre_sweep_pulse, e.gate_based), prefix="pre_")
+            if e.gate_based:
+                self.custom_pulse(cfg, self._table(cfg, e.pre_sweep_pulse, True), prefix="pre_")
+            else:
+                self.custom_pulse(cfg, e.pre_sweep_pulse, prefix="pre_", sync_zero_const=True,
+                                  waveform_preload=self.waveforms_opt_ctrl_prepulse)
+        if e.get("opt_pulse"):
+            self.custom_pulse(cfg, self.get_prepulse_creator(e.opt_pulse).pulse.tolist(),
+                              waveform_preload=self.waveforms_opt_ctrl)
         mode = MM_base.lane_layout(cfg)["sigma_z_mode"]
         if mode == "reset":
             self.parity_active_reset(register_label="sigmaz_reset", play_parity=False,

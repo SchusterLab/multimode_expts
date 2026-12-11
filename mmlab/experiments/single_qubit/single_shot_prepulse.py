@@ -4,9 +4,10 @@
 Sequence as v1: reset_and_sync, [active reset], [prepulse], measure_wrapper. data: I, Q = every shot and read of
 readout 0 in v1's flat order (shot by shot, reads within a shot), normalised by the readout length.
 
-Stubbed: a gate-based prepulse (gate_based=True, the default in configs/experiment_config.yml). v1 plays it with
-custom_pulse_with_preloaded_wfm (MM_rb_base's preloaded waveforms), which MMProgramV2 does not have yet: it raises
-NotImplementedError. A pulse-table prepulse (gate_based=False) plays through custom_pulse, as v1.
+A gate-based prepulse (gate_based=True, the default in configs/experiment_config.yml) is compiled by
+get_prepulse_creator and played with custom_pulse_with_preloaded_wfm, as v1 (MMProgramV2's port of it; its docstring
+lists what differs from v1, notably f0-g1 / 'man' rows, which v1 could not play). A pulse-table prepulse
+(gate_based=False) plays through custom_pulse, as v1.
 Deviations: v1's program is an MMRBAveragerProgram (MM_rb_base); here it is on MMProgramV2. v1 printed the gate-based
 pulse table.
 """
@@ -19,11 +20,6 @@ from mmlab.base import MMProgramV2
 
 class HistogramPrepulseProgram(MMProgramV2):
     def _initialize(self, cfg):
-        e = cfg.expt
-        if e.prepulse and e.gate_based:
-            raise NotImplementedError("gate-based prepulse: v1 plays it with custom_pulse_with_preloaded_wfm "
-                                      "(preloaded waveforms), not ported to MMProgramV2 yet; use gate_based=False "
-                                      "with a pulse table")
         self.MM_base_initialize()
 
     def _body(self, cfg):
@@ -32,7 +28,11 @@ class HistogramPrepulseProgram(MMProgramV2):
         if e.active_reset:
             self.active_reset(**MM_base.get_active_reset_params(cfg))
         if e.prepulse:
-            self.custom_pulse(cfg, e.pre_sweep_pulse, prefix="pre_")
+            if e.gate_based:
+                creator = self.get_prepulse_creator(e.pre_sweep_pulse)
+                self.custom_pulse_with_preloaded_wfm(cfg, creator.pulse, prefix="pre_gate_based_")
+            else:
+                self.custom_pulse(cfg, e.pre_sweep_pulse, prefix="pre_")
         self.measure_wrapper()
 
 

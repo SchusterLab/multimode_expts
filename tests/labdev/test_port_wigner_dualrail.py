@@ -121,12 +121,9 @@ def test_wigner_sigma_z_measure_runs_without_displacement(cfg):
     assert with_prefix(x.prog, "displace")
 
 
-def test_wigner_opt_ctrl_paths_stubbed(cfg):
+def test_wigner_iq_table_without_opt_pulse(cfg):
+    """The inline optimal-control paths themselves: tests/labdev/test_mmlab_waveforms.py."""
     from mmlab.experiments.qubit_cavity.single_mode_wigner_tomography import WignerTomography1ModeExperiment
-    x = make(cfg, WignerTomography1ModeExperiment, alpha_list=[[0.3, 0.0]], prepulse=False,
-             opt_pulse=[["opt_cont", "fock", "1"]], IQ_table={})
-    with pytest.raises(NotImplementedError, match="load_opt_ctrl_pulse"):
-        x.acquire()
     x = make(cfg, WignerTomography1ModeExperiment, alpha_list=[[0.3, 0.0]], prepulse=False, IQ_table={})
     with pytest.raises(ValueError, match="opt_pulse is not"):
         x.acquire()
@@ -170,9 +167,6 @@ def test_state_tomography(cfg):
     x.analyze()
     assert d["counts"]["Z"] == (REPS, 0)
     assert StateTomography1QExperiment.analyze is V1.analyze
-    x = make(cfg, StateTomography1QExperiment, opt_pulse=[["opt_cont", "fock", "1"]], IQ_table={})
-    with pytest.raises(NotImplementedError, match="load_opt_ctrl_pulse"):
-        x.acquire()
 
 
 # ---- dual-rail single shot ---------------------------------------------------------------------------------------

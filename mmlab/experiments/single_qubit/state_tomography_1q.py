@@ -6,8 +6,9 @@ or a pre-compiled 7-row table], [state-prep post-selection readout], [basis pi/2
 (default 90), Y -> at tomo_phases['Y'] (default 0), Z -> none], measure_wrapper. data['i0_<basis>'] is (reps, read_num)
 as v1's (reps * rounds, read_num) for rounds = 1.
 
-Stubbed: opt_pulse with IQ_table (inline optimal-control state prep, the closed-loop path) needs load_opt_ctrl_pulse and
-custom_pulse(waveform_preload=...): NotImplementedError. opt_pulse without IQ_table plays the canonical npz through
+opt_pulse with IQ_table (inline optimal-control state prep, the closed-loop path): the envelope is loaded in
+_initialize by the base load_opt_ctrl_pulse and played first in the state preparation by custom_pulse(waveform_preload=
+...), as v1 (scaling as v1: no normalisation, Q negated). opt_pulse without IQ_table plays the canonical npz through
 the base custom_pulse, as v1.
 
 Deviations from v1, and v1 behaviour kept although it looks wrong
@@ -37,9 +38,6 @@ class StateTomography1QProgram(MMProgramV2):
 
     def _initialize(self, cfg):
         e = cfg.expt
-        if e.get("opt_pulse") and e.get("IQ_table") is not None:
-            raise NotImplementedError("StateTomography1Q opt_pulse with IQ_table: the inline optimal-control envelope "
-                                      "needs load_opt_ctrl_pulse, not ported to tProc v2 yet")
         self.MM_base_initialize()
         prep = e.get("state_prep_seq", None)
         if prep:
@@ -49,6 +47,9 @@ class StateTomography1QProgram(MMProgramV2):
                 self.state_prep_pulse = [list(r) for r in prep]
         else:
             self.state_prep_pulse = None
+        self.waveforms_opt_ctrl = None
+        if e.get("opt_pulse") and e.get("IQ_table") is not None:
+            self.waveforms_opt_ctrl = self.load_opt_ctrl_pulse(pulse_conf=e.opt_pulse, IQ_table=e.IQ_table)
         basis = e.get("tomo_basis", "Z")
         phases = dict(DEFAULT_TOMO_PHASES)
         phases.update(e.get("tomo_phases", {}))
@@ -62,7 +63,8 @@ class StateTomography1QProgram(MMProgramV2):
         if e.get("active_reset", False):
             self.active_reset(**MM_base.get_active_reset_params(cfg))
         if e.get("opt_pulse"):
-            self.custom_pulse(cfg, self.get_prepulse_creator(e.opt_pulse).pulse.tolist(), prefix="opt_prep_")
+            self.custom_pulse(cfg, self.get_prepulse_creator(e.opt_pulse).pulse.tolist(), prefix="opt_prep_",
+                              waveform_preload=self.waveforms_opt_ctrl)
         if self.state_prep_pulse is not None:
             self.custom_pulse(cfg, self.state_prep_pulse, prefix="state_prep_")
         if e.get("state_prep_postselect", False):
