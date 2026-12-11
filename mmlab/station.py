@@ -31,6 +31,42 @@ INSTRUMENTS = {"coupler_flux": "yoko_coupler", "jpa_flux": "yoko_jpa", "jpa_pump
 V2_TPROC = "qick_processor"
 
 
+class BoardBusy(RuntimeError):
+    """Someone else is using the board (Dave 2026-12-11: labdev may use it "any time so long as nobody else is using
+    it")."""
+
+
+def check_board_free(spec: dict | None, timeout: float = 5.0, get=None) -> str:
+    """The setup description's `mm_busy_check: {job_server: URL}` (the multimode job server, e.g.
+    http://192.168.137.26:8000): refuse while its worker runs a job or jobs wait in its queue (GET /jobs/queue).
+    An unreachable server refuses too (it cannot say the board is free), unless `unreachable: allow`.
+    No `mm_busy_check` -> no check. Cannot see: someone on the board from a notebook outside the job server.
+    -> a one-line description of what was checked."""
+    if not spec:
+        return "no busy check configured (mm_busy_check)"
+    url = str(spec["job_server"]).rstrip("/") + "/jobs/queue"
+    if get is None:
+        import json as _json
+        import urllib.request
+
+        def get(u):
+            with urllib.request.urlopen(u, timeout=timeout) as r:
+                return _json.loads(r.read().decode())
+    try:
+        q = get(url)
+    except Exception as e:      # noqa: BLE001
+        if str(spec.get("unreachable", "refuse")).lower() == "allow":
+            return f"multimode job server not reachable ({e}); allowed by mm_busy_check.unreachable"
+        raise BoardBusy(f"cannot tell whether the board is free: the multimode job server {url} did not answer ({e})")
+    run = q.get("running_job")
+    if run:
+        raise BoardBusy(f"the multimode worker is running job {run.get('job_id')} ({run.get('experiment_class')}, "
+                        f"{run.get('user')}); labdev uses the board only when nobody else is")
+    if q.get("total_pending"):
+        raise BoardBusy(f"{q['total_pending']} multimode job(s) wait in the queue at {url}; labdev waits for them")
+    return f"multimode job server {url}: idle"
+
+
 class NotV2(RuntimeError):
     """The board runs a tProc v1 image: v2 programs cannot run on it."""
 
@@ -193,6 +229,11 @@ class LabdevStation:
         if tproc != V2_TPROC:
             raise NotV2(f"the board runs a tProc v1 image ({tproc}); v2 programs need the v2 image. This station does "
                         f"not load firmware: the image is switched by the people who share the board (docs/labdev/port.md)")
+        if not mock:
+            log = getattr(ctx, "log", None)
+            msg = check_board_free(dev.get("mm_busy_check"))
+            if callable(log):
+                log(msg)
         names = {**INSTRUMENTS, **(dev.get("mm_instruments") or {})}
         bench = ctx.instruments.inst
         sources = {}

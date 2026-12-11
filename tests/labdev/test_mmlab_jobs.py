@@ -147,3 +147,22 @@ def test_coupler_set_before_each_job_as_the_worker(tmp_path, monkeypatch):
         st.set_coupler_for({"coupler_current": 2.5e-3})
     with pytest.raises(ValueError, match="really high"):
         st.set_coupler_for({"coupler_current": 0.5})
+
+
+def test_board_busy_check():
+    """mm_busy_check: refuse while the multimode worker runs or has queued jobs, or its server does not answer."""
+    from mmlab.station import BoardBusy, check_board_free
+    spec = {"job_server": "http://192.168.137.26:8000"}
+    assert "no busy check" in check_board_free(None)
+    assert "idle" in check_board_free(spec, get=lambda u: {"running_job": None, "total_pending": 0})
+    with pytest.raises(BoardBusy, match="running job j1"):
+        check_board_free(spec, get=lambda u: {"running_job": {"job_id": "j1", "experiment_class": "X", "user": "a"},
+                                              "total_pending": 0})
+    with pytest.raises(BoardBusy, match="2 multimode job"):
+        check_board_free(spec, get=lambda u: {"running_job": None, "total_pending": 2})
+
+    def down(u):
+        raise OSError("connection refused")
+    with pytest.raises(BoardBusy, match="did not answer"):
+        check_board_free(spec, get=down)
+    assert "allowed" in check_board_free({**spec, "unreachable": "allow"}, get=down)
