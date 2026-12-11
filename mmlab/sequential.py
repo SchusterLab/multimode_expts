@@ -88,7 +88,8 @@ from .station import LabdevStation, _Missing  # noqa: E402
 
 EXP_PARAM_FILE = Path(__file__).resolve().parents[1] / "configs" / "experiment_config.yml"
 V1_JPA_CURRENT_MA = (-10.0, 10.0)        # v1 set_jpa_current
-V1_JPA_GAIN_DBM = (-15.0, -5.0)          # v1 set_jpa_gain
+V1_JPA_GAIN_DBM = (-15.0, -5.0)          # v1 set_jpa_gain; not applied here: the setup's max_power is the bound
+                                         # (Dave 2026-12-11: 0 dBm for now, then a sweep up from low power)
 TRUST = "no trust rule for sequential sweeps yet"
 
 
@@ -148,13 +149,12 @@ def check_currents(station, attr: str, role: str, amps, extra: tuple | None = No
 
 
 def check_powers(station, dbms, log=print) -> None:
-    """Refuse unless every pump power (dBm) is within v1's -15..-5 dBm and the setup's max_power. Writes nothing."""
+    """Refuse unless every pump power (dBm) is a number at or below the setup's max_power, which the setup must give
+    (v1's -15..-5 dBm is not used: Dave 2026-12-11, the bound comes from what the HEMT can take). Writes nothing."""
     dbms = [float(p) for p in dbms]
-    lo, hi = V1_JPA_GAIN_DBM
-    bad = [p for p in dbms if not lo <= p <= hi]
+    bad = [p for p in dbms if p != p]
     if bad:
-        raise SweepRefused(f"JPA pump: {len(bad)} of {len(dbms)} powers outside v1's bound {lo:g} .. {hi:g} dBm "
-                           f"(e.g. {bad[0]:g} dBm); nothing was written")
+        raise SweepRefused("JPA pump: a power is not a number; nothing was written")
     src = station.jpa_pump
     if isinstance(src, _Missing):
         raise SweepRefused("JPA pump: this setup has no such source (mm_instruments); nothing was written")
@@ -165,7 +165,9 @@ def check_powers(station, dbms, log=print) -> None:
         log("JPA pump: mock source without a labdev driver, setup limits not checked")
         return
     top = getattr(inst, "max_power", None)
-    bad = [p for p in dbms if top is not None and p > top]
+    if top is None:
+        raise SweepRefused(f"JPA pump ({src.name}): the setup gives no limits: {{max_power: dBm}}; nothing was written")
+    bad = [p for p in dbms if p > top]
     if bad:
         raise SweepRefused(f"JPA pump ({src.name}): the sweep reaches {max(bad):g} dBm, above this setup's max_power "
                            f"{top:g} dBm; nothing was written")
@@ -245,9 +247,8 @@ class _OnStation:
         _set_flux(self.station.yoko_jpa, jpa_current * 1e-3)
 
     def set_jpa_gain(self, jpa_gain):
-        """v1: dBm, -15..-5 dBm; here station.jpa_pump: power first, then output on (v1: the other way round)."""
-        if not (V1_JPA_GAIN_DBM[0] <= jpa_gain <= V1_JPA_GAIN_DBM[1]):
-            raise ValueError("jpa_gain must be between -15 and -5 dBm.")
+        """v1: dBm, -15..-5 dBm; here up to the setup's max_power on station.jpa_pump: power first, then output on
+        (v1: the other way round)."""
         check_powers(self.station, [jpa_gain], log=self.log)
         p = self.station.jpa_pump
         p.open_device()

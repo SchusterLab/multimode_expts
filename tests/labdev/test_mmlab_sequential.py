@@ -203,7 +203,7 @@ def test_jpa_gain_current_sweep_end_to_end(dev, drivers, tmp_path):
 @pytest.mark.parametrize("sweep,match", [
     (dict(jpa_current_start=8.0, jpa_current_stop=12.0, jpa_current_step=1.0), "outside v1's bound"),   # v1: +-10 mA
     (dict(jpa_current_start=-5.0, jpa_current_stop=-4.0, jpa_current_step=0.5,
-          jpa_gain_start=-8, jpa_gain_stop=-3, jpa_gain_step=1), "outside v1's bound -15 .. -5 dBm"),
+          jpa_gain_start=-8, jpa_gain_stop=-3, jpa_gain_step=1), "above this setup.s max_power"),
 ])
 def test_jpa_sweep_out_of_limits_refused_before_any_write(dev, drivers, tmp_path, sweep, match):
     from mmlab.sequential import SweepRefused
