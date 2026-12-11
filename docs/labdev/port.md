@@ -141,7 +141,9 @@ preparation, `get_parity_str`, swaps, reset bookkeeping). Those that emitted v1 
 4. The qsim/MBR family. Done offline: `qsim_base` (QsimProgram / QsimRProgram / QsimExperiment, v1 hook order kept),
    `play_parity_pulse`, the Floquet chevron, `floquet_train.FloquetProgram` (phases written at run time per pulse,
    `MMProgramV2.pulse_with_phase`; software and hardware cycle loops), `mbr_ramsey` (MBRRamseyProgram, MBRJobExperiment,
-   `encoder_pads_us` from the compiled v2 programs), `mmlab/floquet_timing.py`. Next: fock_population, dark_mode_*,
-   floquet_displacement_kerr, the MBR job programs (TimeTrace / StarkCal / Ortho); the small `core_pulses`
-   subclasses; storage_swap_phase_cal and sideband_stark_shift_cal (rewrite: they set v1 registers); then dual rail.
+   `encoder_pads_us` from the compiled v2 programs), `mmlab/floquet_timing.py`. MBR job experiments (TimeTrace, OrthoColumn, StarkCal, storage swap
+   phase cal, sideband Stark shift cal) and the v2 `mbr_campaign` planner; Fock population (plain, heralded, sequential,
+   disorder ensemble), dark mode encoding / scramble, Floquet displacement Kerr. Next: HeraldedConfusionMatrixExperiment
+   (the heralded AGP notebooks' readout calibration), fock_population_2d / sequential_ensemble, dark_mode_t1, the small
+   `core_pulses` subclasses; then dual rail.
 5. On the device, in a v2 slot, the measurements above.
