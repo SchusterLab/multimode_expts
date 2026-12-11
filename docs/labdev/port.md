@@ -110,7 +110,14 @@ preparation, `get_parity_str`, swaps, reset bookkeeping). Those that emitted v1 
 3. Feedback latency: the shortest `feedback_margin_us` for which active reset still works; then fix the default.
 4. Multiparity readout: the second pi/2's phase is chosen at run time by copying a waveform-memory entry
    (`read_wmem`/`write_wmem`) after the first read; check it against v1 on the device.
-5. Nyquist zones and filters on the lines whose generator moved sampling rate (v1 gens 4, 5 at 6881.28 Msps; v2 at
+5. Floquet: (a) `pulse_with_phase` (phase written into the waveform registers before the port write) gives the
+   intended phases; (b) calibrate `mmlab/floquet_timing.py`'s cost model (assumed 10 ns per instruction, +20 ns per
+   taken jump; qick 0.2.450 publishes no timing); (c) THE FLOQUET CYCLE IS LONGER on v2 (+3.0% at sync 1, +3.2% at
+   sync 2, +1.0% at sync 10 on the pinned config: v1's 53.5 ns slot is 21.36 v2 ticks), so per-cycle quantities
+   (couplings from pi_frac and the cycle time, StarkCal's phase per cycle) must be re-measured; v2 jobs record
+   `prog.floquet_cycle_us` (experiments/floquet_timing.py knows only v1 clocks).
+6. Whether the tProc runs ahead into the next shot as on v1 (AveragerProgramV2's end-of-shot `wait_auto`, final_wait).
+7. Nyquist zones and filters on the lines whose generator moved sampling rate (v1 gens 4, 5 at 6881.28 Msps; v2 at
    6389.76 Msps): the readout DAC (31) is one of them.
 
 ## Hardware questions (only a person can answer)
@@ -131,7 +138,9 @@ preparation, `get_parity_str`, swaps, reset bookkeeping). Those that emitted v1 
 3. labdev (done, sim only): station, job entries, BF5 setup description with the peripherals (QICK box, two Yokogawa GS200, the
    SignalCore JPA pump, the fridge from the fleet monitor). Sim runs only until the board questions are settled.
 4. The qsim/MBR family. Done offline: `qsim_base` (QsimProgram / QsimRProgram / QsimExperiment, v1 hook order kept),
-   `play_parity_pulse`, the Floquet chevron. Next: `floquet_train.FloquetProgram` (Floquet cycles as tProc loops with
-   per-cycle phase steps), on which MBR ramsey/orthogonality, fock_population and dark_mode build; then the small
-   `core_pulses` subclasses; then dual rail and the rest in order of use.
+   `play_parity_pulse`, the Floquet chevron, `floquet_train.FloquetProgram` (phases written at run time per pulse,
+   `MMProgramV2.pulse_with_phase`; software and hardware cycle loops), `mbr_ramsey` (MBRRamseyProgram, MBRJobExperiment,
+   `encoder_pads_us` from the compiled v2 programs), `mmlab/floquet_timing.py`. Next: fock_population, dark_mode_*,
+   floquet_displacement_kerr, the MBR job programs (TimeTrace / StarkCal / Ortho); the small `core_pulses`
+   subclasses; storage_swap_phase_cal and sideband_stark_shift_cal (rewrite: they set v1 registers); then dual rail.
 5. On the device, in a v2 slot, the measurements above.

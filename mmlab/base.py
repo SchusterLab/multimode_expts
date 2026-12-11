@@ -22,9 +22,10 @@ cycles (what acquire() normalises by and the feedback threshold is scaled by, as
 from __future__ import annotations
 
 import itertools
+from numbers import Integral
 
 import numpy as np
-from qick.asm_v2 import AveragerProgramV2, QickSweep1D
+from qick.asm_v2 import AsmInst, AveragerProgramV2, Pulse, QickSweep1D, ReadWmem, StandardGenManager, WriteReg
 from qick.helpers import gauss as _qick_gauss
 
 from slab import AttrDict
@@ -34,6 +35,36 @@ from . import hw as HW
 
 GAUSS = ("gaussian", "gauss", "g")
 FLAT_TOP = ("flat_top", "f")
+
+
+def int32(raw: int) -> int:
+    """A 32-bit register value (0 .. 2**32-1, e.g. deg2reg) as the signed literal the tProc v2 assembler takes."""
+    raw = int(raw) % 2 ** 32
+    return raw - 2 ** 32 if raw >= 2 ** 31 else raw
+
+
+class PhasePulse(Pulse):
+    """qick's Pulse macro (same timeline bookkeeping), but each waveform is sent from the waveform registers with its
+    phase field replaced at run time: per waveform `REG_WR r_wave <- wmem[w]`, `REG_WR w_phase <- phase`, `WPORT_WR
+    port <- r_wave`. `phase` is a raw 32-bit phase register value (int) or the name of a data register holding one.
+    The declared pulse in waveform memory is not changed."""
+
+    def expand(self, prog):
+        insts = []
+        tproc_ch = prog.soccfg['gens'][self.ch]['tproc_ch']
+        t_reg = self.t_regs['t']
+        imm_time = isinstance(t_reg, Integral)
+        if not imm_time:
+            insts.append(self.set_timereg(prog, "t"))
+        src = int32(self.phase) if isinstance(self.phase, Integral) else self.phase
+        for wave in prog.pulses[self.name].get_wavenames():
+            insts.append(ReadWmem(name=wave))
+            insts.append(WriteReg(dst="w_phase", src=src))
+            inst = {'CMD': 'WPORT_WR', 'DST': str(tproc_ch), 'SRC': 'r_wave'}
+            if imm_time:
+                inst['TIME'] = '@' + str(t_reg)
+            insts.append(AsmInst(inst=inst, addr_inc=1))
+        return insts
 
 
 class MMProgramV2(AveragerProgramV2, MM_base):
@@ -275,6 +306,19 @@ class MMProgramV2(AveragerProgramV2, MM_base):
         self._readout(q)
         self._conditional_pi_ge(self._name(register_label), q)
         self.delay_auto(float(self.cfg.device.readout.relax_delay[q]) if final_sync else self.FEEDBACK_WAIT_FIN_US)
+
+    def pulse_with_phase(self, ch: int, name: str, phase, t=0):
+        """Play the declared pulse `name` with its phase set at run time (PhasePulse): `phase` is a raw phase register
+        value (as self.deg2reg gives, wraps mod 2**32) or the name of a data register (add_reg) holding one. This is
+        v1's "write the phase register, then pulse": one declared pulse (one waveform-memory entry) serves any number
+        of phases. Costs 3 instructions per waveform (arb/const 1, flat_top 3) instead of 1."""
+        if not isinstance(self._gen_mgrs[ch], StandardGenManager):
+            raise RuntimeError(f"pulse_with_phase needs a standard (non-multiplexed) generator; gen {ch} is "
+                               f"{type(self._gen_mgrs[ch]).__name__}")
+        if not isinstance(phase, (Integral, str)):
+            raise TypeError("phase must be a raw register value (int, e.g. self.deg2reg(deg, gen_ch=ch)) or a "
+                            "register name")
+        self.append_macro(PhasePulse(ch=ch, name=name, t=t, tag=None, phase=phase))
 
     def _qubit_pulse_copy(self, base: str, phase: float) -> str:
         """A copy of one of the standard qubit pulses (initialize_waveforms) at another phase, declared once."""
