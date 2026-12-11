@@ -69,13 +69,14 @@ def split_data(data: dict) -> tuple[dict, dict]:
     return arrays, scalars
 
 
-def figure_png(expt) -> bytes | None:
+def figure_png(expt, fit: bool = True) -> bytes | None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     plt.close("all")
     try:
-        expt.display()
+        import inspect
+        expt.display(**({"fit": fit} if "fit" in inspect.signature(expt.display).parameters else {}))
     except Exception as err:   # noqa: BLE001  (a display that fails must not lose the data)
         print(f"display failed: {err!r}")
         return None
@@ -119,9 +120,9 @@ def run(ctx, experiment: str, expt: dict | str | None = None, analyze: bool = Tr
     arrays, scalars = split_data(e.data)
     trusted = getattr(cls, "trusted", None)
     result = dict(scalars, ok=bool(trusted(e)) if callable(trusted) else False,
-                  _trust="experiment rule" if callable(trusted) else "no trust rule for this experiment yet",
-                  _updated=[k for k, _ in updates])
+                  trust="experiment rule" if callable(trusted) else "no trust rule for this experiment yet",
+                  updated=[k for k, _ in updates])
     name = cls.__name__.removesuffix("Experiment")
     ctx.save(name, arrays, result, cfg=dict(expt=e.cfg.expt, v2_wiring=station.hardware_cfg.get("_v2_report")),
-             title=f"{name} (mmlab, tProc v2)", figure=figure_png(e))
+             title=f"{name} (mmlab, tProc v2)", figure=figure_png(e, fit=analyze))
     return result

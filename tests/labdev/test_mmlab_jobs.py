@@ -61,9 +61,10 @@ def test_amplitude_rabi_job(dev):
     result = jobs.run(ctx, "single_qubit.amplitude_rabi:AmplitudeRabiExperiment", expt, analyze=False,
                       postprocess="tests.labdev.test_mmlab_jobs:bump_pi_gain")
     (run,) = ctx.saved
+    assert run["figure"] and run["figure"][:4] == b"\x89PNG", "display() of the inherited v1 class made no figure"
     assert run["name"] == "AmplitudeRabi" and run["data"]["avgi"].shape == (21,)
     assert np.allclose(run["data"]["xpts"][[0, -1]], [0, 4000])
-    assert result["ok"] is False and "no trust rule" in result["_trust"]
+    assert result["ok"] is False and "no trust rule" in result["trust"]
     assert ctx.params == [("", "mm.hardware.device.qubit.pulses.pi_ge.gain", [1234])]
     assert run["cfg"]["v2_wiring"]["source"] == "setup description"
 

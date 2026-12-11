@@ -81,7 +81,8 @@ def main():
         c = db.connect()
         run = c.execute("SELECT code, experiment, result, ok, data_path, env FROM runs ORDER BY id DESC LIMIT 1").fetchone()
         assert run is not None, f"no run stored; engine log:\n{(tmp / 'engine.log').read_text()[-3000:]}"
-        print("run", run["code"], run["experiment"], "ok", run["ok"], run["result"].get("_trust"))
+        print("run", run["code"], run["experiment"], "ok", run["ok"], run["result"].get("trust"))
+        assert "display failed" not in out, out
         import h5py
         with h5py.File(run["data_path"]) as f:
             print("arrays", {k: f[k].shape for k in f})
