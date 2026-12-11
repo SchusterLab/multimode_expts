@@ -42,3 +42,15 @@ JPA pump, and `job_repos: [SchusterLab/multimode_expts]`.
   `labdev submit bf5 mmlab.autocal:autocal --wait ladder=readout,qubit`,
   `... steps=qubit.ge_spec,qubit.ge_ramsey`, `... ladder=qubit start_at=qubit.ge_amprabi stop_at=qubit.t1_ge`,
   `... overrides='{"*": {"reps": 50}}'` (merged over the steps' arguments). Same function: `mmlab.jobs:autocal`.
+
+## Engine qick 0.2.450 against the board's v2 qick 0.2.418
+
+The board's v2 side runs qick 0.2.418 (`/home/xilinx/qick-v2`); the engine runs 0.2.450. Over Pyro the program is
+compiled on the engine and the board's `QickSoc` executes the calls. Checked offline (2026-12-11) by comparing the two
+versions' server-side method signatures with every `soc.*` call the 0.2.450 client makes (qick_asm.py, asm_v2.py):
+all exist in 0.2.418 with the same arguments, except `set_mixer_freq(..., fullscale=)` (0.2.450 only), which the
+client calls only for generators declared with `mixer_freq` (none in mmlab: the BF5 v2 generators are full-speed
+`axis_signal_gen_v6`), and `clear_interrupts` (not called by the client). The 0.2.450 client parses the board's
+0.2.418 description (`configs/soccfg_snapshot_v2.json`, which every mmlab test uses). So no board upgrade is needed
+to start; the first job on the board is the real test. Upgrading the board's v2 library to 0.2.450 would mean a new
+entry in `tools/board/qick_daemon.py` beside the old one (reversible).
