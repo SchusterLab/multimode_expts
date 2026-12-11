@@ -91,10 +91,11 @@ LIVE_PERIOD_S = 0.5
 
 
 class MMProgramV2(AveragerProgramV2, MM_base):
-    # Feedback timing (v1: wait_after_readout 0.10 us, wait_fin 2.0 us). The v2 readout-to-branch latency is not yet
-    # measured on the BF5 image: settle and margin can be set per job (cfg.expt.feedback_settle_us / _margin_us).
-    FEEDBACK_SETTLE_US = 0.10
-    FEEDBACK_MARGIN_US = 0.10
+    # Feedback timing (v1: wait_after_readout 0.10 us, wait_fin 2.0 us). Measured on BF5 (v2 image, 2026-12-11, active
+    # reset + herald, e kept): settle 0.05 us fails (52 %), 0.10 us partly (83-90 %), 0.15 and 0.20 us work (98-99 %,
+    # runs chg8d, cv8fy, c6g2j); the margin makes no difference. Per job: cfg.expt.feedback_settle_us / _margin_us.
+    FEEDBACK_SETTLE_US = 0.20
+    FEEDBACK_MARGIN_US = 0.0
     FEEDBACK_WAIT_FIN_US = 2.0
     CUSTOM_PULSE_SYNC = 0.01
 
