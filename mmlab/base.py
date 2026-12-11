@@ -261,7 +261,13 @@ class MMProgramV2(AveragerProgramV2, MM_base):
         self.res_ch, self.adc_ch = self._ch(self.res_chs[q]), self._ch(self.adc_chs[q])
         self.declare_gen(ch=self.res_ch, nqz=soc.dacs.readout.nyquist[q])
         self.declare_readout(ch=self.adc_ch, length=self.readout_length_us[q])
-        self.add_readoutconfig(ch=self.adc_ch, name="readout_cfg", freq=self.f_res_reg[q], gen_ch=self.res_ch)
+        # readout_phrst (trial, 2026-12-11): reset the readout generator's and the readout's DDS phases at every
+        # readout, so the IQ phase is the same after every bitstream load (without it the two free-running DDS keep
+        # the phase offset of the load: stable within a session, different after each switch, so the hardware
+        # branching threshold goes stale).
+        self.readout_phrst = bool(cfg.expt.get("readout_phrst", False))
+        self.add_readoutconfig(ch=self.adc_ch, name="readout_cfg", freq=self.f_res_reg[q], gen_ch=self.res_ch,
+                               **({"phrst": 1} if self.readout_phrst else {}))
         declared = {self.res_ch}
         for role in ("qubit", "manipulate_in", "sideband", "flux_low", "flux_high", "storage_in"):
             ch = self._ch(soc.dacs[role].ch)
@@ -273,7 +279,7 @@ class MMProgramV2(AveragerProgramV2, MM_base):
         self.initialize_waveforms()
         self.add_pulse(ch=self.res_ch, name="readout", ro_ch=self.adc_ch, style="const", freq=self.f_res_reg[q],
                        phase=cfg.device.readout.phase[q], gain=self.g(cfg.device.readout.gain[q], self.res_ch),
-                       length=self.readout_length_us[q])
+                       length=self.readout_length_us[q], **({"phrst": 1} if self.readout_phrst else {}))
         self.send_readoutconfig(ch=self.adc_ch, name="readout_cfg", t=0)
         self.parity_pulse = self.get_parity_str(1, return_pulse=True, second_phase=180)
         self.delay_auto(0.2)
@@ -304,6 +310,8 @@ class MMProgramV2(AveragerProgramV2, MM_base):
     # ---- measurement ---------------------------------------------------------------------------------------------
     def _readout(self, q: int = 0):
         """Play the readout tone and trigger the ADC at its offset, at the current reference time."""
+        if getattr(self, "readout_phrst", False):
+            self.send_readoutconfig(ch=self.adc_ch, name="readout_cfg", t=0)
         self.pulse(ch=self.res_ch, name="readout", t=0)
         self.trigger(ros=[self.adc_ch], t=self.trig_offset_us[q])
 
