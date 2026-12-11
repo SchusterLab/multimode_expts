@@ -133,3 +133,10 @@ def autocal(ctx, **params):
     """The autocal ladder as one job, one labdev run per step: mmlab.autocal.autocal (its docstring says how to submit)."""
     from .autocal import autocal as _autocal
     return _autocal(ctx, **params)
+
+
+def sequential(ctx, name: str, **params):
+    """A v1 sequential sweep (JPA current / gain, coupler current, RB depth) as one job: mmlab.sequential.sequential
+    (its docstring says how to submit, and which labdev runs it stores)."""
+    from .sequential import sequential as _sequential
+    return _sequential(ctx, name, **params)
