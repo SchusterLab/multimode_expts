@@ -143,7 +143,10 @@ preparation, `get_parity_str`, swaps, reset bookkeeping). Those that emitted v1 
    `MMProgramV2.pulse_with_phase`; software and hardware cycle loops), `mbr_ramsey` (MBRRamseyProgram, MBRJobExperiment,
    `encoder_pads_us` from the compiled v2 programs), `mmlab/floquet_timing.py`. MBR job experiments (TimeTrace, OrthoColumn, StarkCal, storage swap
    phase cal, sideband Stark shift cal) and the v2 `mbr_campaign` planner; Fock population (plain, heralded, sequential,
-   disorder ensemble), dark mode encoding / scramble, Floquet displacement Kerr. Next: HeraldedConfusionMatrixExperiment
-   (the heralded AGP notebooks' readout calibration), fock_population_2d / sequential_ensemble, dark_mode_t1, the small
+   disorder ensemble), dark mode encoding / scramble, Floquet displacement Kerr. The heralded AGP measurements:
+   HeraldedConfusionMatrixExperiment, the sequential confusion matrices (plain and heralded), the heralded sequential
+   population and disorder-ensemble jobs, fock_population_2d, dark_mode_t1, and v2 entry points of the AGP assembly
+   (`agp_ensemble`, `agp_sequential_ensemble`: v1's classes with `child_class` re-pointed to the v2 jobs);
+   tests/labdev/test_port_agp.py runs the heralded sequential ensemble flow on the mock. Next: the small
    `core_pulses` subclasses; then dual rail.
 5. On the device, in a v2 slot, the measurements above.

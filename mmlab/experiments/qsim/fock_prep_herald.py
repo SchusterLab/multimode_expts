@@ -2,14 +2,21 @@
 experiments/qsim/fock_prep_herald.py (the physics question and the data layout are in its docstring).
 
 Ported: FockPrepHeraldProgram (what the AGP notebooks run with prep_herald="end"; also the base of
-FockPopulationEnsembleProgram), HeraldedCalibrationProgram, FockPrepHeraldExperiment. _play_ladder and
+FockPopulationEnsembleProgram), HeraldedCalibrationProgram, FockPrepHeraldExperiment, HeraldedConfusionMatrixExperiment
+(the heralded AGP notebooks' readout calibration). _play_ladder and
 HeraldedCalibrationProgram._prepare_occupation are v1's, borrowed unchanged (they call prep_man_fock_state,
 _play_gate_list, post_selection_measure and active_reset, which the v2 base provides with v1's arguments). The module
 helpers (HERALD_MODES, RESET_PARAMS, ladders, prep_lanes, shot_labels, select, labels_from_h5) are v1's.
 
-Not ported: HeraldedConfusionMatrixExperiment (its v1 parent, MultiParityConfusionMatrixExperiment, has its own
-acquire, which builds v1 programs). FockPrepHeraldProgram runs under the v2 FockPopulationExperiment as in v1
-(`program=FockPrepHeraldProgram`).
+FockPrepHeraldProgram runs under the v2 FockPopulationExperiment as in v1 (`program=FockPrepHeraldProgram`).
+
+HeraldedConfusionMatrixExperiment: v1's class is a base class here, so its sweep_axes (occupations [n, 0, ...], n =
+0..3), shape_data (xpts = prepared number), analyze (the v1 MultiParityConfusionMatrixExperiment matrix from the kept
+shots, plus multiparity_confusion_matrix_shot_counts) and display are v1's. Only acquire is new: v1's checks and
+config writes, copied (prepulse False, postpulse True, ro_stor 0, floquet_cycle 0, multiparity_confusion_matrix None;
+readout 'multiparity', cond_sec_phase -90, phase_second_pulse 180 and prep_herald 'end' required), then the v2
+QsimExperiment sweep (v1 called the v1 QsimExperiment.acquire by name, which builds v1 programs). It does not use a v2
+MultiParityConfusionMatrixExperiment: it never called that class's acquire, only its analyze and display.
 
 Deviations from v1: a herald readout is the v2 post_selection_measure (readout, wait for the data, 2 us); a reset is
 the v2 active_reset (feedback timing of docs/labdev/port.md: settle 0.10 us, margin 0.10 us). The readout count per
@@ -28,6 +35,7 @@ from experiments.qsim.fock_prep_herald import (  # noqa: F401  (v1's helpers are
     select,
     shot_labels,
 )
+from experiments.qsim.qsim_base import saved_readout_mode
 from mmlab.experiments.qsim.fock_population import FockPopulationProgram
 from mmlab.experiments.qsim.qsim_base import QsimExperiment
 
@@ -69,3 +77,26 @@ class FockPrepHeraldExperiment(QsimExperiment, _v1.FockPrepHeraldExperiment):
     """v1's (read mode swept over ro_stors, herald analysis and display) with the v2 acquire."""
 
     default_program = FockPrepHeraldProgram
+
+
+class HeraldedConfusionMatrixExperiment(QsimExperiment, _v1.HeraldedConfusionMatrixExperiment):
+    """v1's heralded multiparity confusion matrix (one job, Fock 0..3 in M1) with the v2 acquire."""
+
+    default_program = HeraldedCalibrationProgram
+
+    def acquire(self, progress=False, debug=False):
+        """v1's checks and settings (copied from v1 HeraldedConfusionMatrixExperiment.acquire), then the v2 sweep."""
+        expt = self.cfg.expt
+        if saved_readout_mode(expt) != "multiparity":
+            raise ValueError("HeraldedConfusionMatrixExperiment requires readout='multiparity'")
+        if expt.get("cond_sec_phase", 90) != -90 or expt.get("phase_second_pulse", 180) != 180:
+            raise ValueError("HeraldedConfusionMatrixExperiment requires cond_sec_phase=-90 "
+                             "and phase_second_pulse=180 for n = b0 + 2*b1")
+        if expt.get("prep_herald", "none") != "end":
+            raise ValueError("HeraldedConfusionMatrixExperiment requires prep_herald='end'")
+        expt.prepulse = False
+        expt.postpulse = True
+        expt.ro_stor = 0
+        expt.floquet_cycle = 0
+        expt.multiparity_confusion_matrix = None
+        return QsimExperiment.acquire(self, progress=progress, debug=debug)
