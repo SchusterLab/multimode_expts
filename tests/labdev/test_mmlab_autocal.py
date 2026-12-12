@@ -1,6 +1,8 @@
 """mmlab.autocal: the autocal ladder as a labdev job on a fake ctx and the v2 mock soc (backend sim)."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -103,19 +105,26 @@ def test_select_steps_and_overrides():
 
 # ------------------------------------------------------------------------------------------------ the job
 def test_zero_data_stops_cleanly(dev):  # noqa: F811
-    """Mock zeros: the resonator scan is report-only (passes), the single shot cannot calibrate -> the ladder stops
-    there; both steps are labdev runs, nothing is written back, the job is done but not ok."""
+    """Mock zeros: the single shot cannot calibrate (an error) -> supervise retries it once, then the ladder stops
+    there; both tries are labdev runs, nothing is written back, the job is done but not ok."""
     ctx = Ctx(dev)
     out = jobs.autocal(ctx, ladder="readout,qubit", overrides='{"*": {"reps": 10}}')
-    assert [s["name"] for s in ctx.saved] == ["autocal.readout.res_spec", "autocal.readout.single_shot"]
-    res, ss = ctx.saved
-    assert res["result"]["ok"] is True and res["data"]["avgi"].shape == (250,) and res["figure"][:4] == b"\x89PNG"
-    assert res["cfg"]["port"] == "mmlab.experiments.single_qubit.resonator_spectroscopy:ResonatorSpectroscopyExperiment"
+    assert [s["name"] for s in ctx.saved] == ["autocal.readout.single_shot"] * 2
+    ss = ctx.saved[0]
     assert ss["result"]["ok"] is False and ss["result"]["reason"]
+    assert ss["cfg"]["port"] == "mmlab.experiments.single_qubit.single_shot:HistogramExperiment"
     assert ctx.params == []
     assert out["ok"] is False and out["error"].startswith("stopped at readout.single_shot")
-    assert [s["ok"] for s in out["steps"]] == [True, False] and out["steps"][0]["run"] == "run1"
-    assert out["n_planned"] == 13 and ctx.progressed[-1] == (2, 13)
+    assert [r["action"] for r in out["recoveries"]] == ["retry after a job error", "stop"]
+    assert [s["ok"] for s in out["steps"]] == [False, False] and out["steps"][0]["run"] == "run1"
+    assert out["n_planned"] == 12 and ctx.progressed[-1] == (2, 13)
+
+
+def test_zero_data_no_recovery(dev):  # noqa: F811
+    ctx = Ctx(dev)
+    out = jobs.autocal(ctx, ladder="readout", overrides='{"*": {"reps": 10}}', recover="false")
+    assert [s["name"] for s in ctx.saved] == ["autocal.readout.single_shot"] and out["recoveries"] == []
+    assert out["ok"] is False and out["error"].startswith("stopped at readout.single_shot")
 
 
 def test_readout_and_qubit_ge_ladder(dev):  # noqa: F811
@@ -124,31 +133,29 @@ def test_readout_and_qubit_ge_ladder(dev):  # noqa: F811
     st0 = LabdevStation.offline()
     f_ge = float(st0.hardware_cfg.device.qubit.f_ge[0])
     xpts = f_ge - 50 + 0.1 * np.arange(1000)
-    st = station_with(toy((250, None),                                # readout.res_spec: zeros, one acquisition per point
-                          blob((-20.0, 0.0)), blob((12.0, 0.0), seed=3),  # readout.single_shot: g, e
+    st = station_with(toy(blob((-20.0, 0.0)), blob((12.0, 0.0), seed=3),  # readout.single_shot: g, e
                           line(xpts, f_ge + 3.0),                     # qubit.ge_spec
                           noise()))                                   # qubit.ge_ramsey
     ctx = Ctx(dev)
-    out = autocal.autocal(ctx, ladder="readout,qubit", stop_at="qubit.ge_amprabi", station=st,
+    out = autocal.autocal(ctx, ladder="readout,qubit", stop_at="qubit.ge_amprabi", station=st, recover=False,
                           overrides={"*": {"reps": 20}, "readout.single_shot": {"reps": 2000}})
     names = [s["name"] for s in ctx.saved]
-    assert names == ["autocal.readout.res_spec", "autocal.readout.single_shot", "autocal.qubit.ge_spec",
-                     "autocal.qubit.ge_ramsey"], out
+    assert names == ["autocal.readout.single_shot", "autocal.qubit.ge_spec", "autocal.qubit.ge_ramsey"], out
     ok = [s["result"]["ok"] for s in ctx.saved]
-    assert ok == [True, True, True, False], [s["result"].get("reason") for s in ctx.saved]
+    assert ok == [True, True, False], [s["result"].get("reason") for s in ctx.saved]
     assert out["ok"] is False and "qubit.ge_ramsey" in out["error"]
 
     params = {k: (v, run) for _, k, v, run in ctx.params}
     v, run = params["mm.hardware.device.qubit.f_ge"]
-    assert run == "run3" and v[0] == pytest.approx(f_ge + 3.0, abs=0.1)
+    assert run == "run2" and v[0] == pytest.approx(f_ge + 3.0, abs=0.1)
     assert all(t == "" for t, *_ in ctx.params)
     ro = [k for k, (_, run) in params.items() if k.startswith("mm.hardware.device.readout.")]
-    assert ro and all(params[k][1] == "run2" for k in ro), params
+    assert ro and all(params[k][1] == "run1" for k in ro), params
     assert "mm.hardware.device.readout.threshold" in ro
     # the failed step wrote nothing; the in-memory station holds the passed values only
-    assert not any(run == "run4" for _, _, _, run in ctx.params)
-    assert out["steps"][2]["updated"] == ["mm.hardware.device.qubit.f_ge"]
-    assert ctx.saved[2]["result"]["changes"][0]["label"] == "qubit f_ge" and ctx.saved[2]["figure"][:4] == b"\x89PNG"
+    assert not any(run == "run3" for _, _, _, run in ctx.params)
+    assert out["steps"][1]["updated"] == ["mm.hardware.device.qubit.f_ge"]
+    assert ctx.saved[1]["result"]["changes"][0]["label"] == "qubit f_ge" and ctx.saved[1]["figure"][:4] == b"\x89PNG"
 
 
 def test_dataset_write_back(dev, monkeypatch):  # noqa: F811
@@ -187,9 +194,92 @@ def test_unported_step_stops_the_ladder(dev, monkeypatch):  # noqa: F811
     ])]
     monkeypatch.setattr(autocal, "default_phases", lambda station, **k: phases)
     ctx = Ctx(dev)
-    out = autocal.autocal(ctx, ladder="qubit")
+    out = autocal.autocal(ctx, ladder="qubit", recover=False)
     assert out["unported"] == ["single_qubit.nowhere.NoSuchPortExperiment"]
     assert [s["name"] for s in ctx.saved] == ["autocal.qubit.res", "autocal.qubit.new"]
     bad = ctx.saved[1]["result"]
     assert bad["ok"] is False and "UnportedExperiment" in bad["reason"] and "NoSuchPortExperiment" in bad["reason"]
     assert out["ok"] is False and "NoSuchPortExperiment" in out["error"]
+
+
+# ------------------------------------------------------------------------------------------------ the 12-10 night plan
+def test_storage_modes():
+    assert autocal.storage_modes(4) == [4]
+    assert autocal.storage_modes("4,5,6,7") == [4, 5, 6, 7]
+    assert autocal.storage_modes("[4, 6]") == [4, 6]
+    assert autocal.storage_modes([5, "7"]) == [5, 7]
+
+
+def test_night_plan_phases_all_ported():
+    """ladder=all ladder_top=3 storage_mode=4,5,6,7 is the v1 plan_b: every phase in order, M1-S4..S7, the
+    Floquet steps of each mode and the 12 ordered pairs x (coarse, fine), the walk n=3; every class has a port."""
+    st = LabdevStation.offline()
+    phases = autocal.select(autocal.build_phases(st, ladder_top=3, storage_mode="4,5,6,7"), ladder="all")
+    names = [p.name for p in phases]
+    assert names[:5] == ["readout", "qubit", "ladder", "manipulate", "storage"]
+    assert names[-2:] == ["floquet", "acceptance"] and names.count("storage") == 4
+    steps = [s.name for p in phases for s in p.steps]
+    assert any(s.startswith("ladder.f2-g3.") for s in steps)
+    for m in (4, 5, 6, 7):
+        assert f"storage.M1-S{m}.converged" in steps and f"floquet.M1-S{m}.ea_gain_fine" in steps
+    assert len([s for s in steps if s.startswith("floquet.phase_")]) == 24
+    assert steps[-2:] == ["acceptance.readout_calibration", "acceptance.walk_n3"]
+    status = autocal.port_status(phases)
+    assert not [p for p in status if "error" in p], [p for p in status if "error" in p]
+    stark = [p for p in status if p["expt"].endswith("SidebandStarkAmplificationProgram")]
+    assert len(stark) == 24 and stark[0]["port"].startswith("mmlab.experiments.qsim.sideband_stark:")
+    # select / overrides keep the program of a Floquet phase-matrix step
+    one = autocal.select(autocal.build_phases(st, storage_mode=[4, 5]), ladder="floquet",
+                         steps="floquet.phase_coarse.*", overrides={"*": {"reps": 3}})
+    assert [s.program for s in one[0].steps] == ["qsim.sideband_stark.SidebandStarkAmplificationProgram"] * 2
+
+
+def _forced(monkeypatch):
+    """Every step's check passes: what runs is the real cfg, compiled and acquired on the mock soc."""
+    from experiments.autocal._core import Outcome
+    real = autocal.build_phases
+
+    def forced(station, **k):
+        out = []
+        for p in real(station, **k):
+            steps = []
+            for s in p.steps:
+                n = replace(s, evaluate=lambda st, e, kw: Outcome(ok=True))
+                if hasattr(s, "program"):
+                    n.program = s.program
+                steps.append(n)
+            out.append(replace(p, steps=steps))
+        return out
+    monkeypatch.setattr(autocal, "build_phases", forced)
+
+
+def test_floquet_and_acceptance_run_on_mock(dev, monkeypatch):  # noqa: F811
+    """One mode's Floquet error amplification, one phase-matrix pair (the Stark program port, passed as ExptProgram)
+    and the acceptance phase build, compile and acquire on the v2 mock soc (checks forced to pass)."""
+    _forced(monkeypatch)
+    ctx = Ctx(dev)
+    out = autocal.autocal(ctx, ladder="floquet,acceptance", storage_mode="4,5", station=LabdevStation.offline(),
+                          steps="floquet.M1-S4.*,floquet.phase_coarse.S4<-S5,acceptance.*",
+                          overrides='{"*": {"reps": 2, "rounds": 1}}')
+    assert out["ok"] is True, out
+    assert out["n_steps"] == 7 and out["unported"] == []
+    by = {s["name"]: s for s in ctx.saved}
+    assert by["autocal.floquet.phase_coarse.S4<-S5"]["cfg"]["port"].endswith(":SidebandStarkAmplificationExperiment")
+    assert by["autocal.acceptance.walk_n3"]["data"]
+
+
+def test_supervise_skips_a_storage_mode(dev, monkeypatch):  # noqa: F811
+    """A storage mode whose check fails with no rule left is skipped (values kept); the next mode runs."""
+    from experiments.autocal._core import Outcome
+    bad = lambda s, e, kw: Outcome(ok=False, info=dict(reason="change above its limit"))
+    good = lambda s, e, kw: Outcome(ok=True)
+    phases = [Phase("storage", [Step("storage.M1-S4.spec", None, {}, lambda s: {}, bad),
+                                Step("storage.M1-S4.converged", None, {}, lambda s: {}, good),
+                                Step("storage.M1-S5.spec", None, {}, lambda s: {}, good)])]
+    monkeypatch.setattr(autocal, "build_phases", lambda station, **k: phases)
+    ctx = Ctx(dev)
+    out = autocal.autocal(ctx, ladder="storage", station=LabdevStation.offline())
+    assert out["ok"] is True, out
+    assert [s["step"] for s in out["steps"]] == ["storage.M1-S4.spec", "storage.M1-S5.spec"]
+    assert out["skipped"][0]["step"] == "storage.M1-S4.spec"
+    assert out["recoveries"][0]["action"].startswith("skip to storage.M1-S5.spec")

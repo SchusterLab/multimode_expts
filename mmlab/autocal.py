@@ -6,13 +6,24 @@
         overrides='{"*": {"reps": 50}}'
 
 (`mmlab.jobs:autocal` is the same function.) Parameters:
-  ladder     phases to run, comma separated, in ladder order: readout, qubit, ladder, manipulate, storage, or `all`
-             (default readout,qubit);
+  ladder     phases to run, comma separated, in ladder order: readout, qubit, ladder, manipulate, storage, floquet,
+             acceptance, or `all` (default readout,qubit);
   steps      step names or patterns (`qubit.ge_*`), comma separated: only these steps of the phases, in ladder order;
   start_at, stop_at   the first and last step to run (AutocalRun.run);
   overrides  JSON {step name or pattern: {kwarg: value}}: merged over the step's run-time arguments (e.g. fewer reps on
              the simulator); `*` matches every step;
-  coupler_A, ladder_top, storage_mode, ladder_bare_frame: as experiments.autocal.default_phases / AutocalRun.
+  coupler_A, ladder_top, ladder_frame: as experiments.autocal.default_phases / AutocalRun;
+  storage_mode  one storage mode or a list (`4,5,6,7`): the M1-Sj swaps of `storage`, and the modes of `floquet`
+             (pi/40 swaps and the phase matrix of every ordered pair) and `acceptance` (readout calibration, then the
+             walk from [walk_n, 0, ..]); walk_n (default 3);
+  recover    true (default): run through experiments.autocal.supervise, with its recovery rules (wider scan, more
+             reps, recentre, one retry after a job error, the fine scans again after a convergence failure) and its
+             skip of a storage / Floquet mode that has no rule left (the mode keeps its values); false: plain
+             AutocalRun.run, stop at the first failed check.
+
+The v1 night plan of 2026-12-10 (measurement_notebooks/guan/20261210_autocal_night.py, Part B) is
+`ladder=all ladder_top=3 storage_mode=4,5,6,7`: readout, qubit, ladder to |3>, manipulate, M1-S4..S7, Floquet S4..S7
+with the 12-pair phase matrix, the walk n=3. Run it one node at a time (ladder=<phase>, start_at / stop_at).
 
 What is reused unchanged from experiments/autocal: the Step tables, the order, the run loop (AutocalRun.run: checks,
 the recentre retry, the stop at the first failed check), every evaluate() and its checks, the preprocessors, and the v1
@@ -48,8 +59,8 @@ matplotlib.use("Agg")
 
 import numpy as np  # noqa: E402
 
-from experiments.autocal import _core, default_phases  # noqa: E402
-from experiments.autocal._core import AutocalRun, AutocalStop, Phase, default_pre, generic_seconds  # noqa: E402
+from experiments.autocal import _core, _floquet, _walk, default_phases  # noqa: E402
+from experiments.autocal._core import AutocalRun, AutocalStop, Phase, default_pre, generic_seconds, supervise  # noqa: E402
 from experiments.characterization_runner import CharacterizationRunner  # noqa: E402
 from experiments.sweep_runner import SweepRunner  # noqa: E402
 from slab import AttrDict  # noqa: E402
@@ -58,7 +69,7 @@ from . import jobs  # noqa: E402
 from .station import LabdevStation  # noqa: E402
 
 PORTS = "mmlab.experiments"
-PHASES = ("readout", "qubit", "ladder", "manipulate", "storage")
+PHASES = ("readout", "qubit", "ladder", "manipulate", "storage", "floquet", "acceptance")
 DATASETS = (("ds_storage", "mm.storage_swap_csv"), ("ds_floquet", "mm.floquet_swap_csv"))
 
 
@@ -138,11 +149,14 @@ def port_status(phases) -> list[dict]:
         for st in ph.steps:
             if st.expt is None:
                 continue
-            try:
-                c = port_class(st.expt)
-                out.append(dict(step=st.name, expt=st.expt, port=f"{c.__module__}:{c.__name__}"))
-            except UnportedExperiment as err:
-                out.append(dict(step=st.name, expt=st.expt, error=str(err)))
+            for spec in (st.expt, getattr(st, "program", None)):
+                if spec is None:
+                    continue
+                try:
+                    c = port_class(spec)
+                    out.append(dict(step=st.name, expt=spec, port=f"{c.__module__}:{c.__name__}"))
+                except UnportedExperiment as err:
+                    out.append(dict(step=st.name, expt=spec, error=str(err)))
     return out
 
 
@@ -181,7 +195,10 @@ def select(phases, ladder="readout,qubit", steps=None, overrides=None) -> list:
                     extra.update(kv)
             if not extra:
                 return st
-            return replace(st, kwargs=lambda s, f=st.kwargs, x=extra: {**f(s), **x})
+            new = replace(st, kwargs=lambda s, f=st.kwargs, x=extra: {**f(s), **x})
+            if hasattr(st, "program"):                   # a plain attribute (autocal._floquet), not a field
+                new.program = st.program
+            return new
         phases = [replace(p, steps=[patched(s) for s in p.steps]) for p in phases]
     return phases
 
@@ -221,12 +238,15 @@ class LabdevAutocal(AutocalRun):
         cls = port_class(step.expt)
         pre = step.preprocessor or default_pre
         defaults = AttrDict(dict(step.defaults))
+        prog = getattr(step, "program", None)            # QsimExperiment steps name their program (autocal._floquet)
+        extra = dict(ExptProgram=port_class(prog)) if prog else {}
         if step.sweep:
             r = SweepRunner(station=self.station, ExptClass=cls, default_expt_cfg=defaults, sweep_param=step.sweep,
-                            preprocessor=pre, postprocessor=None, live_plot=False, job_client=None, use_queue=False)
+                            preprocessor=pre, postprocessor=None, live_plot=False, job_client=None, use_queue=False,
+                            **extra)
         else:
             r = CharacterizationRunner(station=self.station, ExptClass=cls, default_expt_cfg=defaults, preprocessor=pre,
-                                       postprocessor=None, job_client=None, use_queue=False, show=False)
+                                       postprocessor=None, job_client=None, use_queue=False, show=False, **extra)
         return _LocalRunner(r, self, step, cls)
 
     def snapshot(self, phase, stopped_at=None):
@@ -241,7 +261,8 @@ class LabdevAutocal(AutocalRun):
     def run(self, phases=None, start_at=None, stop_at=None):
         from slab.experiment import Experiment
         Experiment._active_station = self.station          # the v1 runners' Experiments take `im` from it
-        self._total = len([1 for _, st in self.steps(phases, start_at, stop_at)])
+        # supervise calls run() again after a recovery: the total is what is stored so far plus what is left
+        self._total = self._stored + len([1 for _, st in self.steps(phases, start_at, stop_at)])
         return super().run(phases, start_at, stop_at)
 
     # ---- labdev: a run per step, values back
@@ -333,13 +354,15 @@ def _plain(v):
 
 # ------------------------------------------------------------------------------------------------ job entry
 def autocal(ctx, ladder: str = "readout,qubit", steps: str = "", start_at: str = "", stop_at: str = "",
-            overrides: str | dict = "", coupler_A: float | None = None, ladder_top: int = 2, storage_mode: int = 4,
-            ladder_bare_frame: bool = False, station: LabdevStation | None = None) -> dict:
+            overrides: str | dict = "", coupler_A: float | None = None, ladder_top: int = 2,
+            storage_mode: int | str | list = 4, ladder_frame: str = "rest", walk_n: int = 3, recover: bool = True,
+            station: LabdevStation | None = None) -> dict:
     """Run the autocal ladder (or the named phases / steps) on the setup; see the module docstring.
-    Returns {ok, steps: [{step, ok, run, reason, updated}], updated, error (when stopped), unported}."""
+    Returns {ok, steps: [{step, ok, run, reason, updated}], updated, error (when stopped), unported, recoveries,
+    skipped}."""
     station = station or LabdevStation.from_ctx(ctx)
-    phases = default_phases(station, ladder_top=int(ladder_top), storage_mode=int(storage_mode),
-                            ladder_bare_frame=_bool(ladder_bare_frame))
+    phases = build_phases(station, ladder_top=ladder_top, storage_mode=storage_mode, ladder_frame=ladder_frame,
+                          walk_n=walk_n)
     phases = select(phases, ladder, steps, overrides)
     run = LabdevAutocal(ctx, station, phases, coupler_A=None if coupler_A in (None, "") else float(coupler_A))
     planned = [st.name for _, st in run.steps(None, start_at or None, stop_at or None)]
@@ -352,7 +375,10 @@ def autocal(ctx, ladder: str = "readout,qubit", steps: str = "", start_at: str =
         print(f"[autocal] not ported: {p['error']}")
     t0, error = time.time(), None
     try:
-        run.run(start_at=start_at or None, stop_at=stop_at or None)
+        if _bool(recover):
+            supervise(run, start_at=start_at or None, stop_at=stop_at or None)
+        else:
+            run.run(start_at=start_at or None, stop_at=stop_at or None)
     except AutocalStop as stop:
         error = f"stopped at {stop}"
     done = [dict(step=s["step"], ok=bool(s.get("ok")), run=s.get("labdev_run"),
@@ -361,10 +387,29 @@ def autocal(ctx, ladder: str = "readout,qubit", steps: str = "", start_at: str =
                  updated=s.get("updated", [])) for s in run.record["steps"]]
     out = dict(ok=error is None and bool(done), steps=done, n_steps=len(done), n_planned=len(planned),
                updated=run.updated, seconds=round(time.time() - t0, 1),
-               unported=[p["expt"] for p in unported], record=str(run.dir))
+               unported=[p["expt"] for p in unported], record=str(run.dir),
+               recoveries=_plain(run.record.get("recoveries", [])), skipped=_plain(run.record.get("skipped", [])))
     if error:
         out["error"] = error
     return out
+
+
+def storage_modes(v) -> list[int]:
+    """`4`, `"4,5,6,7"`, `[4, 5]` -> a list of storage mode numbers."""
+    if isinstance(v, (int, np.integer)):
+        return [int(v)]
+    if isinstance(v, str):
+        v = v.strip().strip("[]").split(",")
+    return [int(x) for x in v if str(x).strip()]
+
+
+def build_phases(station, ladder_top=2, storage_mode=4, ladder_frame="rest", walk_n=3) -> list:
+    """Every phase of the graph in order: experiments.autocal.default_phases (readout, qubit, ladder, manipulate,
+    storage), then floquet and acceptance on the same storage modes (as the 12-10 night plan, plan_b)."""
+    stors = storage_modes(storage_mode)
+    return (default_phases(station, ladder_top=int(ladder_top), storage_mode=stors if len(stors) > 1 else stors[0],
+                           ladder_frame=str(ladder_frame))
+            + _floquet.phases(stors=stors) + _walk.phases(stors=stors, n=int(walk_n)))
 
 
 def _bool(v) -> bool:

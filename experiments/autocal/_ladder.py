@@ -125,7 +125,13 @@ def amprabi_pre(station, defaults, **kw):
     pre, post = _qubit_rung_pulses(station, cfg.transition)
     cfg.pre_sweep_pulse, cfg.post_sweep_pulse = pre, post
     cfg.prepulse, cfg.postpulse = len(pre) > 0, len(post) > 0
+    # the default scan (50 + 74 x 450 = 33350) goes past the DAC full scale: v1 took it, the tProc v2 ports refuse it
+    if cfg.step > 0 and cfg.start + cfg.step * (cfg.expts - 1) > DAC_FULL_SCALE:
+        cfg.expts = int((DAC_FULL_SCALE - cfg.start) // cfg.step) + 1
     return cfg
+
+
+DAC_FULL_SCALE = 32766
 
 
 def erramp_pre(station, defaults, **kw):
