@@ -37,6 +37,7 @@ from experiments.characterization_runner import CharacterizationRunner
 from experiments.sweep_runner import SweepRunner
 
 SECONDS_PER_JOB = 25.0          # queue + compile + load overhead per job (measured ~15-40 s on pippin)
+GAIN_MAX = 32000                # DAC gain limit for widened amplitude scans
 SEQ_US = 30.0                   # pulse sequence + readout per shot, added to the relax delay
 
 
@@ -91,6 +92,7 @@ class Phase:
     name: str
     steps: list
     snapshot_storage: bool = False               # also save a man1_storage_swap version at the end
+    snapshot_floquet: bool = False               # also save a floquet_storage_swap version at the end
 
 
 class AutocalStop(RuntimeError):
@@ -145,7 +147,9 @@ class AutocalRun:
         self.dir.mkdir(parents=True)
         self.coupler_A = coupler_A
         self.record = dict(started=datetime.datetime.now().isoformat(timespec='seconds'), user=station.user,
-                           coupler_A=coupler_A, steps=[], snapshots=[])
+                           coupler_A=coupler_A, steps=[], snapshots=[], recoveries=[])
+        self._override = {}                      # step name -> Override for its next execution (see supervise)
+        self.deadline = None                     # datetime: run() stops before a step that starts after it
 
     # ------------------------------------------------------------------ planning
     def steps(self, phases=None, start_at=None, stop_at=None):
@@ -165,6 +169,9 @@ class AutocalRun:
     def build(self, step):
         """The run-time arguments and the cfg.expt the step would submit now (no job)."""
         kw = step.kwargs(self.station)
+        ov = self._override.get(step.name)
+        if ov is not None:
+            kw = ov.apply(self, step, kw)
         pre = step.preprocessor or default_pre
         sweep_kw = {k: kw[k] for k in ('sweep_start', 'sweep_stop', 'sweep_npts', 'batch') if k in kw}
         cfg = pre(self.station, AttrDict(dict(step.defaults)), **{k: v for k, v in kw.items() if k not in sweep_kw})
@@ -192,12 +199,15 @@ class AutocalRun:
     def _runner(self, step):
         cls = resolve(step.expt)
         pre = step.preprocessor or default_pre
+        prog = getattr(step, 'program', None)               # QsimExperiment steps name their program (see _floquet)
+        extra = dict(ExptProgram=resolve(prog)) if prog else {}
         if step.sweep:
             return SweepRunner(station=self.station, ExptClass=cls, default_expt_cfg=AttrDict(dict(step.defaults)),
                                sweep_param=step.sweep, preprocessor=pre, postprocessor=None, live_plot=False,
-                               job_client=self.client, use_queue=True)
+                               job_client=self.client, use_queue=True, **extra)
         return CharacterizationRunner(station=self.station, ExptClass=cls, default_expt_cfg=AttrDict(dict(step.defaults)),
-                                      preprocessor=pre, postprocessor=None, job_client=self.client, use_queue=True, show=False)
+                                      preprocessor=pre, postprocessor=None, job_client=self.client, use_queue=True, show=False,
+                                      **extra)
 
     def _save(self):
         self.dir.mkdir(parents=True, exist_ok=True)
@@ -231,6 +241,8 @@ class AutocalRun:
             ids['partial, stopped at'] = stopped_at
         if phase.snapshot_storage:
             ids['man1_storage_swap'] = self.station.snapshot_man1_storage_swap(update_main=False)
+        if phase.snapshot_floquet:
+            ids['floquet_storage_swap'] = self.station.snapshot_floquet_storage_swap(update_main=False)
         self.record['snapshots'].append(ids); self._save()
         print(f'  snapshot after {phase.name}: {ids}')
         return ids
@@ -251,11 +263,20 @@ class AutocalRun:
             self.station.hardware_cfg.hw.yoko_coupler.current = float(self.coupler_A)
         todo = self.steps(phases, start_at, stop_at)
         last_phase = None
-        for i, (ph, st) in enumerate(todo):
+        i = 0
+        while i < len(todo):
+            ph, st = todo[i]
             if last_phase is not None and ph is not last_phase:
                 self.snapshot(last_phase)
             last_phase = ph
-            rec = dict(phase=ph.name, step=st.name, source=st.source, time=datetime.datetime.now().isoformat(timespec='seconds'))
+            ov = self._override.get(st.name)
+            rec = dict(phase=ph.name, step=st.name, source=st.source + (f' [{ov.label}]' if ov else ''),
+                       time=datetime.datetime.now().isoformat(timespec='seconds'))
+            if self.deadline is not None and datetime.datetime.now() > self.deadline:
+                self.record['stopped'] = rec['time']; self.record['stop_reason'] = f'deadline {self.deadline} before {st.name}'
+                self._save(); print(f'[autocal] deadline passed before {st.name}')
+                self._snapshot_on_stop(ph, st)
+                raise AutocalStop(f'deadline before {st.name}')
             if (self.dir / 'STOP').exists():                 # stop between steps, keeping the passed values
                 self.record['stopped'] = rec['time']; self.record['stop_reason'] = f'STOP file before {st.name}'; self._save()
                 print(f'[autocal] STOP file found before {st.name}')
@@ -268,6 +289,8 @@ class AutocalRun:
                     out = st.evaluate(self.station, None, kw)
                 else:
                     kw = st.kwargs(self.station)
+                    if ov is not None:
+                        kw = ov.apply(self, st, kw); rec['override'] = ov.label
                     runner = self._runner(st)
                     expt = runner.execute(postprocess=False, log=self.log, **kw)
                     rec['jobs'] = list(runner.last_job_ids)
@@ -302,6 +325,7 @@ class AutocalRun:
                     for c in out.changes:                    # back to the values before the first scan
                         c.undo()
                 out = out2
+            self.last_outcome = out
             rec.update(ok=bool(out.ok), info=out.info, seconds=round(time.time() - t0, 1),
                        changes=[dict(label=c.label, old=c.old, new=c.new) for c in out.changes])
             rec['figure'] = self._figure(st.name, out)
@@ -317,10 +341,158 @@ class AutocalRun:
             if not out.ok:
                 self._snapshot_on_stop(ph, st)
                 raise AutocalStop(f"{st.name}: {out.info.get('reason')}")
+            if ov is not None:
+                self._override.pop(st.name, None)
+                if ov.repeat:                                # a widened scan passed: repeat at the normal settings
+                    print(f'[autocal] {st.name}: passed with {ov.label}; repeating at the normal settings')
+                    continue
+            i += 1
         if last_phase is not None:
             self.snapshot(last_phase)
         self.record['finished'] = datetime.datetime.now().isoformat(timespec='seconds'); self._save()
         return self.record
+
+
+@dataclass
+class Override:
+    """Changed run-time arguments for one execution of a step (a recovery). apply(run, step, kw) -> kw."""
+    label: str
+    apply: Callable
+    repeat: bool = False                         # after a pass, run the step again at its normal settings
+
+
+def _scan_cfg(run, step, kw):
+    pre = step.preprocessor or default_pre
+    return pre(run.station, AttrDict(dict(step.defaults)), **{k: v for k, v in kw.items()
+                                                               if k not in ('sweep_start', 'sweep_stop', 'sweep_npts', 'batch')})
+
+
+def widen(k):
+    """Scan k times wider, same number of points. Error amplification: about the same centre. Ramsey: k times the
+    detuning band (ramsey_freq x k, time step / k). Other scans (Rabi, T1, spectroscopy): step x k from the same start."""
+    def _apply(run, step, kw):
+        cfg = _scan_cfg(run, step, kw); kw = dict(kw)
+        if 'parameter_to_test' in cfg:
+            n = int(cfg.expts); c = float(cfg.start) + float(cfg.step) * (n - 1) / 2
+            st = float(cfg.step) * k
+            if cfg.parameter_to_test == 'gain':
+                st = max(1, int(round(st)))
+            kw.update(step=st, start=c - st * (n - 1) / 2 if cfg.parameter_to_test != 'gain' else int(round(c - st * (n - 1) / 2)))
+        elif 'ramsey_freq' in cfg:
+            kw['ramsey_freq'] = float(cfg.ramsey_freq) * k
+            key = 'step_size' if 'step_size' in cfg else 'step'
+            kw[key] = float(cfg[key]) / k
+        elif 'step' in cfg and 'start' in cfg:
+            st = cfg.step * k if isinstance(cfg.step, float) else max(1, int(round(cfg.step * k)))
+            if 'sigma_test' in cfg:                          # amplitude Rabi: gains stay below the DAC limit
+                st = min(st, int((GAIN_MAX - float(cfg.start)) / max(1, int(cfg.expts) - 1)))
+            kw['step'] = st
+        else:
+            raise ValueError(f'{step.name}: no scan to widen')
+        return kw
+    return _apply
+
+
+def more_reps(k):
+    def _apply(run, step, kw):
+        cfg = _scan_cfg(run, step, kw); kw = dict(kw); kw['reps'] = int(cfg.get('reps', 100)) * k
+        return kw
+    return _apply
+
+
+EDGE = ('center at the edge', 'not inside the scan', 'out of band', 'outside the scan', 'window end', 'not resolved by the scan')
+NOISE = ('low signal-to-noise', 'no fit', 'rows disagree', 'length rows fit', 'no product peak', 'fit does not describe the pattern')
+
+
+def recovery(run, rec, tries):
+    """The recovery for a failed step record, or None (stop). tries: {rule: count} of this step so far in this run;
+    each rule has its own count (12-11: the edge widening used the one try, so the noise rule could not run).
+    Rules (12-10, from the stops of the first 0.15 mA runs): a scan whose result is at or beyond its edge is widened
+    (x3, then x9) and repeated at its normal settings after a pass; a widened scan whose fit is poor but whose centre
+    is inside the scan gives that centre, and the step repeats at its normal settings, which make the real check
+    (once; 12-11 f0-g1: clear peak at 1986.11 MHz, a side lobe at 1986.6 MHz gave R^2 0.48); a noisy or failed fit
+    gets x3 reps (once); a convergence failure repeats the fine scans of its mode (once); a job error is retried
+    once. Everything else (a change above its limit, a check that needs a person, the STOP file, the deadline) stops
+    the run."""
+    reason = str(rec.get('info', {}).get('reason') or rec.get('error') or '')
+    name = rec['step']
+    n = lambda rule: tries.get(rule, 0)
+    if 'error' in rec:
+        return ('retry', Override('retry after a job error', lambda r, s, kw: kw), 'error') if n('error') < 1 else None
+    if name.endswith('.converged'):
+        return ('restart_at', name.rsplit('.', 1)[0] + '.ea_freq_fine', 'converged') if n('converged') < 1 else None
+    if any(e in reason for e in EDGE):
+        if n('edge') < 2:
+            k = 3 ** (n('edge') + 1)
+            return ('retry', Override(f'window x{k}', widen(k), repeat=True), 'edge')
+        return None
+    widened = str(rec.get('override', '')).startswith('window x')
+    if widened and any(e in reason for e in NOISE) and rec.get('changes') and n('locate') < 1:
+        return ('locate', None, 'locate')
+    if any(e in reason for e in NOISE) and n('noise') < 1:
+        return ('retry', Override('reps x3', more_reps(3)), 'noise')
+    return None
+
+
+SKIPPABLE = ('storage.', 'floquet.')            # a mode (or a phase pair) that fails is skipped, see supervise
+
+
+def _skip_target(run, name, phases=None):
+    """The first step after the group of `name`: the other steps of the same mode (name without its last part), or
+    only this step for a phase-matrix pair ('<-' in the name). None if nothing follows."""
+    names = [st.name for _, st in run.steps(phases)]
+    i = names.index(name)
+    if '<-' in name:
+        return names[i + 1] if i + 1 < len(names) else None
+    grp = name.rsplit('.', 1)[0]
+    rest = [n for n in names[i + 1:] if n.rsplit('.', 1)[0] != grp]
+    return rest[0] if rest else None
+
+
+def supervise(run, start_at=None, stop_at=None, deadline=None, max_recoveries=12, phases=None, skip=SKIPPABLE):
+    """run.run() with automatic recovery (see recovery()). Every decision is in run.record['recoveries'] and printed.
+    A step in `skip` (name prefixes) that has no rule left does not stop the run: its mode keeps the values it has
+    (stored, plus the steps that passed), is recorded in run.record['skipped'], and the run goes on with the next mode
+    (12-10: M1-S6 gain scans did not converge; the other modes do not depend on it). Returns the record; raises
+    AutocalStop when any other failure has no rule, or the deadline passed."""
+    run.deadline = deadline
+    tries, start = {}, start_at
+    while True:
+        try:
+            return run.run(phases=phases, start_at=start, stop_at=stop_at)
+        except AutocalStop as exc:
+            if not run.record['steps'] or 'deadline' in str(exc) or 'STOP file' in str(exc):
+                raise
+            rec = run.record['steps'][-1]
+            name = rec['step']
+            act = recovery(run, rec, tries.setdefault(name, {})) if len(run.record['recoveries']) < max_recoveries else None
+            nxt = _skip_target(run, name, phases) if act is None and name.startswith(tuple(skip)) else None
+            if act is None and nxt is not None:
+                run.record.setdefault('skipped', []).append(dict(step=name, reason=str(exc)))
+                run.record['recoveries'].append(dict(step=name, reason=str(exc), action=f'skip to {nxt} (values kept)',
+                                                     time=datetime.datetime.now().isoformat(timespec='seconds'))); run._save()
+                print(f'[supervise] {name}: no recovery -> skip to {nxt} (this mode keeps its values)')
+                start = nxt
+                continue
+            if act is None:
+                run.record['recoveries'].append(dict(step=name, reason=str(exc), action='stop')); run._save()
+                print(f'[supervise] {name}: no recovery -> stop ({exc})')
+                raise
+            kind, what, rule = act
+            tries[name][rule] = tries[name].get(rule, 0) + 1
+            if kind == 'retry':
+                run._override[name] = what; start = name; label = what.label
+            elif kind == 'locate':                      # take the centre of the widened scan; repeat at normal settings
+                run._override.pop(name, None)
+                for c in run.last_outcome.changes:
+                    c.set()
+                start = name
+                label = 'centre from the widened scan (' + ', '.join(f"{c.label} {_fmt(c.new)}" for c in run.last_outcome.changes) + '); repeat at normal settings'
+            else:
+                start = what; label = f'restart at {what}'
+            run.record['recoveries'].append(dict(step=name, reason=str(exc), action=label,
+                                                 time=datetime.datetime.now().isoformat(timespec='seconds'))); run._save()
+            print(f'[supervise] {name}: {exc} -> {label}')
 
 
 def _fmt(v):

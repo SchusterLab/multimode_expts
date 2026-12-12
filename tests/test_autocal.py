@@ -10,6 +10,7 @@ import pytest
 from fitting import fitting as fitter
 from experiments.autocal import AutocalRun, AutocalStop, Outcome, Phase, Step, _checks as chk
 from experiments.autocal._core import Change
+from job_server.runtime_paths import config_archive
 
 RNG = np.random.default_rng(0)
 
@@ -217,11 +218,44 @@ def test_photon0_seed_keeps_the_driven_frame_value_unless_far_from_the_bare_qubi
     assert [c.new for c in out.changes][:2] == [3561.52, 9449]      # frequency from the bare qubit; gain within 10 %: kept
 
 
-def test_ladder_rungs_skip_the_bare_frame_steps_by_default():
+def test_ladder_rungs_use_the_rest_frame_by_default():
+    """12-10: Ramsey (rest frame) + Rabi + gain error amplification; no frequency error amplification (driven frame)."""
     from experiments.autocal import _ladder
     names = [s.name for s in _ladder.rung_steps('g1-e1', {})]
-    assert names == ['ladder.g1-e1.seed', 'ladder.g1-e1.ea_pi_freq', 'ladder.g1-e1.ea_pi_gain']
-    assert 'ladder.g0-e0.ramsey' in [s.name for s in _ladder.rung_steps('g0-e0', {}, bare_frame=True)]
+    assert names == ['ladder.g1-e1.seed', 'ladder.g1-e1.ramsey', 'ladder.g1-e1.amprabi', 'ladder.g1-e1.ea_pi_gain']
+    g0 = [s.name for s in _ladder.rung_steps('g0-e0', {})]
+    assert 'ladder.g0-e0.ea_hpi_gain' in g0 and not any('freq' in n for n in g0)
+    driven = [s.name for s in _ladder.rung_steps('g1-e1', {}, frame='driven')]
+    assert driven == ['ladder.g1-e1.seed', 'ladder.g1-e1.ea_pi_freq', 'ladder.g1-e1.ea_pi_gain']
+
+
+def test_rest_frame_seeds_follow_the_qubit_and_chi():
+    from slab import AttrDict
+    from experiments.autocal import _ladder
+    rung = dict(frequency=[3566.0, 3570.0, 3570.0], gain=[9300, 9000, 9000], length=[0, 0, 0], sigma=[0.035] * 3)
+    cfg = AttrDict(dict(device=dict(qubit=dict(f_ge=[3563.03], f_ef=[3419.6], pulses=dict(pi_ge=dict(gain=[9263]))),
+                                    manipulate=dict(chi_ge=[-0.3175], chi_ef=[-0.2759]),
+                                    multiphoton=dict(pi={'gn-en': rung}, hpi={'gn-en': {k: list(v) for k, v in rung.items()}}))))
+    st = SimpleNamespace(hardware_cfg=cfg)
+    for c in _ladder._seed_rung('g0-e0', {}, 'rest')(st, None, {}).changes:
+        c.set()
+    assert rung['frequency'][0] == 3563.03 and rung['gain'][0] == 9300          # gain within 10 %: kept
+    assert cfg.device.multiphoton.hpi['gn-en']['frequency'][0] == 3563.03       # pi/2 on the pi frequency
+    for c in _ladder._seed_rung('g1-e1', {}, 'rest')(st, None, {}).changes:
+        c.set()
+    assert abs(rung['frequency'][1] - (3563.03 - 0.3175)) < 1e-9 and rung['gain'][1] == 9300
+    for c in _ladder._seed_rung('g2-e2', {}, 'rest')(st, None, {}).changes:
+        c.set()
+    assert abs(rung['frequency'][2] - (3563.03 - 2 * 0.3175)) < 1e-9
+
+
+def test_rung_ramsey_and_rabi_drive_the_rung_frequency(mock_station):
+    from experiments.autocal import _ladder
+    t = mock_station.hardware_cfg.device.multiphoton.pi['en-fn']
+    cfg = _ladder.ramsey_pre(mock_station, dict(_ladder.RAMSEY), transition='e1-f1')
+    assert cfg.user_defined_freq[:2] == [True, float(t['frequency'][1])] and cfg.user_defined_freq[2] == int(t['gain'][1]) // 2
+    cfg = _ladder.amprabi_pre(mock_station, dict(_ladder.AMPRABI), transition='e1-f1')
+    assert cfg.user_defined_freq == [True, float(t['frequency'][1])] and cfg.sigma_test == float(t['sigma'][1])
 
 
 def test_start_at_and_phase_filter(tmp_path):
@@ -236,7 +270,7 @@ def test_start_at_and_phase_filter(tmp_path):
 
 
 # ----------------------------------------------------------------------------------------- default plan on a mock station
-VERSIONS = Path(r'C:\python\multimode_expts\configs\versions')
+VERSIONS = config_archive()
 
 
 @pytest.fixture(scope='module')
@@ -263,7 +297,8 @@ def test_default_plan_builds_every_step_on_a_mock_station(mock_station, tmp_path
     run = AutocalRun(mock_station, None, default_phases(mock_station), out_dir=tmp_path)
     rows = run.budget(verbose=False)
     names = [r[1] for r in rows]
-    assert names[0] == 'readout.res_spec' and names[-1].startswith('storage.M1-S4')
+    assert names[0] == 'readout.single_shot' and names[-1].startswith('storage.M1-S4')   # res_spec: opt-in (12-10)
+    assert 'readout.res_spec' in [st.name for ph in default_phases(mock_station, res_spec=True) for st in ph.steps]
     assert {'ladder.f0-g1.chevron', 'ladder.f1-g2.ea_freq', 'manipulate.gain_to_alpha'} <= set(names)
     assert 0.5 < sum(r[2] for r in rows) / 3600 < 4
     for ph, st in run.steps():                               # every acquisition step keeps the coupler yoko ramp on
@@ -324,5 +359,139 @@ def test_gain_to_alpha_step_uses_the_flank_grid(mock_station, tmp_path):
     run = AutocalRun(mock_station, None, default_phases(mock_station), out_dir=tmp_path)
     st = next(st for ph in run.phases for st in ph.steps if st.name == 'manipulate.gain_to_alpha')
     kw, cfg, _ = run.build(st)
-    assert (cfg.start, cfg.step, cfg.expts, cfg.reps, cfg.rounds) == (0, 112, 41, 2000, 1)
+    # 12-10: the grid is set in alpha (0..1.15), so the gain step follows the current gain_to_alpha
+    from experiments.autocal._manipulate import G2A_MAX_ALPHA
+    g2a = float(mock_station.hardware_cfg.device.manipulate.gain_to_alpha[0])
+    assert (cfg.start, cfg.expts, cfg.reps, cfg.rounds) == (0, 41, 2000, 1)
+    assert abs(cfg.step * 40 * g2a / G2A_MAX_ALPHA - 1) < 0.02
     assert 6 < st.seconds(cfg, kw) / 60 < 8
+
+
+def test_supervise_widens_then_repeats_at_normal_settings(tmp_path):
+    """12-10 rule: a result at the scan edge -> window x3, and after a pass the step runs again at its normal settings."""
+    from experiments.autocal import supervise
+    calls = []
+
+    def ev(station, expt, kw):
+        calls.append(len(calls))
+        ok = len(calls) != 1                             # the first try fails at the edge, the others pass
+        return Outcome(ok=ok, info={} if ok else dict(reason='center at the edge'))
+    st = SimpleNamespace(user='test')
+    run = AutocalRun(st, None, [Phase('p', [Step('p.a', None, {}, lambda s: {}, ev), Step('p.b', None, {}, lambda s: {},
+                                                                                         lambda s, e, k: Outcome(ok=True))])],
+                     out_dir=tmp_path)
+    run.snapshot = lambda phase, stopped_at=None: None
+    rec = supervise(run)
+    assert 'finished' in rec and len(calls) == 3
+    assert [r['action'] for r in rec['recoveries']] == ['window x3']
+    assert [s['step'] for s in rec['steps']] == ['p.a', 'p.a', 'p.a', 'p.b']
+
+
+def test_supervise_stops_on_a_failure_without_a_rule(tmp_path):
+    from experiments.autocal import supervise
+    st = SimpleNamespace(user='test')
+    run = AutocalRun(st, None, [Phase('p', [Step('p.a', None, {}, lambda s: {},
+                                                 lambda s, e, k: Outcome(ok=False, info=dict(reason='change +5 larger than the limit')))])],
+                     out_dir=tmp_path)
+    run.snapshot = lambda phase, stopped_at=None: None
+    run._snapshot_on_stop = lambda ph, st_: None
+    with pytest.raises(AutocalStop):
+        supervise(run)
+    assert run.record['recoveries'][-1]['action'] == 'stop'
+
+
+def test_widen_keeps_the_centre_of_an_error_amplification_scan(tmp_path):
+    from experiments.autocal._core import widen
+    st = SimpleNamespace(user='test')
+    run = AutocalRun(st, None, [], out_dir=tmp_path)
+    step = Step('x', 'ErrorAmplificationExperiment', dict(parameter_to_test='frequency', start=99.0, step=0.04, expts=51),
+                lambda s: {}, None)
+    kw = widen(3)(run, step, {})
+    assert abs(kw['start'] + kw['step'] * 25 - 100.0) < 1e-9 and abs(kw['step'] - 0.12) < 1e-12
+    ram = Step('r', 'RamseyExperiment', dict(ramsey_freq=0.2, step_size=0.05, expts=75), lambda s: {}, None)
+    kw = widen(3)(run, ram, {})
+    assert abs(kw['ramsey_freq'] - 0.6) < 1e-12 and abs(kw['step_size'] - 0.05 / 3) < 1e-12
+
+
+def test_deadline_stops_before_the_next_step(tmp_path):
+    import datetime as dt
+    from experiments.autocal import supervise
+    st = SimpleNamespace(user='test')
+    run = AutocalRun(st, None, [Phase('p', [Step('p.a', None, {}, lambda s: {}, lambda s, e, k: Outcome(ok=True))])], out_dir=tmp_path)
+    run.snapshot = lambda phase, stopped_at=None: None
+    run._snapshot_on_stop = lambda ph, st_: None
+    with pytest.raises(AutocalStop, match='deadline'):
+        supervise(run, deadline=dt.datetime.now() - dt.timedelta(seconds=1))
+
+
+def test_sharp_peak_needs_dark_points_on_both_sides():
+    """12-10 M1-S6: the edge of the no-swap plateau at the scan end is not a swap peak."""
+    from experiments.autocal._storage import sharp_peak
+    y = np.zeros(121); y[:12] = np.linspace(1, 0.3, 12); y[60] = 0.9
+    c, i = sharp_peak(y)
+    assert i == 60 and c > 0.8
+    y[60] = 0.0
+    c, i = sharp_peak(y)
+    assert c < 0.5
+
+
+def test_supervise_skips_a_failed_storage_mode_and_goes_on(tmp_path):
+    from experiments.autocal import supervise
+    bad = lambda s, e, k: Outcome(ok=False, info=dict(reason='change +5 larger than the limit'))
+    good = lambda s, e, k: Outcome(ok=True)
+    st = SimpleNamespace(user='test')
+    steps = [Step('storage.M1-S6.a', None, {}, lambda s: {}, bad), Step('storage.M1-S6.b', None, {}, lambda s: {}, good),
+             Step('storage.M1-S7.a', None, {}, lambda s: {}, good)]
+    run = AutocalRun(st, None, [Phase('storage', steps)], out_dir=tmp_path)
+    run.snapshot = lambda phase, stopped_at=None: None
+    run._snapshot_on_stop = lambda ph, st_: None
+    rec = supervise(run)
+    assert 'finished' in rec and [s['step'] for s in rec['steps']] == ['storage.M1-S6.a', 'storage.M1-S7.a']
+    assert rec['skipped'][0]['step'] == 'storage.M1-S6.a'
+
+
+def test_recovery_counts_each_rule_on_its_own_and_locates_from_a_widened_scan():
+    """12-11 f0-g1: the edge widening used the one shared try, so the noisy widened scan stopped the run. Each rule
+    now has its own count, and a widened scan with a poor fit gives the centre for a repeat at normal settings."""
+    from experiments.autocal._core import recovery
+    noisy = dict(step='ladder.f0-g1.ea_freq', info=dict(reason='the fit does not describe the pattern (R^2 0.48 < 0.9)'),
+                 changes=[dict(label='pi f0-g1 frequency', old=1986.29, new=1986.11)])
+    assert recovery(None, dict(noisy, override='window x3'), {'edge': 1})[0] == 'locate'
+    assert recovery(None, dict(noisy, override='window x3'), {'edge': 1, 'locate': 1})[2] == 'noise'
+    assert recovery(None, noisy, {'edge': 1})[2] == 'noise'                 # not widened: more reps
+    assert recovery(None, noisy, {'edge': 2, 'noise': 1}) is None
+    edge = dict(step='x', info=dict(reason='center at the edge'))
+    assert recovery(None, edge, {'noise': 1})[1].label == 'window x3'
+    assert recovery(None, edge, {'edge': 2}) is None
+
+
+def test_supervise_locate_applies_the_widened_centre_and_repeats(tmp_path):
+    from experiments.autocal import supervise
+    from experiments.autocal._core import Change
+    box = {'f': 1986.29}
+    calls = []
+
+    class FakeRun:
+        def __init__(self):
+            self.record = dict(steps=[], recoveries=[]); self._override = {}; self.deadline = None
+        def steps(self, phases=None):
+            return [(None, SimpleNamespace(name='ladder.f0-g1.ea_freq'))]
+        def _save(self):
+            pass
+        def run(self, phases=None, start_at=None, stop_at=None):
+            calls.append(dict(start=start_at, override=self._override.get('ladder.f0-g1.ea_freq'), f=box['f']))
+            if len(calls) == 1:
+                self.record['steps'].append(dict(step='ladder.f0-g1.ea_freq', info=dict(reason='center at the edge')))
+                raise AutocalStop('edge')
+            if len(calls) == 2:
+                ch = Change('pi f0-g1 frequency', box['f'], 1986.11, lambda: box.update(f=1986.11))
+                self.last_outcome = Outcome(ok=False, changes=[ch])
+                self.record['steps'].append(dict(step='ladder.f0-g1.ea_freq', override='window x3',
+                                                 info=dict(reason='the fit does not describe the pattern (R^2 0.48)'),
+                                                 changes=[dict(label=ch.label, old=ch.old, new=ch.new)]))
+                raise AutocalStop('noisy')
+            return self.record
+    run = FakeRun()
+    supervise(run)
+    assert [r['action'][:6] for r in run.record['recoveries']] == ['window', 'centre']
+    assert calls[2]['override'] is None and abs(calls[2]['f'] - 1986.11) < 1e-9
