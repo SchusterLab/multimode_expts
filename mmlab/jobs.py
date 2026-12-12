@@ -131,6 +131,74 @@ def run(ctx, experiment: str, expt: dict | str | None = None, analyze: bool = Tr
     return result
 
 
+def _set_path(d: dict, path: str, value):
+    """Set expt[path] where path is dotted, with integer parts as list indices ('flux_drive.1')."""
+    parts = path.split(".")
+    for p in parts[:-1]:
+        d = d[int(p)] if isinstance(d, list) else d[p]
+    last = parts[-1]
+    if isinstance(d, list):
+        d[int(last)] = value
+    else:
+        d[last] = value
+
+
+def run_grid(ctx, experiment: str, expt: dict | str, key: str, values: list | str, gates: dict | str | None = None,
+             progress: bool = False):
+    """One experiment repeated over `values` of one expt entry (`key`, dotted, list indices allowed), in ONE job: no
+    per-job setup between rows (station, coupler ramp; ~30 s each). Each row is the experiment's own sweep (xpts);
+    the result is a 2D map avgi/avgq[len(values), len(xpts)], shown live row by row. Example, a storage chevron:
+    experiment=single_qubit.sideband_general:SidebandGeneralExperiment key=flux_drive.1 values=[868.2, 868.3, ...]
+    with the expt sweeping the swap length. `gates` {expt key: gate sequence} compiles gate sequences with the current
+    configuration into pulse tables (experiments.autocal._util.pulses), e.g. {"pre_sweep_pulse": "photon:1"} for the
+    M1 |1> preparation and {"post_sweep_pulse": "photon:1:last2"} for the e-f and f0-g1 pulses back (as autocal's
+    storage spectroscopy); any other value is used as the gate list itself."""
+    cls = experiment_class(experiment)
+    expt = json.loads(expt) if isinstance(expt, str) else dict(expt or {})
+    values = json.loads(values) if isinstance(values, str) else list(values)
+    station = LabdevStation.from_ctx(ctx)
+    gates = json.loads(gates) if isinstance(gates, str) else dict(gates or {})
+    if gates:
+        from experiments.autocal._util import prep_photon, pulses
+        for k, g in gates.items():
+            if isinstance(g, str) and g.startswith("photon:"):
+                parts = g.split(":")
+                seq = prep_photon(station, int(parts[1]), 1)
+                g = seq[-1:-3:-1] if len(parts) > 2 and parts[2] == "last2" else seq
+            expt[k] = pulses(station, g)
+    name = cls.__name__.removesuffix("Experiment")
+    rows_i, rows_q, xpts, stream = [], [], None, None
+    for k, v in enumerate(values):
+        cfg = deepcopy(expt)
+        _set_path(cfg, key, v)
+        e = make(station, cls, cfg)
+        if k == 0:
+            station.set_coupler_for(e.cfg.expt)
+        e.acquire(progress=progress)
+        x = np.asarray(e.data.get("xpts", np.arange(len(np.ravel(e.data["avgi"])))), float).ravel()
+        i = np.asarray(e.data["avgi"], float).ravel()[:x.size]
+        q = np.asarray(e.data["avgq"], float).ravel()[:x.size]
+        rows_i.append(i)
+        rows_q.append(q)
+        xpts = x
+        live = getattr(ctx, "live", None)
+        if live is not None:
+            try:
+                if stream is None:
+                    stream = live(f"{name} grid over {key}: I", kind="2d", yvals=[float(u) for u in values],
+                                  xlabel="sweep", ylabel=key)
+                stream.row(k, [float(u) for u in i], x=[float(u) for u in x])
+            except Exception:       # noqa: BLE001  (a preview must never stop the measurement)
+                live = None
+        if hasattr(ctx, "progress"):
+            ctx.progress(k + 1, len(values))
+    arrays = dict(xpts=xpts, values=np.asarray(values, float), avgi=np.asarray(rows_i), avgq=np.asarray(rows_q))
+    result = dict(key=key, n=len(values), ok=False, trust="grid: look at the map")
+    ctx.save(f"{name}Grid", arrays, result, cfg=dict(expt=expt, key=key, values=values),
+             title=f"{name} over {key} (mmlab, tProc v2)")
+    return result
+
+
 def autocal(ctx, **params):
     """The autocal ladder as one job, one labdev run per step: mmlab.autocal.autocal (its docstring says how to submit)."""
     from .autocal import autocal as _autocal
