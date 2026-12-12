@@ -29,7 +29,9 @@ Only the main checkout may start pieces: the worker runs the code of main.
 Firmware: the board daemon loads v1 or v2 (tools/board/README.md). The PC side must import the
 matching qick, and all checkouts import the one in C:/python/qick (pyproject: `../qick`), so
 `board fw` also checks out the matching qick commit there. The worker stays stopped while the
-board is on v2: it follows a board restart, so it would run our v1 programs on v2.
+board is on v2: it follows a board restart, so it would run our v1 programs on v2. `up` (also the
+boot autostart) and `restart worker` check this: they do not start the worker unless the board
+has FW=v1 and C:/python/qick is at v1 (labdev's v2l counts as not v1).
 Doc: docs/infra_boot.md.
 """
 
@@ -110,6 +112,20 @@ def board_service_state():
         return "ssh failed", ""
     lines = r.stdout.split()
     return (lines[0] if lines else "unknown"), (lines[1] if len(lines) > 1 else "")
+
+
+def worker_blocked():
+    """Why the worker must not start now, or None. It runs our v1 programs, so it needs v1 on the
+    board (`FW=v1` in /etc/default/qick-daemon) and v1 qick on the PC. Any other firmware (v2, or
+    labdev's v2l) or an unreadable board blocks it."""
+    service, fw = board_service_state()
+    if service == "ssh failed":
+        return "cannot read the board's firmware over `ssh rfsoc`"
+    if fw != "FW=v1":
+        return f"the board is on {fw.removeprefix('FW=') or 'unknown firmware'}, not v1"
+    if qick_fw() != "v1":
+        return f"C:/python/qick is at {qick_fw()}, not v1"
+    return None
 
 
 def check_board():
@@ -316,6 +332,9 @@ def up():
         if ok:
             print(f"  {piece} already up: {detail}")
             continue
+        if piece == "worker" and (why := worker_blocked()):
+            print(f"  worker not started: {why}. To run v1 jobs: uv run mm-infra board fw v1")
+            continue
         start_board() if piece == "board" else start_local(piece)
         wait_up(piece)
 
@@ -369,6 +388,8 @@ def main():
     elif args.cmd == "restart":
         if args.piece != "board":
             require_main_checkout()
+        if args.piece == "worker" and (why := worker_blocked()):
+            sys.exit(f"not starting the worker: {why}")
         stop(args.piece, args.force)
         if args.piece == "board":
             start_board()
