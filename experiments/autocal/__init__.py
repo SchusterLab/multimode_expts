@@ -17,13 +17,15 @@ copies its classes into the ``experiments`` namespace; it skips names that start
 import yaml
 
 from experiments.autocal import _ladder, _manipulate, _qubit, _storage
-from experiments.autocal._core import AutocalRun, AutocalStop, Change, Outcome, Phase, Step
+from experiments.autocal._core import AutocalRun, AutocalStop, Change, Outcome, Override, Phase, Step, supervise
 
 
-def default_phases(station, ladder_top=2, storage_mode=4, ladder_bare_frame=False, ladder_reference=None):
-    """readout, qubit, ladder (up to |ladder_top>), manipulate, storage (M1-S<storage_mode> swap).
-    ladder_reference: device.multiphoton table for the seed offsets of the upper rungs (see _ladder.phases)."""
-    return (_qubit.phases() + _ladder.phases(station, top=ladder_top, bare_frame=ladder_bare_frame, reference=ladder_reference)
+def default_phases(station, ladder_top=2, storage_mode=4, ladder_frame='rest', ladder_reference=None, res_spec=False):
+    """readout, qubit, ladder (up to |ladder_top>), manipulate, storage (M1-S<storage_mode> swap; an int or a list).
+    ladder_frame: 'rest' (Ramsey) or 'driven' (frequency error amplification) for the qubit rungs (see _ladder).
+    ladder_reference: device.multiphoton table for the seed offsets of the upper rungs (driven frame, see _ladder.phases).
+    res_spec: include the resonator spectroscopy (off: not routine, see _qubit.phases)."""
+    return (_qubit.phases(res_spec=res_spec) + _ladder.phases(station, top=ladder_top, frame=ladder_frame, reference=ladder_reference)
             + _manipulate.phases()
             + _storage.phases(mode=storage_mode))
 
@@ -40,4 +42,5 @@ def seed_sections(station, hardware_config_path, sections=('manipulate', 'multip
     return out
 
 
-__all__ = ['AutocalRun', 'AutocalStop', 'Change', 'Outcome', 'Phase', 'Step', 'default_phases', 'seed_sections']
+__all__ = ['AutocalRun', 'AutocalStop', 'Change', 'Outcome', 'Override', 'Phase', 'Step', 'default_phases', 'seed_sections',
+           'supervise']
