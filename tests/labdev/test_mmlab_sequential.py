@@ -273,3 +273,16 @@ def test_unknown_sweep_and_v1_names():
     assert "histogram_jpa_current_sweep" in NAMES
     with pytest.raises(ValueError, match="unknown sequential sweep"):
         jobs.sequential(None, "nope")
+
+
+def test_f0g1_spectroscopy_coupler_sweep_runs(dev, drivers, tmp_path):
+    """manipulate_spectroscopy_dc_flux_sweep (the f0g1-vs-coupler map): v1's relax_delay 1000 is a scalar, while the
+    v2 program reads device.readout.relax_delay[q]; every point must still build, run and store (bf5 job cq3bp failed
+    at the first point on this)."""
+    inst = drivers()
+    ctx = FakeCtx(dev, inst)
+    out = jobs.sequential(ctx, "manipulate_spectroscopy_dc_flux_sweep", station=station_for(ctx, tmp_path),
+                          flux_start=-0.2, flux_stop=0.2, flux_expts=2, start=1960, step=0.4, expts=3, reps=2)
+    assert out["n_runs"] == 2
+    assert [r["result"]["coupler_current_A"] for r in ctx.saved] == pytest.approx([-0.2e-3, 0.2e-3])
+    assert inst["yoko_coupler"].state["level"] == pytest.approx(0.32e-3)

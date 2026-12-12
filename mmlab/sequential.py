@@ -325,7 +325,7 @@ class histogram_sweep_class(_OnStation, v1c.histogram_sweep_class):  # noqa: N80
                 run_exp = build(self.station, self.experiment_class, self.experiment_name,
                                 self.loaded[self.experiment_name], self.path, self.prefix)
                 if hasattr(run_exp.cfg.expt, "active_reset") and run_exp.cfg.expt.active_reset:
-                    run_exp.cfg.device.readout.relax_delay = 5
+                    run_exp.cfg.device.readout.relax_delay = [5]   # v2 programs read relax_delay[q]
                 print("Waiting for %s us" % run_exp.cfg.device.readout.relax_delay)
                 run_exp.go(analyze=False, display=False, progress=False, save=False)
                 run_exp.data["jpa_current"] = jpa_current
@@ -556,7 +556,7 @@ class CouplerSweepRun(_OnStation):
     v1 order: map the sweep section onto the Experiment's (v1's try/except over the Experiment's keys), coupler to 0,
     then per current: expt.current (the swept value, in the sweep's unit) unless dc_flux_sweep, the coupler to it,
     the expt updates of that function, the Experiment port with save=True (one file per run, as v1), then the
-    coupler to where v1 leaves it (0.32 mA or 0). relax_delay as v1 wrote it (a scalar). The coupler is not reset
+    coupler to where v1 leaves it (0.32 mA or 0). relax_delay as v1 wrote it, as a one-element list (v2 reads [q]). The coupler is not reset
     on an error, as v1."""
 
     def __init__(self, station, name: str, path=None, prefix=None, exp_param_file=None, sink=None, log=print):
@@ -598,7 +598,7 @@ class CouplerSweepRun(_OnStation):
                 run_exp = build(self.station, sp.experiment_class, sp.experiment_name, e, self.path,
                                 self.prefix or sp.experiment_name)
                 if sp.relax_delay is not None:
-                    run_exp.cfg.device.readout.relax_delay = sp.relax_delay
+                    run_exp.cfg.device.readout.relax_delay = [sp.relax_delay]   # v2 programs read relax_delay[q]
                 run_exp.go(analyze=False, display=False, progress=False, save=True)
                 _store_point(self, run_exp, index, len(points), dict(coupler_current_A=amps), self.name)
         _set_flux(coupler, sp.end_A)
