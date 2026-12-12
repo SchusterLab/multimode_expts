@@ -93,3 +93,20 @@ def plot_image(x, y, z, xlabel='', ylabel='', vline=None):
             ax.axvline(vline, color='w', ls='--', lw=1.5)
         ax.set_xlabel(xlabel); ax.set_ylabel(ylabel)
     return _plot
+
+
+def ea_product(expt, d, state_fin):
+    """Error-amplification product and its Gaussian fit, without an isolated first-point spike.
+
+    On the v2 path the first point of a scan often reads high in every row (12-11/12: 8 of 16 sideband frequency
+    scans; 0.45 mA f1-g2 c6vc4: the fit took point 0 in 4 retries while the real peak sat at 1998.09 MHz). When the
+    product's maximum is point 0 and point 1 is below half of it (a real peak at the edge is wider than one point),
+    point 0 is dropped and the product fitted again. Returns x, prod, fit params, mask of the kept points."""
+    expt.analyze(data=d, state_fin=state_fin, periodic=False)
+    x, y, p = np.asarray(d['x_pts'], float), np.asarray(d['prod_avgi'], float), d['fit_avgi']
+    keep = np.ones(len(x), bool)
+    if len(y) > 5 and int(np.argmax(y)) == 0 and y[1] < 0.5 * y[0]:
+        keep[0] = False
+        x, y = x[keep], y[keep] / y[keep].max()
+        p, _ = fitter.fitgaussian(x, y, periodic=False)
+    return x, y, p, keep

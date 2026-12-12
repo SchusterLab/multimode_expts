@@ -23,7 +23,7 @@ import numpy as np
 from fitting import fitting as fitter
 from experiments.autocal import _checks as chk
 from experiments.autocal._core import Outcome, Phase, Step, default_pre
-from experiments.autocal._util import ds_item, fit_line, plot_fit, prep_photon, pulses
+from experiments.autocal._util import ds_item, ea_product, fit_line, plot_fit, prep_photon, pulses
 
 AVOID_YOKO = False
 MAN = 1
@@ -120,14 +120,13 @@ def _ea_eval(row, param, hist, fine):
     """Product-peak fit; for the frequency also the symmetry centre (coarse: fallback, fine: must agree in 3 steps)."""
     def _eval(station, expt, kw):
         d = expt.data
-        expt.analyze(data=d, state_fin='e', periodic=False)
-        x, prod, p = np.asarray(d['x_pts'], float), np.asarray(d['prod_avgi'], float), d['fit_avgi']
+        x, prod, p, keep = ea_product(expt, d, 'e')
         # R^2 floor 0.6 (ladder 0.9): the product of 7 rows at 50 reps has a noisy baseline (10-19: a clean fine peak,
         # symmetry centre 1.3 kHz from the fit, R^2 0.81); the frequency scans also need the symmetry centre to agree
         ok, info = chk.gaussian(x, prod, p, min_r2=0.6)
         val = float(p[2]); info['how'] = 'product'; recentre = bool(info.get('edge_only'))
         if param == 'frequency':
-            xs = sym_center(x, np.asarray(d['avgi'], float)); info['symmetry'] = xs; step = float(kw['step'])
+            xs = sym_center(x, np.asarray(d['avgi'], float)[:, keep]); info['symmetry'] = xs; step = float(kw['step'])
             agree = ok and abs(val - xs) <= 3 * step
             if not agree:
                 if fine:

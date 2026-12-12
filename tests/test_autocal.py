@@ -495,3 +495,40 @@ def test_supervise_locate_applies_the_widened_centre_and_repeats(tmp_path):
     supervise(run)
     assert [r['action'][:6] for r in run.record['recoveries']] == ['window', 'centre']
     assert calls[2]['override'] is None and abs(calls[2]['f'] - 1986.11) < 1e-9
+
+
+def _fake_ea(prod, x):
+    class E:
+        def analyze(self, data, state_fin, periodic):
+            from fitting import fitting as fitter
+            data['prod_avgi'] = prod / prod.max()
+            data['fit_avgi'], _ = fitter.fitgaussian(x, data['prod_avgi'], periodic=False)
+    return E(), {'x_pts': x}
+
+
+def test_ea_product_drops_isolated_first_point_spike():
+    """Known truth: a Gaussian at 1998.09 (sigma 0.015) plus a spike at point 0 twice its height (v2 first-point bump)."""
+    from experiments.autocal._util import ea_product
+    from fitting import fitting as fitter
+    x = np.linspace(1997.9, 1998.29, 50)
+    rng = np.random.default_rng(1)
+    prod = 0.5 * np.exp(-(x - 1998.09) ** 2 / (2 * 0.015 ** 2)) + 0.03 + 0.01 * rng.standard_normal(50)
+    prod[0] = 1.0
+    expt, d = _fake_ea(prod.copy(), x)
+    xs, y, p, keep = ea_product(expt, d, 'e')
+    assert not keep[0] and len(xs) == 49 and y.max() == 1
+    assert abs(p[2] - 1998.09) < 0.005
+    # without the guard the fit takes the spike (the defect seen on the device)
+    p0, _ = fitter.fitgaussian(x, prod / prod.max(), periodic=False)
+    assert abs(p0[2] - 1998.09) > 0.05
+
+
+def test_ea_product_keeps_real_edge_peak_and_clean_scans():
+    from experiments.autocal._util import ea_product
+    x = np.linspace(0, 1, 50)
+    edge = np.exp(-(x - 0.0) ** 2 / (2 * 0.05 ** 2)) + 0.02          # real peak at the edge: several points wide
+    _, _, _, keep = ea_product(*_fake_ea(edge, x), 'e')
+    assert keep.all()
+    mid = np.exp(-(x - 0.5) ** 2 / (2 * 0.05 ** 2)) + 0.02
+    xs, _, p, keep = ea_product(*_fake_ea(mid, x), 'e')
+    assert keep.all() and len(xs) == 50 and abs(p[2] - 0.5) < 0.01

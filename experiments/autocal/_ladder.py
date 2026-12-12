@@ -43,7 +43,7 @@ from fitting.fit_display_classes import ChevronFitting, LengthRabiFitting
 from experiments.autocal import _checks as chk
 from experiments.autocal._core import Outcome, Phase, Step, default_pre
 from experiments.autocal._qubit import ramsey_delta
-from experiments.autocal._util import ds_item, fit_line, item, plot_fit, plot_image, prep_photon, pulses
+from experiments.autocal._util import ds_item, ea_product, fit_line, item, plot_fit, plot_image, prep_photon, pulses
 
 AVOID_YOKO = False
 MAN = 1
@@ -158,10 +158,10 @@ def _ea_eval(tr, pulse, param, state_fin='g'):
     k, n = key_of(tr), int(tr[1])
 
     def _eval(station, expt, kw):
-        d = expt.data
-        expt.analyze(data=d, state_fin=state_fin, periodic=False)
-        x, y, p = np.asarray(d['x_pts'], float), np.asarray(d['prod_avgi'], float), d['fit_avgi']
+        x, y, p, keep = ea_product(expt, expt.data, state_fin)
         ok, info = chk.gaussian(x, y, p)
+        if not keep[0]:
+            info['first_point_dropped'] = True
         val = float(p[2]) if param == 'frequency' else int(round(p[2]))
         ch = [item(mp(station, pulse)[k][param], n, val, f'{pulse} {tr} {param}', cast=float if param == 'frequency' else int)]
         if tr[0] == 'f' and n == 0 and param == 'frequency':
