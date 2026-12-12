@@ -163,6 +163,22 @@ seed in labdev (pinned set of 2026-09-08) is stale and must be replaced.
   rate per gain. Not comparable until the coupler is at its calibrated current: the sideband lines' gain factor is
   still open.
 
+## Bring-up on labdev, 2026-12-11/12 (engine on pippin-meas; record: labdev notebook bf5)
+
+What was changed on the shared setup, all reversible (`labdev config log bf5`, `config move` to undo):
+- 2026-12-11: engine moved from DESKTOP-GONKTN3 to pippin-meas; both SC5511As now on pippin's USB, driven
+  through the vendor DLL (jpa_pump 10001E48, max_power 0 dBm, Dave; readout_lo 10003495, 8.8 GHz +13 dBm, not
+  written). JPA flux (.149): current mode, voltage limit 1 V (line reads 50 ohm), left at 0 mA.
+- 2026-12-11: JPA search without and with pump (8.049 GHz, -16..-2 dBm, +-10 mA): no resonance, no gain; set
+  aside (Dave). Runs cke7c, c8m3f, c5cgn, cz3f8, cy4f2, cm65c.
+- 2026-12-11: autocal readout (cd758) and qubit (cbw8r, cy5qj) on tProc v2 wrote the readout phase/threshold,
+  f_ge, ge/ef gains, T1s to configuration main; single shot F 0.951. f_ef set by hand to 3419.576 from a
+  0-20 us ef Ramsey (c8ea8): ef_spec at SNR 6.6 was 84 kHz low and ef_ramsey's 0-80 us window is long for
+  T2*_ef ~28 us.
+- 2026-12-11/12: ladder g0-e0, e0-f0 (c6vg2, c8whj): g0-e0 error amplification centres 330 kHz above the
+  Ramsey f_ge (3563.35 vs 3563.02) with either gain; e0-f0 agrees with its Ramsey. Being checked. f0g1 qspec
+  stopped at SNR 4.97 with the line at 1989.75 (v1 1986.22).
+
 ## To measure on the device before trusting v2 results (with the v2 image, Brad's mornings)
 
 1. Readout: time of flight (trigger offset in us), the readout phase and the threshold (`single_shot`); the dynamic
