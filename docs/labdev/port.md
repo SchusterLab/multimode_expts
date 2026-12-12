@@ -176,8 +176,21 @@ What was changed on the shared setup, all reversible (`labdev config log bf5`, `
   0-20 us ef Ramsey (c8ea8): ef_spec at SNR 6.6 was 84 kHz low and ef_ramsey's 0-80 us window is long for
   T2*_ef ~28 us.
 - 2026-12-11/12: ladder g0-e0, e0-f0 (c6vg2, c8whj): g0-e0 error amplification centres 330 kHz above the
-  Ramsey f_ge (3563.35 vs 3563.02) with either gain; e0-f0 agrees with its Ramsey. Being checked. f0g1 qspec
+  Ramsey f_ge (3563.35 vs 3563.02) with either gain; e0-f0 agrees with its Ramsey. f0g1 qspec
   stopped at SNR 4.97 with the line at 1989.75 (v1 1986.22).
+- 2026-12-12: g-e settled by two Ramseys (cyww8 at 3563.02 gives the set 0.500 MHz fringe, crra8 at 3563.35
+  gives 0.815): v2 error amplification reads g-e ~330 kHz high (g0-e0 and g1-e1), cause open; multiphoton
+  gn-en frequencies set by hand (g0-e0 3563.0197, g1-e1 3562.681). f0g1: weak-drive line 1989.78, at the
+  working gain 8000 1986.13 (v1 1986.22): the 3.6 MHz is the drive's own shift; swap 0.491 us (v1 0.504).
+  Ladder done to f1-g2 (c2mqj, c95a2) after scaling the photon-1..3 g-e/e-f gains by 0.745.
+- 2026-12-12: v2/v1 drive per line, measured: qubit 1.34, manipulate 1.41 (gain_to_alpha 0.000982 ->
+  0.001387, cng7g), M1-S4 flux swap 1.13 (gain 9034 -> 7966), f0g1 sideband 1.0. Use these to rescale the
+  remaining v1 gains (other storage modes, floquet swaps).
+- 2026-12-12: manipulate (c247a, cyhn2, cng7g): revival 1.342 us, parity freq 4992.517, active-reset single
+  shot F 0.986; cavity Ramsey needs displacement gain 500 on v2 (1500 gives |alpha| ~2, revival peaks).
+- 2026-12-12: storage M1-S4 (cp84v..csqh6): 868.35 MHz +-0.015 at gain 7966, pi 1.1505 us; the coarse step's
+  product-peak fit was wrong (868.14), its symmetry centre right; the fine frequency pattern has little
+  contrast on v2 (r2 0.08-0.5) while the gain pattern is clean. Open.
 
 ## To measure on the device before trusting v2 results (with the v2 image, Brad's mornings)
 
