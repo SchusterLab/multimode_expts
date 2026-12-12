@@ -717,9 +717,10 @@ def _phase_row(i, q) -> np.ndarray:
 
 
 def jpa_flux_spec(ctx, current_start: float, current_stop: float, current_step: float, expt: dict | str,
-                  end_current: float = 0.0, station: LabdevStation | None = None) -> dict:
+                  end_current: float = 0.0, pump_dbm: float | None = None, station: LabdevStation | None = None) -> dict:
     """The JPA's resonance without a pump: resonator spectroscopy (the readout tone reflected off the JPA) at each
-    JPA flux current. The pump output is switched off first. Currents in mA (np.arange, the stop included if on
+    JPA flux current. The pump output is switched off first; with pump_dbm it is on at that power (the setup's
+    max_power applies) during the map and off again at the end, so gain shows as the amplitude rising at some flux. Currents in mA (np.arange, the stop included if on
     the grid), checked against the setup's limit before anything is written; the flux ends at end_current.
     Live: two images, phase (line removed) and amplitude, a row per current as it is measured.
 
@@ -731,6 +732,8 @@ def jpa_flux_spec(ctx, current_start: float, current_stop: float, current_step: 
     check_currents(station, "yoko_jpa", "JPA flux", [c * 1e-3 for c in list(cur) + [float(end_current)]],
                    extra=(V1_JPA_CURRENT_MA[0] * 1e-3, V1_JPA_CURRENT_MA[1] * 1e-3))
     pump = station.jpa_pump
+    if pump_dbm is not None:
+        check_powers(station, [float(pump_dbm)])
     if not isinstance(pump, _Missing):
         pump.set_output_state(False)
     cls = jobs.experiment_class("single_qubit.resonator_spectroscopy:ResonatorSpectroscopyExperiment")
@@ -745,6 +748,9 @@ def jpa_flux_spec(ctx, current_start: float, current_stop: float, current_step: 
     Q = np.full_like(I, np.nan)
     track = getattr(ctx, "progress", None)
     try:
+        if pump_dbm is not None:
+            pump.set_power(float(pump_dbm))
+            pump.set_output_state(True)
         for k, c in enumerate(cur):
             _set_flux(station.yoko_jpa, c * 1e-3)
             e = jobs.make(station, cls, expt)
@@ -762,12 +768,17 @@ def jpa_flux_spec(ctx, current_start: float, current_stop: float, current_step: 
             if callable(track):
                 track(k + 1, cur.size)
     finally:
-        _set_flux(station.yoko_jpa, float(end_current) * 1e-3)
+        try:
+            if pump_dbm is not None:
+                pump.set_output_state(False)
+        finally:
+            _set_flux(station.yoko_jpa, float(end_current) * 1e-3)
     done = int(np.sum(~np.isnan(I[:, 0])))
     phase = np.array([_phase_row(I[k], Q[k]) for k in range(cur.size)])
     ctx.save("JpaFluxSpec", dict(current_mA=cur, freq_MHz=freqs, avgi=I, avgq=Q, phase=phase),
-             dict(ok=False, trust=TRUST, n_currents=done, n_planned=int(cur.size), end_current_mA=float(end_current)),
-             cfg=dict(expt=_plain(expt)), title=f"JPA flux map without pump, {cur[0]:g}..{cur[-1]:g} mA (mmlab)",
+             dict(ok=False, trust=TRUST, n_currents=done, n_planned=int(cur.size), end_current_mA=float(end_current),
+                  **({"pump_dBm": float(pump_dbm)} if pump_dbm is not None else {})),
+             cfg=dict(expt=_plain(expt)), title=f"JPA flux map, {'pump off' if pump_dbm is None else f'pump {float(pump_dbm):g} dBm'}, {cur[0]:g}..{cur[-1]:g} mA (mmlab)",
              figure=_flux_map_png(cur, freqs, phase))
     return dict(ok=False, trust=TRUST, n_currents=done)
 
