@@ -1,18 +1,27 @@
 """Manipulate photon ladder, from measurement_notebooks/QEC/multiphoton_calibration_v2.ipynb (cells 7-65).
 
-Per qubit rung (g_n-e_n, e_n-f_n): error amplification of the pi pulse (frequency, gain) -> of the pi/2 pulse
-(frequency, gain). The notebook's Ramsey and amplitude Rabi before it measure the bare-frame frequency and gain; the
-error amplification gives the driven-frame values, which the pulses use (they differ at larger drive: 10-19, g0-e0
-Ramsey 3561.53 vs error amplification 3562.09 MHz). seb 10-19: skip them; bare_frame=True puts them back. Per sideband (f_n-g_n+1): spectroscopy -> chevron ->
+Two frames for the qubit rungs (g_n-e_n, e_n-f_n), argument `frame`:
+- 'rest' (default since 12-10): Ramsey (rest-frame frequency, also for the pi/2 pulse) -> amplitude Rabi -> error
+  amplification of the gain (pi, and pi/2 on HPI_RUNGS). No frequency error amplification: it measures the driven
+  frame (the pulse's own AC Stark shift), not the transition. 12-10 sigma test (measurement_notebooks/guan/
+  20261210_pulse_sigma_test.py, vault ANA-20261210-214154): the g0-e0 pi pulse is shifted +500 / +270 / +150 kHz at
+  sigma 35 / 50 / 70 ns, stable over 30 min; the rest-frame pi error is 0.86 % at 35 ns. The qubit clock (Ramsey,
+  phase tracking, prep_fock_state with the pi/2) must follow the rest frame.
+- 'driven' (seb 10-19): error amplification of the pi pulse (frequency, gain) -> of the pi/2 pulse (frequency, gain),
+  without the Ramsey and the Rabi. The pulses then sit on their driven resonance (10-19: g0-e0 Ramsey 3561.53 vs error
+  amplification 3562.09 MHz). Per sideband (f_n-g_n+1): spectroscopy -> chevron ->
 length Rabi -> error amplification (frequency) -> N = 1 map (single-pulse optimum, see _n1_eval) -> length Rabi.
 Settings are the notebook's, except the N = 1 map (losssplit refresh_sb).
 
 Differences, on purpose:
-- a seed step before each rung sets its starting values (offsets from `reference`, see phases()). Photon 0: the stored (driven-frame) pi value if it is within
-  SEED_KEEP of the new bare qubit value, else the bare value (a cold start; the driven-frame offset, ~0.6 MHz for
-  g0-e0, is inside the +/-2 MHz error-amplification window). Photon n > 0: the new rung n-1 plus the offset
-  (rung n - rung n-1) of the table at the start of the run, which keeps chi. The notebook seeds the first time from
-  the rung below without the offset;
+- a seed step before each rung sets its starting values. Rest frame: photon 0 = the qubit f_ge / f_ef (Ramsey of the
+  qubit phase); photon 1 = photon 0 + chi_ge / chi_ef of M1; photon n >= 2 = the linear extrapolation of the two rungs
+  below (12-10: g1-e1 = f_ge + chi_ge within the Ramsey error; the stored g1-e1 was a driven-frame value 0.3 MHz off and
+  the Ramsey failed). The pi/2 frequency = the pi frequency (12-10: the stored pi/2 - pi offset of +3.27 MHz put the
+  g0-e0 pi/2 on a side peak). Gains: photon 0 the stored gain if within SEED_KEEP of the qubit pi gain, else that; n > 0
+  the rung below (the Rabi sets it). Driven frame (seb): photon 0 the stored (driven-frame) pi value if it is within
+  SEED_KEEP of the new bare qubit value, else the bare value; photon n > 0 the new rung n-1 plus the offset (rung n -
+  rung n-1) of `reference` (see phases());
 - pi/2 pulses only on the rungs in HPI_RUNGS (default g0-e0: the only multiphoton pi/2 of the logical preparation,
   MM_dual_rail_base.prep_fock_state; the other pi/2 entries of the table are not calibrated). The pi/2 pulse has its
   own shape (sigma 0.02 vs 0.035 for g0-e0, so its gain is close to the pi gain): its seed keeps its gain and follows
@@ -85,9 +94,19 @@ def _qubit_rung_pulses(station, tr):
     return pulses(station, pre), pulses(station, post)
 
 
+def rung_pulse(station, tr):
+    """(frequency, gain, sigma) of the pi pulse of a qubit rung in the multiphoton table."""
+    t = mp(station, 'pi')[key_of(tr)]; n = int(tr[1])
+    return float(t['frequency'][n]), int(t['gain'][n]), float(t['sigma'][n])
+
+
 def ramsey_pre(station, defaults, **kw):
+    """The Ramsey drives the rung (user_defined_freq: frequency, pi/2 gain = pi gain / 2, sigma of the rung). 12-10: without
+    it RamseyProgram drives f_ge on every rung (it ignores `transition`)."""
     cfg = default_pre(station, defaults, **kw)
     cfg.checkEF = False; cfg.qubit_ge_init = cfg.qubit_ge_after = False
+    f, g, sg = rung_pulse(station, cfg.transition)
+    cfg.user_defined_freq = [True, f, g // 2, sg]
     pre, post = _qubit_rung_pulses(station, cfg.transition)
     cfg.pre_sweep_pulse, cfg.post_sweep_pulse = pre, post
     cfg.prepulse, cfg.postpulse = len(pre) > 0, len(post) > 0
@@ -96,9 +115,12 @@ def ramsey_pre(station, defaults, **kw):
 
 
 def amprabi_pre(station, defaults, **kw):
+    """The Rabi drives the rung at its frequency and sigma (12-10: without it AmplitudeRabiProgram drives f_ge)."""
     cfg = default_pre(station, defaults, **kw)
+    f, _, sg = rung_pulse(station, cfg.transition)
+    cfg.user_defined_freq = [True, f]
     if cfg.sigma_test is None:
-        cfg.sigma_test = station.hardware_cfg.device.qubit.pulses.pi_ge.sigma[0]
+        cfg.sigma_test = sg
     cfg.checkEF = cfg.pulse_ge_init = cfg.pulse_ge_after = False
     pre, post = _qubit_rung_pulses(station, cfg.transition)
     cfg.pre_sweep_pulse, cfg.post_sweep_pulse = pre, post
@@ -277,10 +299,12 @@ def _n1_eval(sb, min_rows=3, max_spread=0.05, max_jump=0.3):
     return _eval
 
 
-def _seed_rung(tr, table0):
+def _seed_rung(tr, table0, frame='driven'):
     """Config step: starting values of a qubit rung (see the module docstring)."""
     k, n = key_of(tr), int(tr[1])
     leg = 'ge' if tr[0] == 'g' else 'ef'
+    if frame == 'rest':
+        return _seed_rung_rest(tr)
 
     def _eval(station, expt, kw):
         q = station.hardware_cfg.device.qubit; ch = []; new_pi = {}; rule = {}
@@ -304,6 +328,30 @@ def _seed_rung(tr, table0):
     return _eval
 
 
+def _seed_rung_rest(tr):
+    k, n = key_of(tr), int(tr[1])
+    leg = 'ge' if tr[0] == 'g' else 'ef'
+
+    def _eval(station, expt, kw):
+        q = station.hardware_cfg.device.qubit; cur_f = mp(station, 'pi')[k]['frequency']; cur_g = mp(station, 'pi')[k]['gain']
+        if n == 0:
+            f, rule_f = float(q[f'f_{leg}'][0]), f'qubit f_{leg} (rest frame)'
+            bare = int(q.pulses[f'pi_{leg}'].gain[0]); keep = abs(cur_g[0] - bare) / bare < SEED_KEEP['gain']
+            g, rule_g = (int(cur_g[0]), 'stored') if keep else (bare, f'qubit pi_{leg} gain (stored too far)')
+        elif n == 1:
+            chi = float(station.hardware_cfg.device.manipulate[f'chi_{leg}'][MAN - 1])
+            f, rule_f = float(cur_f[0]) + chi, f'photon 0 + chi_{leg} ({chi:+.4f})'
+            g, rule_g = int(cur_g[0]), 'rung below'
+        else:
+            f, rule_f = 2 * float(cur_f[n - 1]) - float(cur_f[n - 2]), 'linear from the two rungs below'
+            g, rule_g = int(cur_g[n - 1]), 'rung below'
+        ch = [item(cur_f, n, f, f'seed pi {tr} frequency'), item(cur_g, n, g, f'seed pi {tr} gain', cast=int)]
+        if tr in HPI_RUNGS:
+            ch.append(item(mp(station, 'hpi')[k]['frequency'], n, f, f'seed hpi {tr} frequency'))
+        return Outcome(ok=True, info=dict(frequency=rule_f, gain=rule_g), changes=ch)
+    return _eval
+
+
 def _seed_sideband(sb, table0):
     n = int(sb[1])
 
@@ -316,7 +364,7 @@ def _seed_sideband(sb, table0):
 
 
 # --------------------------------------------------------------------------------------------- steps
-def rung_steps(tr, table0, bare_frame=False):
+def rung_steps(tr, table0, frame='rest'):
     k, n = key_of(tr), int(tr[1]); src = 'multiphoton_calibration_v2'
 
     def ea_kw(pulse, param, band, expts, reps=None):
@@ -329,25 +377,29 @@ def rung_steps(tr, table0, bare_frame=False):
             return kw
         return _kw
     steps = [
-        Step(f'ladder.{tr}.seed', None, {}, lambda s: {}, _seed_rung(tr, table0), source='autocal (see _ladder docstring)'),
+        Step(f'ladder.{tr}.seed', None, {}, lambda s: {}, _seed_rung(tr, table0, frame), source='autocal (see _ladder docstring)'),
     ]
-    if bare_frame:
+    if frame == 'rest':
         steps += [
             Step(f'ladder.{tr}.ramsey', 'RamseyExperiment', RAMSEY, lambda s: dict(transition=tr), _ramsey_eval(tr),
                  preprocessor=ramsey_pre, source=f'{src} cells 7, 15-16'),
             Step(f'ladder.{tr}.amprabi', 'AmplitudeRabiExperiment', AMPRABI, lambda s: dict(transition=tr), _amprabi_eval(tr),
                  preprocessor=amprabi_pre, source=f'{src} cells 9, 19-20'),
         ]
+    else:
+        steps += [
+            Step(f'ladder.{tr}.ea_pi_freq', 'ErrorAmplificationExperiment', ERRAMP, ea_kw('pi', 'frequency', 2, 50, reps=50),
+                 _ea_eval(tr, 'pi', 'frequency'), preprocessor=erramp_pre, source=f'{src} cells 24-26')]
     steps += [
-        Step(f'ladder.{tr}.ea_pi_freq', 'ErrorAmplificationExperiment', ERRAMP, ea_kw('pi', 'frequency', 2, 50, reps=50),
-             _ea_eval(tr, 'pi', 'frequency'), preprocessor=erramp_pre, source=f'{src} cells 24-26'),
         Step(f'ladder.{tr}.ea_pi_gain', 'ErrorAmplificationExperiment', ERRAMP, ea_kw('pi', 'gain', 500, 25),
              _ea_eval(tr, 'pi', 'gain'), preprocessor=erramp_pre, source=f'{src} cell 30'),
     ]
-    if tr in HPI_RUNGS:
+    if tr in HPI_RUNGS and frame != 'rest':
         steps += [
             Step(f'ladder.{tr}.ea_hpi_freq', 'ErrorAmplificationExperiment', ERRAMP, ea_kw('hpi', 'frequency', 1, 25),
-                 _ea_eval(tr, 'hpi', 'frequency'), preprocessor=erramp_pre, source=f'{src} cell 36 (centred on the pi/2 value)'),
+                 _ea_eval(tr, 'hpi', 'frequency'), preprocessor=erramp_pre, source=f'{src} cell 36 (centred on the pi/2 value)')]
+    if tr in HPI_RUNGS:
+        steps += [
             Step(f'ladder.{tr}.ea_hpi_gain', 'ErrorAmplificationExperiment', ERRAMP, ea_kw('hpi', 'gain', 2000, 25),
                  _ea_eval(tr, 'hpi', 'gain'), preprocessor=erramp_pre, source=f'{src} cell 39 (centred on the pi/2 value)'),
         ]
@@ -382,9 +434,9 @@ def sideband_steps(sb, table0):
     ]
 
 
-def phases(station, top=2, bare_frame=False, reference=None):
+def phases(station, top=2, frame='rest', reference=None):
     """The ladder up to |top> (2 for the transduction logical {0, 2}): g0-e0, e0-f0, f0-g1, g1-e1, e1-f1, f1-g2, ...
-    bare_frame: also the notebook's Ramsey and amplitude Rabi on each qubit rung (see the module docstring).
+    frame: 'rest' or 'driven' for the qubit rungs (see the module docstring).
     reference: a device.multiphoton table whose rung-to-rung offsets seed the rungs n > 0 (one consistent earlier
     calibration); None = the table at the start of this run. Pass it when a run resumes inside the ladder: the
     start-of-run table then mixes new lower rungs with old upper ones, and its offsets would carry the old shift."""
@@ -392,5 +444,5 @@ def phases(station, top=2, bare_frame=False, reference=None):
     table0 = {pu: deepcopy(src[pu]) for pu in ('pi', 'hpi')}
     steps = []
     for n in range(top):
-        steps += rung_steps(f'g{n}-e{n}', table0, bare_frame) + rung_steps(f'e{n}-f{n}', table0, bare_frame) + sideband_steps(f'f{n}-g{n + 1}', table0)
+        steps += rung_steps(f'g{n}-e{n}', table0, frame) + rung_steps(f'e{n}-f{n}', table0, frame) + sideband_steps(f'f{n}-g{n + 1}', table0)
     return [Phase('ladder', steps, snapshot_storage=True)]
