@@ -34,7 +34,8 @@ Values are configuration `main` of setup bf5 unless a run is named. MHz unless s
 | | full-swap gain (pi length fixed) | S1 3969, S2 4795, S3 5055, S4 7966, S5 9001, S6 9220, S7 7429 | ea_gain runs |
 | | idle detuning from the swap frame | S1 3.85, S2 3.55, S3 4.43, S4 3.96, S5 4.44, S6 4.49, S7 3.87 MHz (magnitude) | c3vpd (30 ns steps) |
 | | T1 | S1 1123+-93, S2 1358+-111, S3 1281+-90, S4 942+-163, S5 1131+-75, S6 1165+-83, S7 339+-47 us | c5tky (one job, 7 modes) |
-| | T2* | S1 1035+-182, S2 1075+-101, S3 1417+-210, S5 2063+-391, S6 2022+-453 us; S4, S7 not reliable | c3w8f, c4rcd |
+| | T2* | S1 1035+-182, S2 1075+-101, S3 1417+-210, S5 2063+-391, S6 2022+-453 us; S4, S7 Ramsey not reliable | c3w8f, c4rcd |
+| | T2 echo (1 echo) | S4 943+-233, S7 750+-181 us | cn2qe |
 | coupler | flux bias | 0.15 mA (Yokogawa .148) | setup |
 | JPA | | not working, set aside (Dave 12-11) | |
 
