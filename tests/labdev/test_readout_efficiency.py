@@ -70,3 +70,16 @@ def test_estimators_recover_synthetic():
     assert s["snr_per_gain"] == pytest.approx(0.003, rel=0.03)
     e = F.efficiency(s["snr_per_gain"], s["snr_per_gain_err"], r["beta_per_gain2"], r["beta_per_gain2_err"], 8e9)
     assert e["eta_box"] == pytest.approx(0.003 ** 2 / (8 * 2e-6), rel=0.08)
+
+
+def test_linearity_program_builds(cfg):
+    x = make(R.ReadoutLinearityExperiment, cfg, gains=[200, 1720], freqs=[744.0, 750.1], trace_us=5.0,
+             trace_trig_us=0.0)
+    c = x.cfg.copy()
+    from slab import AttrDict
+    c = AttrDict(c)
+    c.device.readout.gain, c.device.readout.frequency = [200.0], [744.0]
+    c.expt = AttrDict(dict(c.expt, pulse_e=False))
+    p = R.ReadoutTraceProgram(soccfg=x.soccfg, cfg=c)
+    assert par(p, "readout", "gain") == pytest.approx(200 * G, rel=1e-3)
+    assert par(p, "readout", "freq") == pytest.approx(744.0, abs=0.01)

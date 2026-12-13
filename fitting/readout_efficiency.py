@@ -225,6 +225,23 @@ def display(expt, data):
         ax[2].set_aspect("equal")
         fig.tight_layout()
         return fig
+    if "t_us" in data and "freqs" in data:
+        t, g, fr = data["t_us"], data["gains"], data["freqs"]
+        z = np.asarray(data["i"]) + 1j * np.asarray(data["q"])
+        fig, ax = plt.subplots(1, 2, figsize=(12, 4))
+        for j, f in enumerate(fr):
+            ax[0].plot(t, np.abs(z[-1, j]), label=f"IF {f:.2f} MHz, G = {g[-1]:.0f}")
+            amp = [np.abs(np.mean(z[k, j][len(t) // 3: 2 * len(t) // 3])) for k in range(len(g))]
+            ax[1].plot(g, np.asarray(amp) / g, "o-", label=f"IF {f:.2f} MHz")
+        ax[0].set_xlabel("time from readout pulse start (us)")
+        ax[0].set_ylabel("demodulated amplitude (ADC units)")
+        ax[0].legend(fontsize=7)
+        ax[1].set_xlabel("readout gain G (DAC units)")
+        ax[1].set_ylabel("|mean IQ, middle third of trace| / G (ADC units per DAC unit)")
+        ax[1].set_title("flat = linear")
+        ax[1].legend(fontsize=7)
+        fig.tight_layout()
+        return fig
     if "t_us" in data:
         t = data["t_us"]
         z = np.asarray(data["i"]) + 1j * np.asarray(data["q"])

@@ -172,3 +172,34 @@ class ReadoutTraceExperiment(_Base):
         from fitting import readout_efficiency as F
         self.data.update(F.fit_traces(data if data is not None else self.data, self.cfg))
         return self.data
+
+
+class ReadoutLinearityExperiment(_Base):
+    """Averaged decimated traces with the qubit in g (no pi pulse) over readout gains x readout frequencies, to tell
+    a resonator nonlinearity (shape changes near resonance only) from a compressing drive or output chain (the
+    off-resonance response stops growing with gain too). expt: gains (DAC units), freqs (readout IF MHz), trace_us,
+    trace_trig_us, reps. Data: i/q[gain, freq, sample], t_us."""
+
+    def acquire(self, progress=False, debug=False):
+        self._prep()
+        e = self.cfg.expt
+        I, Q = [], []
+        for gain in e.gains:
+            ri, rq = [], []
+            for f in e.freqs:
+                cfg = AttrDict(self.cfg.copy())
+                cfg.device = AttrDict(self.cfg.device.copy())
+                cfg.device.readout = AttrDict(dict(self.cfg.device.readout, gain=[float(gain)], frequency=[float(f)]))
+                cfg.expt = AttrDict(dict(e, pulse_e=False))
+                prog = ReadoutTraceProgram(soccfg=self.soccfg, cfg=cfg)
+                iq = np.asarray(prog.acquire_decimated(self.im[self.cfg.aliases.soc], rounds=1)[0])
+                ri.append(iq[:, 0])
+                rq.append(iq[:, 1])
+                self.prog = prog
+            I.append(ri)
+            Q.append(rq)
+        I, Q = np.asarray(I), np.asarray(Q)
+        n = I.shape[-1]
+        self.data = dict(gains=np.asarray(e.gains, float), freqs=np.asarray(e.freqs, float), i=I, q=Q,
+                         t_us=float(e.trace_trig_us) + float(e.trace_us) / n * np.arange(n))
+        return self.data
