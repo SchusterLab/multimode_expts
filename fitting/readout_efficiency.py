@@ -257,3 +257,47 @@ def display(expt, data):
         ax.legend()
         fig.tight_layout()
         return fig
+
+
+# ---- resonator in reflection ----------------------------------------------------------------------------------------
+def reflection(p, f, sign=1, fc=0.0):
+    """S(f) = a (1 + b (f - fc)) exp(i(alpha - 2 pi f tau)) [1 - 2 r e^{i phi} / (1 + 2 i sign (f - f0) / kappa)].
+    f, f0, kappa in MHz, tau in us; r = kappa_ext / kappa (1: lossless port), phi: impedance mismatch (asymmetry).
+    sign = -1 when the IF axis runs opposite to RF (RF = LO - IF)."""
+    a, b, alpha, tau, r, phi, kap, f0 = p
+    return a * (1 + b * (f - fc)) * np.exp(1j * (alpha - 2 * np.pi * f * tau)) * \
+        (1 - 2 * r * np.exp(1j * phi) / (1 + 2j * sign * (f - f0) / kap))
+
+
+def fit_reflection(f, z, tau0=0.2, kappa0=0.6):
+    """Least-squares fit of `reflection` to one complex trace; tries both signs and a few starting phases. Fit at a
+    drive in the linear regime (BF5: readout gain <= ~150). -> dict of values, errors, sign, rms residual."""
+    from scipy.optimize import least_squares
+    f, z = np.asarray(f, float), np.asarray(z, complex)
+    fc = float(np.mean(f))
+    best = None
+    for s in (1, -1):
+        for phi0 in (-0.5, 0.0, 0.5):
+            for r0 in (0.6, 0.9):
+                zr = z * np.exp(2j * np.pi * f * tau0)
+                p0 = [np.abs(z).mean(), 0.0, float(np.angle(zr[0])), tau0, r0, phi0, kappa0,
+                      f[np.argmax(np.abs(np.gradient(np.unwrap(np.angle(zr)))))]]
+
+                def res(p):
+                    d = reflection(p, f, s, fc) - z
+                    return np.r_[d.real, d.imag]
+                try:
+                    r = least_squares(res, p0, x_scale="jac", max_nfev=20000)
+                except Exception:      # noqa: BLE001
+                    continue
+                if best is None or r.cost < best[0].cost:
+                    best = (r, s)
+    r, s = best
+    dof = max(r.fun.size - len(r.x), 1)
+    err = np.sqrt(np.diag(np.linalg.pinv(r.jac.T @ r.jac) * (2 * r.cost / dof)))
+    names = ["a", "b", "alpha", "tau_us", "kext_over_k", "phi", "kappa_MHz", "f0"]
+    out = {n: float(v) for n, v in zip(names, r.x)}
+    out.update({f"{n}_err": float(e) for n, e in zip(names, err)})
+    out.update(sign=s, fc=fc, kappa_MHz=abs(out["kappa_MHz"]),
+               rms=float(np.sqrt(np.mean(np.abs(reflection(r.x, f, s, fc) - z) ** 2))))
+    return out

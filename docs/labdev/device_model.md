@@ -21,8 +21,14 @@ Values are configuration `main` of setup bf5 unless a run is named. MHz unless s
 | | f_ef | 3419.571 (alpha = -143.449) | ef Ramsey c8ea8 + autocal |
 | | T1, T1_ef | 378 us, 120 us | autocal cy5qj |
 | | T2*, T2*_ef | ~260 us, ~28 us | c9nxs, c8ea8 |
-| readout resonator | f | ~8049.9 (LO 8800 - IF 750.1) | autocal cd758 |
-| | chi, kappa | not measured yet | to do (res spec with pulse_e) |
+| readout resonator | f (qubit g / e), reflection, low power (G = 100) | 8049.970 / 8049.623 MHz (IF 750.03 / 750.38; RF = 8800 - IF) | crh5c |
+| | 2 chi = f_e - f_g; kappa/2pi | -0.347 +- 0.010 MHz (chi/2pi = -0.174); 0.70 +- 0.01 (g), 0.67 +- 0.02 (e) MHz | crh5c |
+| | kappa_ext / kappa | 1.11 +- 0.02 (overcoupled; > 1 from a small impedance mismatch, phi = -0.22) | crh5c |
+| | g (from chi, Delta = 4487, alpha) ; n_crit | ~154 MHz ; ~210 photons | derived |
+| | photons vs readout gain (linear regime) | n ~ 2.2e-4 G^2 (Stark phase / 2 chi; agrees with Gamma_m = 8 chi^2 n / kappa) | cg8vc |
+| readout chain | efficiency eta (box window, 1.5 us) | 0.026 +- 0.002; matched filter 0.032 (R = 1.24, ca9mq) | cg8vc + cy65r |
+| | added noise n_add ; T_N at 8.05 GHz | 18.7 +- 1.4 photons ; 7.2 +- 0.6 K (matched filter: ~15, ~5.8 K) | same |
+| | linearity | linear to G ~ 150-200; at G = 1720 (config) the response is compressed ~5x (SNR 5.4 vs 26.5 linear); compression is on the drive side (qubit Stark shift from an off-resonant readout-line pump saturates, cgc8r) | cmck9, cv8v7, cgc8r |
 | manipulate M1 | f | 4992.517 | parity freq c247a.2 |
 | | chi_ge, chi_ef | -0.3175, -0.2759 | config (v1) |
 | | Kerr | -0.0464 | config (v1); acceptance walk cae45.2 |
@@ -37,7 +43,7 @@ Values are configuration `main` of setup bf5 unless a run is named. MHz unless s
 | | T2* | S1 1035+-182, S2 1075+-101, S3 1417+-210, S5 2063+-391, S6 2022+-453 us; S4, S7 Ramsey not reliable | c3w8f, c4rcd |
 | | T2 echo (1 echo) | S4 943+-233, S7 750+-181 us | cn2qe |
 | coupler | flux bias | 0.15 mA (Yokogawa .148) | setup |
-| JPA | | not working, set aside (Dave 12-11) | |
+| JPA | | not working, set aside (Dave 12-11); the chain above is without it | |
 
 Storage frequencies themselves (which side of M1) and the coupler's frequency, Ej, Ec and flux period are not in
 the configuration: to find in the design files or Guan's notes.
@@ -53,6 +59,11 @@ the configuration: to find in the design files or Guan's notes.
 
 The v2/v1 ratio depends on line and frequency (same DAC, different image and output filter): the model needs a
 per-line, per-frequency transfer function, not one scale.
+
+Readout efficiency method (12-13): the same 1.5 us readout pulse (a) between the pi/2 pulses of a Ramsey, gain swept,
+|rho_ge| = exp(-k G^2), and (b) as the single-shot readout, SNR = s G; eta = s^2 / (8 k) (ideal homodyne 1,
+quantum-limited phase-preserving 1/2), n_add = (1/eta - 1)/2, T_N = n_add h f / k_B. Code:
+mmlab/experiments/single_qubit/readout_efficiency.py, fitting/readout_efficiency.py.
 
 ## Effects the model must explain (the test set)
 
@@ -70,6 +81,11 @@ per-line, per-frequency transfer function, not one scale.
    drive's Stark shift of each M1-Sk difference frequency at the v2 gains.
 8. Chevrons of S3, S5, S6 (cz83v, c9fgh, cyn6y) and the gain-dependent swap frequency (Stark shift ~ gain^2: the
    scaling predicted the post-gain-change frequencies within 8-29 kHz).
+9. Readout: measurement-induced dephasing exp(-1.14e-3 G^2) and Stark phase 7.3e-4 G^2 rad of the 1.5 us pulse
+   (cg8vc); SNR = 0.0154 G (box window) to G ~ 150, then saturating to 5.4 at G = 1720 (cy65r, cmck9); g/e traces
+   (ca9mq at G = 150, c2z3r at 1720); the qubit Stark shift of a pump 6 MHz off the resonator grows ~G (not G^2)
+   from 215 to 430 and is nearly flat above (cgc8r). The drive-side compression (where in the chain: open) is a
+   nonlinear classical element the model needs.
 
 ## Rounds
 

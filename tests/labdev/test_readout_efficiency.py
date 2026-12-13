@@ -83,3 +83,14 @@ def test_linearity_program_builds(cfg):
     p = R.ReadoutTraceProgram(soccfg=x.soccfg, cfg=c)
     assert par(p, "readout", "gain") == pytest.approx(200 * G, rel=1e-3)
     assert par(p, "readout", "freq") == pytest.approx(744.0, abs=0.01)
+
+
+def test_reflection_fit_recovers_synthetic():
+    rng = np.random.default_rng(3)
+    f = np.linspace(748.9, 750.9, 41)
+    p = [1.5, 0.0, 1.0, 0.21, 0.95, -0.2, 0.69, 750.03]
+    z = F.reflection(p, f, 1, float(np.mean(f))) + 0.02 * (rng.normal(size=f.size) + 1j * rng.normal(size=f.size))
+    r = F.fit_reflection(f, z)
+    assert r["kappa_MHz"] == pytest.approx(0.69, rel=0.05)
+    assert r["f0"] == pytest.approx(750.03, abs=0.01)
+    assert r["kext_over_k"] == pytest.approx(0.95, rel=0.05)
