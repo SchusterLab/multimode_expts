@@ -30,8 +30,11 @@ Values are configuration `main` of setup bf5 unless a run is named. MHz unless s
 | manipulate M2 | f, Kerr | 5161.83, -0.0055 | config (v1) |
 | storage S1..S7 | swap freq M1-Sk | 342.18, 512.45, ~689.0, 868.35, ~1044.45, ~1236.4, 1414.37 | today, see below |
 | | idling shift | -2.59, -2.85, -2.45, -1.84, -3.23, -3.21, -2.94 | config storage.idling_freq |
-| | T1 (S1, S4) | 1007 +- 26 us, 742 +- 39 us | ckq8p, cx6tw |
-| | T2* (S4) | 1084 +- 79 us | c2bdf |
+| | swap freq at the working drive (12-12) | S1 342.18, S2 512.45, S3 689.174, S4 868.35, S5 1044.929, S6 1236.722, S7 1414.37 | autocal + chevrons cz83v, c9fgh, cyn6y |
+| | full-swap gain (pi length fixed) | S1 3969, S2 4795, S3 5055, S4 7966, S5 9001, S6 9220, S7 7429 | ea_gain runs |
+| | idle detuning from the swap frame | S1 3.85, S2 3.55, S3 4.43, S4 3.96, S5 4.44, S6 4.49, S7 3.87 MHz (magnitude) | c3vpd (30 ns steps) |
+| | T1 | S1 1123+-93, S2 1358+-111, S3 1281+-90, S4 942+-163, S5 1131+-75, S6 1165+-83, S7 339+-47 us | c5tky (one job, 7 modes) |
+| | T2* | S1 1035+-182, S2 1075+-101, S3 1417+-210, S5 2063+-391, S6 2022+-453 us; S4, S7 not reliable | c3w8f, c4rcd |
 | coupler | flux bias | 0.15 mA (Yokogawa .148) | setup |
 | JPA | | not working, set aside (Dave 12-11) | |
 
@@ -62,6 +65,10 @@ per-line, per-frequency transfer function, not one scale.
 4. Cavity Ramsey on M1: revival peaks at |alpha| ~ 2 (c247a.3), fringes at |alpha| ~ 0.7 (cyhn2).
 5. Parity revival time 1.342 us vs chi_ge.
 6. Storage Ramsey fringes (c2bdf) and T1 decays (cx6tw, ckq8p).
+7. The storage idle detunings (3.5-4.5 MHz, c3vpd) against v1's storage.idling_freq (-1.8..-3.2 MHz): the swap
+   drive's Stark shift of each M1-Sk difference frequency at the v2 gains.
+8. Chevrons of S3, S5, S6 (cz83v, c9fgh, cyn6y) and the gain-dependent swap frequency (Stark shift ~ gain^2: the
+   scaling predicted the post-gain-change frequencies within 8-29 kHz).
 
 ## Rounds
 
