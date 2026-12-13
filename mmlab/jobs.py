@@ -49,6 +49,8 @@ def make(station: LabdevStation, cls, expt: dict) -> object:
     e.cfg.device.storage._ds_floquet = station.ds_floquet
     e.cfg._multiphoton = station.hardware_cfg.get("_multiphoton")
     e.cfg.expt = AttrDict(expt)
+    for path, value in dict(expt.get("device_overrides") or {}).items():
+        _set_path(e.cfg.device, path, value)       # e.g. {"readout.gain": [600]}: this job only, config untouched
     if "relax_delay" in e.cfg.expt:
         e.cfg.device.readout.relax_delay = [e.cfg.expt.relax_delay]
     return e
@@ -144,7 +146,7 @@ def _set_path(d: dict, path: str, value):
 
 
 def run_grid(ctx, experiment: str, expt: dict | str, key: str, values: list | str, gates: dict | str | None = None,
-             progress: bool = False):
+             progress: bool = False, xlabel: str = "sweep (expt units)", ylabel: str = ""):
     """One experiment repeated over `values` of one expt entry (`key`, dotted, list indices allowed), in ONE job: no
     per-job setup between rows (station, coupler ramp; ~30 s each). Each row is the experiment's own sweep (xpts);
     the result is a 2D map avgi/avgq[len(values), len(xpts)], shown live row by row. Example, a storage chevron:
@@ -152,7 +154,8 @@ def run_grid(ctx, experiment: str, expt: dict | str, key: str, values: list | st
     with the expt sweeping the swap length. `gates` {expt key: gate sequence} compiles gate sequences with the current
     configuration into pulse tables (experiments.autocal._util.pulses), e.g. {"pre_sweep_pulse": "photon:1"} for the
     M1 |1> preparation and {"post_sweep_pulse": "photon:1:last2"} for the e-f and f0-g1 pulses back (as autocal's
-    storage spectroscopy); any other value is used as the gate list itself."""
+    storage spectroscopy); any other value is used as the gate list itself. xlabel / ylabel: the axis labels of the
+    map, with units (ylabel defaults to `key`)."""
     cls = experiment_class(experiment)
     expt = json.loads(expt) if isinstance(expt, str) else dict(expt or {})
     values = json.loads(values) if isinstance(values, str) else list(values)
@@ -186,7 +189,7 @@ def run_grid(ctx, experiment: str, expt: dict | str, key: str, values: list | st
             try:
                 if stream is None:
                     stream = live(f"{name} grid over {key}: I", kind="2d", yvals=[float(u) for u in values],
-                                  xlabel="sweep", ylabel=key)
+                                  xlabel=xlabel, ylabel=ylabel or key)
                 stream.row(k, [float(u) for u in i], x=[float(u) for u in x])
             except Exception:       # noqa: BLE001  (a preview must never stop the measurement)
                 live = None
@@ -194,7 +197,8 @@ def run_grid(ctx, experiment: str, expt: dict | str, key: str, values: list | st
             ctx.progress(k + 1, len(values))
     arrays = dict(xpts=xpts, values=np.asarray(values, float), avgi=np.asarray(rows_i), avgq=np.asarray(rows_q))
     result = dict(key=key, n=len(values), ok=False, trust="grid: look at the map")
-    ctx.save(f"{name}Grid", arrays, result, cfg=dict(expt=expt, key=key, values=values),
+    ctx.save(f"{name}Grid", arrays, result, cfg=dict(expt=expt, key=key, values=values, xlabel=xlabel,
+                                                      ylabel=ylabel or key),
              title=f"{name} over {key} (mmlab, tProc v2)")
     return result
 
