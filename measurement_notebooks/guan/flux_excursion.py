@@ -463,9 +463,9 @@ cavity_ramsey_sweep = do_cavity_ramsey_gain_sweep(
 # %%
 cavity_ramsey_sweep.analyze()
 cavity_ramsey_sweep.display()
-delta_g = cavity_ramsey_sweep.data['detuning_g']
+f_mode = cavity_ramsey_sweep.data['f_mode_mhz']
 
-# config_thisrun.device.manipulate.f_ge[0] -= delta_g
+# config_thisrun.device.manipulate.f_ge[0] = f_mode
 # print(f"Updated f_ge frequency: {config_thisrun.device.manipulate.f_ge[0]} MHz")
 
 # %%

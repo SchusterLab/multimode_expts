@@ -5,7 +5,7 @@ Program: v1's initialize (in v2 calls) and core_pulses (borrowed unchanged): the
 are forced off, readout 'slow_pi_ge'; init_alpha = displace_gain * gain_to_alpha; core: displace_man(init_alpha) ->
 n_cycle_pair closed pairs (forward cycle, then its adjoint: the forward phases reversed, + 180 degrees) over
 swap_stors -> displace_man(init_alpha * exp(-2 pi i ramsey_freq * 2 n_cycle_pair * cycle_us)) -> sync.
-Experiment: v1's (acquire records floquet_cycle_us, the CavityRamseyGainSweepFitting analysis and display, save_data),
+Experiment: v1's (acquire records floquet_cycle_us; analyze and display: the global Kerr fit, fitting/cavity_kerr.py),
 on the v2 QsimExperiment acquire. The v1 Experiment comes first in the bases: its acquire() calls the v2 one.
 
 Limits

@@ -7,12 +7,13 @@ from tqdm import tqdm_notebook as tqdm
 
 import fitting.fitting as fitter
 from fitting.decaysin_analysis import h5_safe_data
+from fitting.cavity_kerr import gain_sweep_traces
 from fitting.fit_display_classes import (
-    CavityRamseyGainSweepFitting,
     GeneralFitting,
     RamseyFitting,
 )
 from experiments.MM_base import *
+from experiments.cavity_kerr_analysis import CavityKerrRamseyAnalysis
 from experiments.MM_dual_rail_base import MM_dual_rail_base
 from fitting.fit_display import *
 
@@ -458,7 +459,10 @@ class CavityRamseyExperiment(Experiment):
         return self.fname
 
 
-class CavityRamseyGainSweepExperiment(Experiment):
+class CavityRamseyGainSweepExperiment(CavityKerrRamseyAnalysis, Experiment):
+    """Cavity Ramsey at each displacement gain (user_defined_pulse), optionally also with the qubit in e
+    (do_g_and_e). analyze/display: one global fit of K (and chi, chi' with e traces), experiments/cavity_kerr_analysis.py.
+    """
     def __init__(self, soccfg=None, path="", prefix="CavityRamseyGainSweep", config_file=None, progress=None):
         super().__init__(soccfg=soccfg,
                         path=path,
@@ -557,58 +561,13 @@ class CavityRamseyGainSweepExperiment(Experiment):
         return data
 
 
-    def analyze(self, data=None, fit=True, **kwargs):
-        if data is None:
-            data = self.data
-
-        if fit: 
-            cavity_ramsey_analysis = CavityRamseyGainSweepFitting(
-                data, config=self.cfg, 
-            )
-            # forward any selection/debug kwargs to the fitter
-            cavity_ramsey_analysis.analyze(fit=fit, **kwargs)
-
-        return cavity_ramsey_analysis.data
-
-
-    def display(self, data=None, **kwargs):
-
-        if data is None:
-            data=self.data
-
-        cavity_ramsey_analysis = CavityRamseyGainSweepFitting(
-            data, config=self.cfg,
-        )
-
-        if "save_fig" in kwargs and kwargs["save_fig"]:
-            save_fit = True
-        else:
-            save_fit = False
-
-        # forward any extra kwargs to display as well
-        cavity_ramsey_analysis.display(
-            save_fig=save_fit,
-            **{k: v for k, v in kwargs.items() if k != 'save_fig'}
-        )
-
-    def save_data(self, data=None):
-        print(f'Saving {self.fname}')
-        if data is None:
-            data = self.data
-
-        # time_peak_g and time_peak_e are lists of variable-length arrays
-        # (each gain slice can have a different number of peaks), so
-        # np.array() fails with an inhomogeneous shape error.
-        # Stash them before saving and restore afterward.
-        stashed = {}
-        for k in ['time_peak_g', 'time_peak_e']:
-            if k in data:
-                stashed[k] = data.pop(k)
-
-        super().save_data(data=data)
-
-        data.update(stashed)
-    # def save_data(self, data=None):
-    #     print(f'Saving {self.fname}')
-    #     super().save_data(data=data)
-
+    def kerr_ramsey_inputs(self, data):
+        """One trace per gain (g_avgi rows; e_avgi rows with the qubit in e when do_g_and_e), drive at
+        user_defined_pulse[1]. The wait is xpts and the second pulse's phase advances 360 ramsey_freq xpts."""
+        cfg = self.kerr_cfg(data)
+        e = cfg.expt
+        drive = float(e.user_defined_pulse[1])
+        traces = gain_sweep_traces(data['xpts'], data['g_avgi'], data['gain_list'], drive, 'g')
+        if e.get('do_g_and_e', False):
+            traces += gain_sweep_traces(data['xpts'], data['e_avgi'], data['gain_list'], drive, 'e')
+        return traces, float(e.ramsey_freq), self.kerr_gain_to_alpha(cfg)

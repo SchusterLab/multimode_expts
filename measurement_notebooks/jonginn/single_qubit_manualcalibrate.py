@@ -2482,7 +2482,6 @@ man_self_kerr_runner = CharacterizationRunner(
 )
 
 self_kerr_gain_sweep_by_man_mode = {1: (1000, 3500, 250), 2: (500, 2000, 200)}  # start, stop, step
-self_kerr_g_fit_indices_by_man_mode = {}  # Optional mode-to-index-list overrides for the g-state traces.
 man_self_kerr = {}
 if expts_to_run['man_self_kerr']:
     manipulate = station.hardware_cfg.device.manipulate
@@ -2505,11 +2504,11 @@ if expts_to_run['man_self_kerr']:
             show=False, log=True,
         )
         man_self_kerr[man_mode_no] = result
-        result.data = result.analyze(track_peaks=True, fit_indices_g=self_kerr_g_fit_indices_by_man_mode.get(man_mode_no))
+        result.data = result.analyze()
         result.display(save_fig=False)
-        self_kerr_mhz = result.data['Kerr']
-        if not np.isfinite(self_kerr_mhz):
-            raise ValueError(f'M{man_mode_no} self-Kerr fit is invalid: {self_kerr_mhz}')
+        if not result.data['kerr_fit_ok']:
+            raise ValueError(f"M{man_mode_no} self-Kerr fit is not ok: {result.kerr_fit['reason']}")
+        self_kerr_mhz = result.data['kerr_khz'] / 1e3
         ensure_mode_slot(manipulate, 'kerr', man_mode_index)
         manipulate.kerr[man_mode_index] = float(self_kerr_mhz)
         station.snapshot_hardware_config(update_main=False)
@@ -2517,9 +2516,7 @@ if expts_to_run['man_self_kerr']:
 
 # %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}
 if 2 in man_self_kerr:
-    man_self_kerr[2].analyze(track_peaks=True, fit_indices_g=[0, 1, 2, 3, 4, 5],
-                             # fit_indices_e=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],
-                             debug=False)
+    man_self_kerr[2].analyze()
     man_self_kerr[2].display(save_fig=False)
 
 # %% jupyterlab_notify.notify={"mode": "default", "defaultThreshold": "30s"}

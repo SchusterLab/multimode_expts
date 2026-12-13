@@ -1,13 +1,9 @@
-import json
-import os
-
-import matplotlib.pyplot as plt
 import numpy as np
-from lmfit import Model
-from scipy.ndimage import gaussian_filter1d
 from slab import AttrDict
 
+from experiments.cavity_kerr_analysis import CavityKerrRamseyAnalysis
 from experiments.qsim.qsim_base import QsimExperiment, QsimProgram
+from fitting.cavity_kerr import gain_sweep_traces
 from experiments.MM_base import MMAveragerProgram
 from experiments.MM_dual_rail_base import MM_dual_rail_base
 
@@ -395,195 +391,23 @@ class KerrCavityRamseyProgram(KerrEngBaseProgram):
         self.measure_wrapper()
 
 
-class KerrCavityRamseyExperiment(QsimExperiment):
+class KerrCavityRamseyExperiment(CavityKerrRamseyAnalysis, QsimExperiment):
+    """Displacement cavity Ramsey with the Kerr-engineering drive (kerr_drive_type, kerr_gain, kerr_detune) on during
+    the wait: a 2D sweep of displace_gain and kerr_length (the wait, us; the second displacement's phase advances
+    360 ramsey_freq kerr_length).
 
-    def analyze(self, data=None, debug=False, **kwargs):
+    analyze/display: one global fit of all gains (experiments/cavity_kerr_analysis.py, fitting/cavity_kerr.py). The
+    fit model is the undriven Kerr oscillator, H/h = D n + (K/2) n (n - 1): with the drive on, K and D are the
+    effective values over the wait, under that drive (its dressing of the mode while it is on, and what the ramps add,
+    are in them). With prep_e_first the traces are fitted as one state: K and D are then those with the qubit in e.
+    """
 
-
-        def estimate_periodicity(y, sampling_rate=1.0):
-            # Compute FFT
-            fft = np.fft.fft(y - np.mean(y))  # remove DC offset
-            freqs = np.fft.fftfreq(len(y), d=1/sampling_rate)
-
-            # Only take the positive frequencies
-            pos_mask = freqs > 0
-            freqs = freqs[pos_mask]
-            power = np.abs(fft[pos_mask])
-
-            # Find the dominant frequency
-            dominant_freq = freqs[np.argmax(power)]
-
-            # Convert frequency to period
-            estimated_period = 1 / dominant_freq if dominant_freq != 0 else np.inf
-            return estimated_period
-        
-        def estimate_phase(y):
-            print("y[0]", y[0], "min", np.min(y), "max", np.max(y))
-            return np.abs(y[0] - np.min(y)) / np.abs(np.max(y) - np.min(y)) * np.pi/2
-            # if np.abs(y[0] - np.min(y)) < np.abs(y[0] - np.max(y)):
-            #     return 0
-            # return np.pi/2
-
-        def fit_model(x, alpha2, f, scale, offset, phase):
-            """Fitting model: exp(2*alpha2*(-cos(2*pi*f*x)-1))"""
-            return scale * np.exp(2 * alpha2 * (-np.cos(2 * np.pi * f * x - phase) - 1)) + offset
-
-        def normalize(z):
-            Ig = self.cfg.device.readout.Ig[0]
-            Ie = self.cfg.device.readout.Ie[0]
-            return (z - Ig) / (Ie - Ig)
-
-        x, y, z = self.data['xpts'], self.data['ypts'], normalize(self.data['avgi'])
-
-        # Lists to collect fit results
-        alpha2_fits = []
-        f_fits = []
-        fit_results = []
-        z_fits = []
-        z_smooths = []
-
-        period_estimate = estimate_periodicity(z[0], sampling_rate=1/(x[1] - x[0]))
-        f_initial = 1.0 / period_estimate if period_estimate != 0 and np.isfinite(period_estimate) else 0.1
-
-        # Fit each line
-        for lid, line in enumerate(z):
-            signal_smooth = gaussian_filter1d(line, sigma=1.5)
-            z_smooths.append(signal_smooth)
-
-            alpha_guess = y[lid]*self.cfg.device.manipulate.gain_to_alpha[0]
-            phase_guess = estimate_phase(line)
-            scale_guess = np.max(line) - np.min(line)
-
-            # Create lmfit Model
-            model = Model(fit_model)
-
-            # Set initial parameters
-            params = model.make_params(
-                # alpha2 = dict(value=alpha_guess**2, min=alpha_guess**2/2, max=alpha_guess**2*2),
-                alpha2 = dict(value=alpha_guess**2, vary=False),
-                f=f_initial,
-                scale=dict(value=scale_guess, min=0.75*scale_guess, max=1.25*scale_guess),
-                offset=dict(value=0, min=-0.1, max=0.5),
-                phase=dict(value=phase_guess, min=0, max=np.pi)
-                )
-
-            # Perform fit
-            result = model.fit(line, params, x=x)
-
-            # Collect best-fit parameters
-            alpha2_fits.append(result.params['alpha2'].value)
-            f_fits.append(result.params['f'].value)
-            fit_results.append(result)
-            z_fits.append(result.best_fit)
-
-            if debug:
-                fig, ax = plt.subplots(1, 1, figsize=(6, 2.5))
-                ax.plot(x, line, '.-', markersize=3, label='data')
-                ax.plot(x, result.best_fit, 'r-', label='fit')
-                ax.set_title(f'line {lid}: gain={y[lid]:.0f}, '
-                             f'f={result.params["f"].value:.4f}, '
-                             f'R²={result.rsquared:.3f}')
-                ax.set_xlabel('duration (us)')
-                ax.legend(fontsize=8)
-                plt.tight_layout()
-                plt.show()
-
-        f_fits = np.array(f_fits)
-        alpha2_fits = np.array(alpha2_fits)
-        fit_rsq_threshold = kwargs.get('fit_rsq_threshold', 0.2)
-        fit_good = [res.rsquared > fit_rsq_threshold for res in fit_results]
-
-        filtered_alpha2 = alpha2_fits[fit_good]
-        filtered_f = f_fits[fit_good]
-
-        # here we deduct the virtual ramsey from fitted f
-        # self.cfg.expt got erased during initialization... so extracting it another way
-        cfg = json.loads(self.data['attrs']['config'])
-        virtual_freq = cfg['expt']['ramsey_freq']
-        kerr_gain = cfg['expt']['kerr_gain']
-
-        alpha2_array = np.array(filtered_alpha2)
-        f_array = np.array(filtered_f) - virtual_freq
-        z_smooths = np.array(z_smooths)
-
-        # Create linear model: w = kc * alpha2 + delta
-        linear_model = Model(lambda x, kc, delta: kc * x + delta, independent_vars=['x'])
-        linear_params = linear_model.make_params(kc=1.0, delta=0.0)
-        linear_result = linear_model.fit(f_array, linear_params, x=alpha2_array)
-
-        # Store results
-        self.fit_results = {
-            'alpha2': alpha2_array,
-            'f': f_array,
-            'results': fit_results,
-            'z_fits': np.array(z_fits),
-            'kc': linear_result.params['kc'].value,
-            'delta': linear_result.params['delta'].value,
-            'linear_fit_result': linear_result,
-            'z_smooths': z_smooths,
-            'fit_good': fit_good,
-            'kerr_gain': kerr_gain,
-        }
-
-
-
-    def display(self, data=None, fit=True, **kwargs):
-        if not data:
-            data = self.data
-
-        if not fit:
-            return super().display(data, fit, **kwargs)
-
-        # Create figure with 3 panels
-        fig, axes = plt.subplots(3, 1, figsize=(8, 12))
-
-        # Panel 1: Original data heatmap
-        ax1 = axes[0]
-        im1 = ax1.pcolormesh(self.data['xpts'], self.data['ypts'], self.data['avgi'],
-                             shading='auto', cmap='viridis')
-        ax1.set_xlabel('duration (us)')
-        ax1.set_ylabel('displacement gain')
-        ax1.set_title(f'{self.fname.split(os.path.sep)[-1]} (avgi)')
-        plt.colorbar(im1, ax=ax1)
-
-        # Panel 2: Best fit heatmap
-        ax2 = axes[1]
-        im2 = ax2.pcolormesh(self.data['xpts'], self.data['ypts'], self.fit_results['z_fits'],
-                             shading='auto', cmap='viridis')
-        ax2.set_xlabel('duration (us)')
-        ax2.set_ylabel('displacement gain')
-        ax2.set_title('Best Fit')
-        plt.colorbar(im2, ax=ax2)
-        for lid, good in enumerate(self.fit_results['fit_good']):
-            if not good:
-                ax2.axhline(self.data['ypts'][lid], color= 'r', ls='--', linewidth=1)
-
-        # Panel 3: Linear fit of f vs alpha2
-        ax3 = axes[2]
-        alpha2_array = self.fit_results['alpha2']
-        f_array = self.fit_results['f']
-        kc = self.fit_results['kc']
-        delta = self.fit_results['delta']
-
-        # Scatter plot of data points
-        ax3.scatter(alpha2_array, f_array*1e3, alpha=0.6, label='Data')
-
-        # Plot best fit line
-        alpha2_fit_line = np.linspace(alpha2_array.min(), alpha2_array.max(), 3)
-        f_fit_line = (kc * alpha2_fit_line + delta)
-        ax3.plot(alpha2_fit_line, f_fit_line*1e3, 'r-', linewidth=2, label='Linear Fit')
-
-        ax3.set_xlabel(r'$|\alpha|^2$')
-        ax3.set_ylabel(r'$f$ (kHz)')
-        ax3.set_title('freq vs displacement')
-        ax3.legend()
-
-        # Add annotation with fit parameters
-        textstr = f'$K_c$ = {kc*1e3:.3f} kHz\n$\\delta$ = {delta*1e3:.3f} kHz'
-        ax3.text(0.05, 0.95, textstr, transform=ax3.transAxes,
-                fontsize=12, verticalalignment='top',
-                bbox=dict(boxstyle='round', alpha=0.2))
-
-        plt.tight_layout()
-        return fig
-
+    def kerr_ramsey_inputs(self, data):
+        """One trace per displace_gain (rows of avgi), wait kerr_length, drive at user_defined_pulse[1]."""
+        cfg = self.kerr_cfg(data)
+        e = cfg.expt
+        z, t, gains = np.asarray(data['avgi'], float), data['xpts'], data['ypts']
+        if list(e.get('swept_params', ['displace_gain']))[0] != 'displace_gain':   # displace_gain is the inner axis
+            z, t, gains = z.T, data['ypts'], data['xpts']
+        return (gain_sweep_traces(t, z, gains, float(e.user_defined_pulse[1])), float(e.ramsey_freq),
+                self.kerr_gain_to_alpha(cfg))

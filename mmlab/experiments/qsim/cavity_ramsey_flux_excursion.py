@@ -1,8 +1,5 @@
 """Cavity Ramsey around a flux excursion, on tProc v2. v1: experiments/qsim/cavity_ramsey_flux_excursion.py.
 
-* CavityRamseyKerrFitExperiment: v1's Kerr fit (analyze: per-gain Ramsey fits, then frequency against |alpha|^2) and
-  helpers, on the v2 KerrCavityRamseyExperiment (mmlab/experiments/qsim/kerr.py: QsimExperiment acquire, default
-  program KerrCavityRamseyProgram).
 * CavityFluxExcursionRamseyProgram: v1's own initialize and body (not the template's), in v1's order:
   reset_and_sync; [active_reset]; [user_defined_pulse: (ge pi if prep_e_first) the user pulse on the line of
   user_defined_pulse[5] (0 sideband, 1 flux_low, 2 qubit, 3 flux_high, 4 manipulate, 6 storage_in) at
@@ -12,8 +9,8 @@
   sync, 10 ns; [user pulse again at phase ramsey_freq * kerr_length * 360 mod 360, or 0 when storage_ramsey[0] and
   storage_ramsey[2], 10 ns]; sync; [postpulse: gate-based or raw table]; parity_meas pulse (without
   user_defined_pulse, if parity_meas) or the slow ge pi readout (with it); measure_wrapper.
-* CavityFluxExcursionRamseyExperiment: the fit Experiment with this program forced (v1 __init__), and v1's
-  fitter_compatibility, analyze_peak and display_peak (CavityRamseyGainSweepFitting).
+* CavityFluxExcursionRamseyExperiment: the v2 KerrCavityRamseyExperiment (mmlab/experiments/qsim/kerr.py:
+  QsimExperiment acquire, v1's analyze and display) with this program forced (v1 __init__).
 
 Deviations from v1 (and v1 behaviour kept although it looks wrong)
 -----------------------------------------------------------------
@@ -27,19 +24,14 @@ Deviations from v1 (and v1 behaviour kept although it looks wrong)
   slow_pi_ge (through custom_pulse). The Kerr row's ramps are a literal 0.005 us. The flat_top user pulse uses the
   4-sigma user Gaussian for its ramps (as v1's flat_top with waveform 'user_test'). As v1, user_length counts as 0
   when it is under one generator cycle. CavityFluxExcursionRamseyExperiment ignores a `program=` argument (v1
-  overwrote it). analyze_peak prints the literal "data['gain_list']" (v1).
+  overwrote it).
 """
 from __future__ import annotations
 
 from experiments.MM_base import MM_base
-from experiments.qsim import cavity_ramsey_flux_excursion as _v1
 from mmlab import hw as HW
 from mmlab.experiments.qsim.kerr import KerrCavityRamseyExperiment, KerrEngBaseProgram
 from mmlab.experiments.qsim.qsim_base import INIT_SYNC_V1_CYCLES
-
-
-class CavityRamseyKerrFitExperiment(KerrCavityRamseyExperiment, _v1.CavityRamseyKerrFitExperiment):
-    """v1's Kerr fit of cavity Ramsey traces across displacement gains, with the v2 acquire."""
 
 
 class CavityFluxExcursionRamseyProgram(KerrEngBaseProgram):
@@ -132,15 +124,11 @@ class CavityFluxExcursionRamseyProgram(KerrEngBaseProgram):
         self.measure_wrapper()
 
 
-class CavityFluxExcursionRamseyExperiment(CavityRamseyKerrFitExperiment):
-    """The Kerr fit Experiment with CavityFluxExcursionRamseyProgram, and v1's gain-sweep peak analysis."""
+class CavityFluxExcursionRamseyExperiment(KerrCavityRamseyExperiment):
+    """KerrCavityRamseyExperiment with CavityFluxExcursionRamseyProgram (v1)."""
 
     default_program = CavityFluxExcursionRamseyProgram
 
     def __init__(self, *args, **kwargs):
         kwargs["program"] = CavityFluxExcursionRamseyProgram
         super().__init__(*args, **kwargs)
-
-    fitter_compatibility = _v1.CavityFluxExcursionRamseyExperiment.fitter_compatibility
-    analyze_peak = _v1.CavityFluxExcursionRamseyExperiment.analyze_peak
-    display_peak = _v1.CavityFluxExcursionRamseyExperiment.display_peak

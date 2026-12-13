@@ -5,13 +5,11 @@ Split out of ``floquet_dark_mode_readout.py`` unchanged. The Program and the
 Experiment sat 3,300 lines apart there; the whole acquire/analyze/display
 triple is local here.
 """
-from copy import deepcopy
-
 import numpy as np
-from slab import AttrDict
 
-from fitting.fit_display_classes import CavityRamseyGainSweepFitting
+from experiments.cavity_kerr_analysis import CavityKerrRamseyAnalysis
 from experiments.qsim.qsim_base import QsimExperiment
+from fitting.cavity_kerr import gain_sweep_traces
 from experiments.qsim.floquet_train import FloquetProgram
 
 class FloquetDisplacementKerrProgram(FloquetProgram):
@@ -52,8 +50,15 @@ class FloquetDisplacementKerrProgram(FloquetProgram):
         self.sync_all()
 
 
-class FloquetDisplacementKerrExperiment(QsimExperiment):
-    """Fit Floquet Kerr with the existing cavity-Ramsey gain-sweep analysis."""
+class FloquetDisplacementKerrExperiment(CavityKerrRamseyAnalysis, QsimExperiment):
+    """D(alpha), n closed Floquet cycle pairs, D(alpha'): a 2D sweep of displace_gain and n_cycle_pair.
+
+    analyze/display: one global fit of all gains (experiments/cavity_kerr_analysis.py, fitting/cavity_kerr.py), with
+    the wait 2 n_cycle_pair floquet_cycle_us (the time the Ramsey frame uses; the gaps around the train are not
+    counted) and the drive at device.manipulate.f_ge of man_mode_no. The fit model is one undriven Kerr mode: during
+    the wait the field is swapped through the storages and back, so K and D are the effective values of the whole
+    Floquet sequence for the displaced state, not those of one mode.
+    """
 
     def acquire(self, progress=False, debug=False):
         data = super().acquire(progress=progress, debug=debug)
@@ -61,47 +66,13 @@ class FloquetDisplacementKerrExperiment(QsimExperiment):
         self.cfg.expt.floquet_cycle_us = self.prog.floquet_cycle_us
         return data
 
-    def _ramsey_fitter(self, data):
-        cfg = deepcopy(self.cfg)
-        gain_to_alpha = cfg.device.manipulate.gain_to_alpha
-        if isinstance(gain_to_alpha, (list, tuple, np.ndarray)):
-            gain_to_alpha = gain_to_alpha[cfg.expt.man_mode_no - 1]
-        cfg.device.manipulate.gain_to_alpha = [gain_to_alpha]
-        return CavityRamseyGainSweepFitting(data, config=cfg)
-
-    def analyze(self, data=None, fit=True, **kwargs):
-        if data is not None:
-            self.data = data
-        if not fit:
-            return self.data
-        cycle_pairs = np.asarray(self.data.get("cycle_pairs", self.data["xpts"]))
-        displace_gains = np.asarray(self.data.get("displace_gains", self.data["ypts"]))
-        time_us = 2 * cycle_pairs * self.data["floquet_cycle_us"]
-        ramsey_data = AttrDict(dict(
-            gain_list=displace_gains,
-            xpts=np.tile(time_us, (len(displace_gains), 1)),
-            g_avgi=self.data["avgi"], g_avgq=self.data["avgq"],
-            g_amps=self.data["amps"], g_phases=self.data["phases"],
-            e_avgi=self.data["avgi"], e_avgq=self.data["avgq"],
-            e_amps=self.data["amps"], e_phases=self.data["phases"],
-        ))
-        self._ramsey_fitter(ramsey_data).analyze(fit=True, **kwargs)
-        self.data.update(ramsey_data)
-        self.data["cycle_pairs"] = cycle_pairs
-        self.data["displace_gains"] = displace_gains
-        return self.data
-
-    def display(self, data=None, **kwargs):
-        if data is not None:
-            self.data = data
-        if "Kerr" not in self.data:
-            self.analyze()
-        return self._ramsey_fitter(self.data).display(**kwargs)
-
-    def save_data(self, data=None):
-        if data is None:
-            data = self.data
-        peaks = {key: data.pop(key) for key in ["time_peak_g", "time_peak_e"] if key in data}
-        fname = super().save_data(data)
-        data.update(peaks)
-        return fname
+    def kerr_ramsey_inputs(self, data):
+        """One trace per displace_gain (rows of avgi), wait 2 n_cycle_pair floquet_cycle_us."""
+        cfg = self.kerr_cfg(data)
+        e = cfg.expt
+        z, pairs, gains = np.asarray(data["avgi"], float), data["xpts"], data["ypts"]
+        if list(e.get("swept_params", ["displace_gain"]))[0] != "displace_gain":     # displace_gain is the inner axis
+            z, pairs, gains = z.T, data["ypts"], data["xpts"]
+        t_us = 2 * np.asarray(pairs, float) * float(data["floquet_cycle_us"])
+        drive = float(cfg.device.manipulate.f_ge[int(e.get("man_mode_no", 1)) - 1])
+        return gain_sweep_traces(t_us, z, gains, drive), float(e.ramsey_freq), self.kerr_gain_to_alpha(cfg)
