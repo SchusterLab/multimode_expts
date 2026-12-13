@@ -70,17 +70,24 @@ def test_phi0_array_matches_scalar_calls():
 
 # ---- synthetic data -----------------------------------------------------------------------------------------------
 def synthetic(kerr_khz, scale, seed, *, gains=GAINS, noise=0.22, detuning_khz=1.0, phi0=0.3, tau_us=150.0,
-              sign_check=True, g2a=G2A):
-    """A gain sweep like the device sets: drive at fref, plus one trace at fref + 0.1 MHz (sign check)."""
+              sign_check=True, g2a=G2A, e=None):
+    """A gain sweep like the device sets: drive at fref, plus one trace at fref + 0.1 MHz (sign check).
+    e: dict(chi_khz, chi_prime_khz, phi0, tau_us) adds the same gains with the qubit in e (5-element traces, contrast
+    of the other sign as on the device: the slow pi then maps the vacuum to g)."""
     rng = np.random.default_rng(seed)
     fref = 4992.559
-    spec = [(g, fref) for g in gains] + ([(373, fref + 0.1)] if sign_check else [])
+    spec = [(g, fref, "g") for g in gains] + ([(373, fref + 0.1, "g")] if sign_check else [])
+    spec += [(g, fref, "e") for g in gains] if e else []
     traces = []
-    for g, fd in spec:
+    for g, fd, st in spec:
         D = detuning_khz / 1e3 - (fd - fref)
-        M = ramsey_trace_model(T, (scale * g * g2a) ** 2, D - RF, kerr_khz / 1e3, phi0, 1 / tau_us)
-        c, A = rng.uniform(-5, -3), rng.uniform(5, 7)
-        traces.append((T, c + A * M + noise * rng.standard_normal(T.size), g, fd))
+        K, ph, tau, sgn = kerr_khz / 1e3, phi0, tau_us, 1
+        if st == "e":
+            D, K, ph, tau, sgn = D + e["chi_khz"] / 1e3, K + e["chi_prime_khz"] / 1e3, e["phi0"], e["tau_us"], -1
+        M = ramsey_trace_model(T, (scale * g * g2a) ** 2, D - RF, K, ph, 1 / tau)
+        c, A = rng.uniform(-5, -3), sgn * rng.uniform(5, 7)
+        y = c + A * M + noise * rng.standard_normal(T.size)
+        traces.append((T, y, g, fd, st) if e else (T, y, g, fd))
     return traces
 
 
@@ -133,6 +140,36 @@ def test_old_rigid_blob_method_gives_about_half_the_kerr():
     assert 0.3 < k_old / -50.0 < 0.75, k_old
     r = fit_kerr_ramsey(traces, RF, G2A)
     assert r["ok"] and abs(r["kerr_khz"] + 50.0) < 0.5
+
+
+E_TRUTH = dict(chi_khz=-180.0, chi_prime_khz=-12.0, phi0=1.1, tau_us=40.0)
+
+
+def test_e_traces_give_chi_and_chi_prime():
+    """g and e traces of one sweep: K, chi = D_e - D and chi' = K_e - K come back within 3 sigma; the g-only
+    numbers stay those of the g traces alone within their errors."""
+    tr = synthetic(-20.0, 1.0, seed=11, e=E_TRUTH)
+    r = fit_kerr_ramsey(tr, RF, G2A)
+    assert r["ok"], r.get("reason")
+    assert r["n_traces_e"] == len(GAINS) and r["n_traces"] == len(tr)
+    assert abs(r["kerr_khz"] + 20.0) < 3 * r["kerr_khz_err"]
+    assert abs(r["chi_khz"] - E_TRUTH["chi_khz"]) < 3 * r["chi_khz_err"]
+    assert abs(r["chi_prime_khz"] - E_TRUTH["chi_prime_khz"]) < 3 * r["chi_prime_khz_err"]
+    assert abs(r["kerr_e_khz"] - (-20.0 + E_TRUTH["chi_prime_khz"])) < 3 * r["kerr_e_khz_err"]
+    assert abs(r["detuning_e_khz"] - (1.0 + E_TRUTH["chi_khz"])) < 3 * r["detuning_e_khz_err"]
+    assert 0.5 < r["chi2_red"] < 2
+    assert list(r["_per_trace"]["state"]).count("e") == len(GAINS)
+    g_only = fit_kerr_ramsey([t[:4] for t in tr if t[4] == "g"], RF, G2A)
+    assert np.isnan(g_only["chi_khz"]) and g_only["n_traces_e"] == 0
+    assert abs(g_only["kerr_khz"] - r["kerr_khz"]) < 2 * g_only["kerr_khz_err"]
+
+
+def test_e_traces_need_two_gains_and_a_known_state():
+    tr = synthetic(-20.0, 1.0, seed=12, e=E_TRUTH, sign_check=False)
+    one_e = [t for t in tr if t[4] == "g"] + [next(t for t in tr if t[4] == "e")]
+    assert _bad(fit_kerr_ramsey(one_e, RF, G2A))
+    assert _bad(fit_kerr_ramsey([t for t in tr if t[4] == "e"], RF, G2A))          # no g traces
+    assert _bad(fit_kerr_ramsey([t[:4] + ("f",) for t in tr], RF, G2A))
 
 
 # ---- failures: ok=False with a reason, never an exception -----------------------------------------------------------
