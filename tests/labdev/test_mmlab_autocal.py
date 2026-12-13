@@ -283,3 +283,42 @@ def test_supervise_skips_a_storage_mode(dev, monkeypatch):  # noqa: F811
     assert [s["step"] for s in out["steps"]] == ["storage.M1-S4.spec", "storage.M1-S5.spec"]
     assert out["skipped"][0]["step"] == "storage.M1-S4.spec"
     assert out["recoveries"][0]["action"].startswith("skip to storage.M1-S5.spec")
+
+
+# ------------------------------------------------------------------------------------------- storage swap length Rabi
+def test_storage_rabi_runs_on_request_only():
+    st = LabdevStation.offline()
+    every = autocal.build_phases(st, ladder_top=3, storage_mode="1,7")
+    assert "storage_rabi" not in [p.name for p in autocal.select(every, ladder="all")]
+    ph = autocal.select(every, ladder="storage_rabi")
+    assert [s.name for p in ph for s in p.steps] == ["storage_rabi.M1-S1.len_rabi", "storage_rabi.M1-S7.len_rabi"]
+
+
+@pytest.mark.parametrize("pi", [0.43, 0.83, 1.6])
+def test_storage_rabi_eval_recovers_known_pi_length(pi):
+    """Known truth: a decaying swap oscillation with its first minimum at `pi` (qubit excited while the photon is in
+    M1). The step applies pi and h_pi = pi / 2 within 2 % and leaves the gain."""
+    from types import SimpleNamespace
+    from slab import AttrDict
+    from experiments.autocal import _storage
+    st = LabdevStation.offline()
+    rng = np.random.default_rng(1)
+    x = 0.02 + 0.05 * np.arange(60)
+    y = 0.5 + 0.4 * np.cos(np.pi * x / pi) * np.exp(-x / 6) + rng.normal(0, 0.02, x.size)
+    expt = SimpleNamespace(data=dict(xpts=x, avgi=y, avgq=np.zeros_like(y), amps=np.abs(y)), cfg=AttrDict({"expt": {}}))
+    out = _storage._rabi_eval("M1-S1")(st, expt, {})
+    assert out.ok, out.info
+    ch = {c.label: c.new for c in out.changes}
+    assert ch["ds M1-S1 pi"] == pytest.approx(pi, rel=0.02) and ch["ds M1-S1 h_pi"] == pytest.approx(pi / 2, rel=0.02)
+    assert out.info["gain"] == int(st.ds_storage.get_gain("M1-S1"))
+
+
+def test_storage_rabi_eval_rejects_flat_data():
+    from types import SimpleNamespace
+    from slab import AttrDict
+    from experiments.autocal import _storage
+    st = LabdevStation.offline()
+    x = 0.02 + 0.05 * np.arange(60); y = 0.5 + np.random.default_rng(2).normal(0, 0.02, x.size)
+    expt = SimpleNamespace(data=dict(xpts=x, avgi=y, avgq=np.zeros_like(y), amps=np.abs(y)), cfg=AttrDict({"expt": {}}))
+    out = _storage._rabi_eval("M1-S1")(st, expt, {})
+    assert not out.ok and not out.changes

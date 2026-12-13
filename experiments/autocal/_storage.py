@@ -21,6 +21,7 @@ swap keeps the pi length fixed and calibrates gain and frequency.
 import numpy as np
 
 from fitting import fitting as fitter
+from fitting.fit_display_classes import LengthRabiFitting
 from experiments.autocal import _checks as chk
 from experiments.autocal._core import Outcome, Phase, Step, default_pre
 from experiments.autocal._util import ds_item, ea_product, fit_line, plot_fit, prep_photon, pulses
@@ -52,6 +53,52 @@ def stor_spec_pre(station, defaults, **kw):
     cfg.pre_sweep_pulse = pulses(station, prep)
     cfg.post_sweep_pulse = pulses(station, prep[-1:-3:-1])
     return cfg
+
+
+STOR_RABI = dict(start=0.02, step=0.05, expts=60, reps=300, rounds=1, qubits=[0], flux_drive=['low', 0, 0, 0], freq=None,
+                 gain=None, prepulse=True, postpulse=True, active_reset=False, update_post_pulse_phase=[False, 0],
+                 relax_delay=2500, avoid_yoko=AVOID_YOKO)
+
+
+def stor_rabi_pre(station, defaults, **kw):
+    """Swap length Rabi at the stored frequency and gain: M1 |1> before, the M1 photon mapped back to the qubit after
+    (as the spectroscopy); the qubit is excited when the photon is still in M1, so the first minimum is the swap pi."""
+    cfg = default_pre(station, defaults, **kw)
+    name = f'M{MAN}-S{cfg.stor_mode_no}'; ds = station.ds_storage
+    cfg.freq = ds.get_freq(name) if cfg.freq is None else cfg.freq
+    cfg.gain = ds.get_gain(name) if cfg.gain is None else cfg.gain
+    cfg.flux_drive = ['low' if cfg.freq < 1800 else 'high', cfg.freq, cfg.gain, cfg.start]
+    prep = prep_photon(station, 1, MAN)
+    cfg.pre_sweep_pulse = pulses(station, prep)
+    cfg.post_sweep_pulse = pulses(station, prep[-1:-3:-1])
+    return cfg
+
+
+def _rabi_eval(row):
+    """The swap pi length at the stored gain (12-12, 0.45 mA: the error-amplification gain scan of M1-S1 and M1-S7
+    showed no pi peak, and an even number of pulses also returns the state when the swap does nothing). Applies pi and
+    h_pi = pi / 2 of the dataset row; the gain stays."""
+    def _eval(station, expt, kw):
+        d = expt.data
+        an = LengthRabiFitting(d, config=expt.cfg); an.analyze(fitparams=[None, None, 0, None, None, None])
+        p = an.results.get('fit_avgi')
+        t = float(an._calculate_pi_lengths(list(p))[0]) if p is not None else float('nan')
+        ok, info = chk.rabi(d['xpts'], d['avgi'], p, t)
+        info['gain'] = int(station.ds_storage.get_gain(row))
+        pp = list(p) + ([d['xpts'][0]] if p is not None and len(p) == 5 else []) if p is not None else None
+        return Outcome(ok=ok, info=info,
+                       changes=[ds_item(station, row, 'pi', t), ds_item(station, row, 'h_pi', t / 2)] if ok else [],
+                       plot=plot_fit(d['xpts'], d['avgi'], fitter.decaysin, pp, vline=t, xlabel=f'{row} swap length (us)'))
+    return _eval
+
+
+def rabi_phases(mode=4):
+    """Phase `storage_rabi`: one swap length Rabi per mode, on request only (ladder=storage_rabi)."""
+    modes = [mode] if isinstance(mode, int) else list(mode)
+    return [Phase('storage_rabi', [
+        Step(f'storage_rabi.M{MAN}-S{m}.len_rabi', 'SidebandGeneralExperiment', STOR_RABI,
+             lambda s, m=m: dict(stor_mode_no=m), _rabi_eval(f'M{MAN}-S{m}'), preprocessor=stor_rabi_pre,
+             source='12-12 bring-up at 0.45 mA (no pi peak in the EA gain scan)') for m in modes], snapshot_storage=True)]
 
 
 def sym_center(x, y, min_half=0.25):

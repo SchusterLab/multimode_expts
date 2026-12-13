@@ -59,7 +59,7 @@ matplotlib.use("Agg")
 
 import numpy as np  # noqa: E402
 
-from experiments.autocal import _core, _floquet, _walk, default_phases  # noqa: E402
+from experiments.autocal import _core, _floquet, _storage, _walk, default_phases  # noqa: E402
 from experiments.autocal._core import AutocalRun, AutocalStop, Phase, default_pre, generic_seconds, supervise  # noqa: E402
 from experiments.characterization_runner import CharacterizationRunner  # noqa: E402
 from experiments.sweep_runner import SweepRunner  # noqa: E402
@@ -70,6 +70,7 @@ from .station import LabdevStation  # noqa: E402
 
 PORTS = "mmlab.experiments"
 PHASES = ("readout", "qubit", "ladder", "manipulate", "storage", "floquet", "acceptance")
+ON_REQUEST = ("storage_rabi",)          # phases run only when named in `ladder`, never by `all`
 DATASETS = (("ds_storage", "mm.storage_swap_csv"), ("ds_floquet", "mm.floquet_swap_csv"))
 
 
@@ -172,7 +173,9 @@ def select(phases, ladder="readout,qubit", steps=None, overrides=None) -> list:
     ({pattern: kwargs}) merged over the matching steps' run-time arguments. Order: the ladder's."""
     want = _names(ladder) or ["all"]
     names = [p.name for p in phases]
-    if "all" not in want:
+    if "all" in want:                                    # on-request phases stay out of `all`
+        phases = [p for p in phases if p.name not in ON_REQUEST or p.name in want]
+    else:
         bad = [w for w in want if w not in names]
         if bad:
             raise ValueError(f"unknown phase(s) {bad}; the ladder has {names}")
@@ -409,7 +412,8 @@ def build_phases(station, ladder_top=2, storage_mode=4, ladder_frame="rest", wal
     stors = storage_modes(storage_mode)
     return (default_phases(station, ladder_top=int(ladder_top), storage_mode=stors if len(stors) > 1 else stors[0],
                            ladder_frame=str(ladder_frame))
-            + _floquet.phases(stors=stors) + _walk.phases(stors=stors, n=int(walk_n)))
+            + _floquet.phases(stors=stors) + _walk.phases(stors=stors, n=int(walk_n))
+            + _storage.rabi_phases(stors))
 
 
 def _bool(v) -> bool:
