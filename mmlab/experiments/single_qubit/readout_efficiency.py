@@ -15,7 +15,7 @@ ReadoutSNRExperiment: single shots of g and e (pi_ge) at each readout gain in ex
 
 ReadoutTraceExperiment: averaged decimated traces of the readout response with the qubit in g and in e (pi_ge):
   readout pulse as device.readout, capture of expt.trace_us starting expt.trace_trig_us after the pulse starts;
-  i/q[state, sample], t_us[sample]. Gives the ring-up and ring-down, where the integration window sits, and the
+  i/q[state, sample], t_us[sample]. One shot per round, expt.reps rounds (the decimated buffer is not averaged). Gives the ring-up and ring-down, where the integration window sits, and the
   matched-filter separation compared with the box window.
 """
 from __future__ import annotations
@@ -122,6 +122,12 @@ class ReadoutSNRExperiment(_Base):
 
 
 class ReadoutTraceProgram(MMProgramV2):
+    """One shot per round: the decimated buffer (4096 samples) holds reps x trace samples, not their average, so the
+    traces are averaged over rounds (expt.reps rounds) in software, as the ToF calibration does."""
+
+    def __init__(self, soccfg, cfg, **kw):
+        super().__init__(soccfg, cfg, reps=1, **kw)
+
     def _initialize(self, cfg):
         self.parse_config()
         e, soc, q = cfg.expt, cfg.hw.soc, self.qubits[0]
@@ -159,7 +165,7 @@ class ReadoutTraceExperiment(_Base):
             cfg = AttrDict(self.cfg.copy())
             cfg.expt = AttrDict(dict(self.cfg.expt, pulse_e=pe))
             prog = ReadoutTraceProgram(soccfg=self.soccfg, cfg=cfg)
-            iq = prog.acquire_decimated(self.im[self.cfg.aliases.soc], rounds=1, progress=progress)
+            iq = prog.acquire_decimated(self.im[self.cfg.aliases.soc], rounds=int(self.cfg.expt.reps), progress=progress)
             traces.append(np.asarray(iq[0]))
             self.prog = prog
         tr = np.asarray(traces)                     # (state, sample, 2)
@@ -192,7 +198,7 @@ class ReadoutLinearityExperiment(_Base):
                 cfg.device.readout = AttrDict(dict(self.cfg.device.readout, gain=[float(gain)], frequency=[float(f)]))
                 cfg.expt = AttrDict(dict(e, pulse_e=False))
                 prog = ReadoutTraceProgram(soccfg=self.soccfg, cfg=cfg)
-                iq = np.asarray(prog.acquire_decimated(self.im[self.cfg.aliases.soc], rounds=1)[0])
+                iq = np.asarray(prog.acquire_decimated(self.im[self.cfg.aliases.soc], rounds=int(e.reps))[0])
                 ri.append(iq[:, 0])
                 rq.append(iq[:, 1])
                 self.prog = prog
