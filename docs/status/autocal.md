@@ -1,26 +1,44 @@
-# Where things stand: automated calibration
+# Where things stand: automated calibration on labdev
 
-**Last updated: 2026-10-20.** Theme: `experiments/autocal/` (automated replacement of the calibration notebooks).
-Design: `docs/autocal.md`. This file is overwritten at the end of each work session on this theme.
+**Last updated: 2026-12-13** (guan with Claude, Alienware). Theme: autocal on labdev / tProc v2, bf5. Branch `labdev-autocal-night`. The v1 autocal state (10-20, worker on `main`) is in git history of this file; v1 design: `docs/autocal.md`.
 
-## State
+**Goal:** a minimally supervised autocalibration on labdev. Run real calibrations node by node, read every failure as a finding about the procedure, and change the procedure until a full bias point needs no hand steps.
 
-- First full device run 2026-10-19 after the cooldown (0.30 mA): `CFG-HW-20261019-00062`, storage
-  `CFG-M1-20261019-00030` (record: `docs/log/2026-10-20_cooldown-recal-night.md`).
-- 10-20 additions (seb ok), on main, 25 tests pass: N = 1 sideband map, active-reset single shot before gain to alpha,
-  gain to alpha B' (41 gains 0-4480, 2000 reps x 1 round). Device results: `docs/log/2026-10-20_sidebands-g2a.md`.
-- Latest versions (update_main=False): `CFG-HW-20261020-00034` (B' gain to alpha 2.558e-4, N = 1 sidebands, photon-1
-  rungs 15:50), storage `CFG-M1-20261020-00010`. The best |2> preparation uses the 10-19 sideband values
-  (f0-g1 1989.6315, f1-g2 1989.0730, lengths 0.5599 / 0.3952), not the N = 1 ones; the 10-20/21 night runs with them
-  (losssplit `--sb`). Main is not set (seb decides).
+Records: physics and job results go to the labdev notebook `bf5`. This file holds the code state, the job plan and the procedure findings. Full record of the 12-11 to 12-13 bring-up: `docs/log/2026-12-13_labdev-autocal-bringup-record.md`; handoff laptop → Alienware: `docs/log/2026-12-13_labdev-0.40mA-handoff.md`.
 
-## What is next
+## Code state
 
-1. Replace the sideband frequency rule (N = 1 centre) by a final-state optimisation (P2 of |2>; grid or fit, see the
-   known limits in `docs/autocal.md`). Ask seb first.
-2. seb: set main (hardware = 20-00034 with the 10-19 sideband values; storage 20-00010).
-3. Still open from 10-19: storage gain scans with 20 pulses or a 2 % limit; two-frequency EF Ramsey check; swap
-   chevron check when the swap gain moves > 10 %.
-4. Shared code, reported to seb, not changed: `ParityGainExperiment` fails with rounds > 1 and active reset
-   (reshape error); the `MM_base.custom_pulse` docstring lists channel ids the code does not use (it takes the DAC
-   channel).
+- `mmlab/autocal.py`: the v1 autocal graph on the v2 ports. Phases readout, qubit, ladder, manipulate, storage, storage_rabi (on request), floquet, acceptance. `storage_mode` takes a list. Runs through `experiments.autocal.supervise` (recoveries, skip a mode).
+- `ea_product` in `experiments/autocal/_util.py` drops an isolated first-point spike in EA scans (v2 artefact, 950fcdd).
+- `storage_rabi` phase (1ca67d2): swap length Rabi at the stored gain; saves pi / h_pi only on a good fit.
+- Tests: separate venv `~/.venvs/labdev-mm`: `tests/labdev` + `tests/test_autocal*.py`.
+
+## Bias points (config branches on bf5)
+
+| branch | coupler | state |
+|---|---|---|
+| `flux-0.15mA` | 0.00015 A | full graph done 12-11/12, acceptance passed twice. Kerr too large (~−50 kHz). |
+| `flux-0.45mA` | 0.00045 A | Kerr ~−2 kHz. Only S1–S3 swap; S4–S7 failed. Stopped. |
+| `flux-0.40mA` | 0.0004 A | **current.** Kerr ~−4 kHz. Ladder rungs 0, 1, f1-g2, manipulate done. Rung 2 not done. Storage in progress. |
+
+## Job plan at 0.40 mA (now)
+
+1. Storage per mode, one job each (`ladder=storage steps=storage.M1-S<m>.* storage_mode=<m>`, overrides `{"storage.*.spec": {"gain": 3000, "reps": 400}, "storage.M1-S<m>.ea_*": {"reps": 300}}`). S1, S2 done (gain not calibrated), S3 running, S4–S7 queued by a driver.
+2. Length Rabi (`ladder=storage_rabi storage_mode=<m>`) on each mode. Usable = clean oscillation in the raw curve.
+3. Any 4 usable modes → Floquet (`floquet.M1-*`, `floquet.phase_coarse.*`, `floquet.phase_fine.*`) → acceptance.
+4. If swaps are bad at 0.40 mA: lower the bias a little (Kerr up to ~5 kHz accepted). Ask guan first.
+
+## Procedure findings (what to fix for minimal supervision)
+
+1. **EA gain scan is ambiguous.** An even number of pulses returns the photon both for "no swap" and for "π swap". Without a clear π peak in the window it fits noise or an edge. Fix direction: use a swap length Rabi (or a short-N odd/even pair) to find the π time first, then EA only to refine.
+2. **Swap frequency moves with gain** (L6, all modes; df/(dg/g) ~1.2–1.4 MHz at 0.15 mA). A 1D gain scan at fixed frequency goes off resonance; the convergence check then fails (S5, S6). Fix direction: a 2D frequency × gain (or × length) step, or alternate freq/gain with a looser joint tolerance.
+3. **Default sideband EA fails at weak bias points** (rows lose contrast from N ≈ 7). Short EA (N 1–8, 300 reps) works for f0-g1 and f1-g2. Fix direction: choose N range from the measured contrast decay.
+4. **f0-g1 qspec reads ~3.5 MHz above the chevron** (probe power / Stark shift). The chevron is the trusted value; qspec only seeds.
+5. **Storage seeds across bias:** swaps are f_S − f_M1, so when M1 moves by Δ the swaps move by −Δ. One wrong-sign seed cost three jobs at 0.45 mA. A seed rule from f_M1 should be in code.
+6. **gain_to_alpha changed ×1.39 v1 → v2** at 0.15 mA (clean fit; accepted by hand). Cause not known (GAUSS_BUG 1.34× is a candidate).
+7. **Kerr:** the ladder estimate K = Δge + Δef − Δsb was wrong by ~30 kHz at 0.45 mA. The cavity-Ramsey global Fock fit is the method (scratch `kerrfit.py`; the overseer's `labdev-guan/kerr-pilot` puts it in `theory/` + `fitting/`). It is not yet an autocal step.
+
+## Tooling notes
+
+- `labdev submit --wait` can drop the connection while the job runs: poll `jobs.status` with `labdev sql` instead. PowerShell breaks SQL quotes: drive the CLI from a small Python script (subprocess with a list of args).
+- The labdev Python is the venv above, not the repo's uv env.
