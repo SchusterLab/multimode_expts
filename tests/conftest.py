@@ -118,7 +118,8 @@ def station():
 def _qick_has_tproc_v2() -> bool:
     """tests/labdev ports run on qick 0.2.450 (tProc v2). The repo env usually has ../qick at v1 (0.2.291)."""
     try:
-        from qick.asm_v2 import WriteLabel  # noqa: F401  (first v2 name that mmlab needs and v1 lacks)
+        # WriteLabel: the first v2 name that mmlab needs and v1 lacks.
+        from qick.asm_v2 import WriteLabel  # noqa: F401
     except ImportError:
         return False
     return True
@@ -158,7 +159,7 @@ def _mock_data_per_xdist_worker():
     if not worker:
         yield
         return
-    import experiments.station as station
+    from experiments import station
     default = station.MOCK_DATA_ROOT
     station.MOCK_DATA_ROOT = default / worker
     yield
