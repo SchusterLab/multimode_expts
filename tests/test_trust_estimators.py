@@ -87,6 +87,15 @@ def test_single_shot_failures(kw, reason):
     assert not r["ok"] and reason in r["reason"]
 
 
+def test_single_shot_fidelity_floor():
+    """guan 12-13: on bf5 a fidelity below ~0.75 means something is wrong, even when each blob holds most shots."""
+    kw = dict(thermal=0.12, pi_err=0.15)                    # P(g|g) ~ 0.88, P(e|e) ~ 0.85, F ~ 0.73
+    r = assess_single_shot(*blobs(**kw))
+    assert not r["ok"] and "fidelity" in r["reason"], r
+    assert assess_single_shot(*blobs(**kw), min_fid=None)["ok"]
+    assert assess_single_shot(*blobs(thermal=0.08, pi_err=0.10))["ok"]     # F ~ 0.82
+
+
 def test_single_shot_too_few_shots():
     r = assess_single_shot(*blobs(n=20))
     assert not r["ok"] and "at least" in r["reason"]

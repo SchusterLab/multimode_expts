@@ -10,11 +10,13 @@ and measures:
 ok needs (the first-shot rule of guan's autocal, ``_ss_eval``, which passed the readout calibrations on the device):
   separation_widths >= min_sep (3): the blobs stand apart;
   P(g|g) >= min_assign and P(e|e) >= min_assign (0.7): the pi pulse and the readout put most shots where they belong;
+  F >= min_fid (0.75): guan 2026-12-13: the bf5 readout is very stable (stored runs F = 0.86-0.96); a fidelity
+  below about 0.7-0.8 usually means something is wrong;
   F < max_fid (0.9995): a perfect assignment of thousands of shots is not physical (duplicated or synthetic data).
   (autocal also asked P(e|g) > 0 and P(g|e) > 0; with pre-selection or a cold qubit one of them can be 0 in a few
   thousand shots, so only the two together are refused here.)
-The rule does not ask for a high fidelity: a histogram with a poor pi pulse is still a valid measurement of the
-readout. A fidelity floor belongs to the step that needs it (autocal's final shot asks F > 0.85).
+The floor is lower than autocal's final-shot gate (F > 0.85), which protects a calibration step; pass
+min_fid=None to judge separation only (for example to characterise a poor readout on purpose).
 
 numpy only; never raises (ok False and a reason instead). No labdev import.
 """
@@ -51,7 +53,7 @@ def best_threshold(g, e):
     return float(cuts[k]), float(1.0 - p_eg[k] - p_ge[k]), float(p_eg[k]), float(p_ge[k])
 
 
-def assess_single_shot(ig, qg, ie, qe, *, min_sep=3.0, min_assign=0.7, max_fid=0.9995, min_shots=50):
+def assess_single_shot(ig, qg, ie, qe, *, min_sep=3.0, min_assign=0.7, min_fid=0.75, max_fid=0.9995, min_shots=50):
     """Separation of the g and e single-shot blobs. Returns a flat dict (module doc): ok, reason, fidelity,
     threshold (on I rotated by -angle_deg, ADC units, the same frame as the input), angle_deg (of the g -> e line
     in the input frame), separation (ADC units), separation_widths, sigma_g, sigma_e, p_e_given_g, p_g_given_e,
@@ -84,6 +86,7 @@ def assess_single_shot(ig, qg, ie, qe, *, min_sep=3.0, min_assign=0.7, max_fid=0
         (sep_w >= min_sep, f"blobs not separated: {sep_w:.1f} widths < {min_sep}"),
         (1 - p_eg >= min_assign, f"P(g|g) = {1 - p_eg:.2f} < {min_assign}"),
         (1 - p_ge >= min_assign, f"P(e|e) = {1 - p_ge:.2f} < {min_assign} (pi pulse or readout)"),
+        (min_fid is None or fid >= min_fid, f"fidelity {fid:.3f} < {min_fid} (readout or pi pulse off)"),
         (fid < max_fid,
          f"assignment too perfect to be physical (F = {fid:.4f}, P(e|g) = {p_eg:.4f}, P(g|e) = {p_ge:.4f})"),
     ])
