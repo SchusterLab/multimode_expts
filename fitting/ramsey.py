@@ -16,7 +16,11 @@ count):
   the fit error of f below ``max_freq_err`` x |ramsey_freq| (0.15): that error is the error of a frequency
   correction;
   snr = |A| / rms of the fit residuals >= ``min_snr`` (2.5; a clean fringe that decays within the scan has ~3);
-  decay time > 2 steps of t, and at least ``min_periods`` (1) fringe periods inside the scan.
+  decay time > 2 steps of t, and at least ``min_periods`` (0.5) fringe periods inside the scan: the fringe must
+  reach its first turning point, else frequency and amplitude trade off. (Round 1 asked for 1 period; the autocal
+  cross-check of 2026-12-14 showed 14 ladder Ramsey runs with 0.66-0.78 periods, a clean turning point and a
+  frequency that repeats from day to day within its fit error: 0.1945, 0.1952, 0.1934 MHz for g0-e0, error
+  0.003 MHz. The frequency-error test above is the precision check.)
 
 For a displacement cavity Ramsey with a large |alpha| the fringe is not a sine (several Fock components beat, the
 fringe becomes a train of narrow peaks), so the residual of a sine fit is mostly the harmonics, not noise. That
@@ -56,7 +60,7 @@ def ramsey_curve(t, p, envelope="exp"):
 
 
 def fit_ramsey(t, y, ramsey_freq, *, fitparams=None, use_x0=False, gauss_ssr_margin=0.05, min_snr=2.5,
-               band=(0.25, 1.75), max_freq_err=0.15, min_periods=1.0, snr_noise="residual"):
+               band=(0.25, 1.75), max_freq_err=0.15, min_periods=0.5, snr_noise="residual"):
     """Ramsey fit and trust rule (module doc). t in us, ramsey_freq in MHz. fitparams: start values
     [A, f, phase_deg, decay, y0(, x0)] (default: guessed). Returns a flat dict: ok, reason, rule, envelope
     ('exp' / 'gauss'), freq, freq_err, decay, decay_err (us), amp, phase_deg, offset, snr, ramsey_freq, periods

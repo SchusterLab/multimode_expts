@@ -181,11 +181,19 @@ def test_decaysin_frequency_bound_unchanged_for_short_scans():
     (dict(f=0.3, rf=0.1), "outside"),                     # 3 x ramsey_freq: the detuning sign is ambiguous
     (dict(amp=0.05, noise=0.5), ""),                      # no fringe
     (dict(t2=0.06), ""),                                  # gone within two points
-    (dict(f=0.08, rf=0.1, n=101, step=0.1), "fringe periods"),   # 0.8 periods in 10 us
+    (dict(f=0.04, rf=0.04, n=101, step=0.1, t2=200.0), "fringe periods"),   # 0.4 periods in 10 us: no turning point
 ])
 def test_ramsey_failures(kw, reason):
     r = fit_ramsey(*ramsey(**kw))
     assert not r["ok"] and reason in r["reason"], r["reason"]
+
+
+def test_ramsey_past_the_first_turning_point():
+    """0.75 fringe periods with a slow decay (the ladder Ramsey scans of autocal): the turning point is in the scan,
+    the frequency is resolved, the rule passes and finds the true frequency."""
+    r = fit_ramsey(*ramsey(f=0.075, rf=0.1, n=101, step=0.1, t2=200.0))
+    assert r["ok"], r["reason"]
+    assert 0.5 < r["periods"] < 1 and abs(r["freq"] - 0.075) < 3 * r["freq_err"]
 
 
 def test_ramsey_zero_detuning():
@@ -324,3 +332,25 @@ def test_line_features_fit_off_the_feature():
     assert [ok for ok, _ in checks] == [True, True, False]
     ext, dev, f_data = line_features(f[1:-1], y[1:-1], lambda u: fitter.lorfunc(u, -6, 1.5, 3563.0, 0.2), 0.4)
     assert all(ok for ok, _ in _feature_checks(ext, f_data, 0.4, f[1], f[-2], f[1] - f[0], 0.05))
+
+
+def test_lorentzian_single_outlier_does_not_take_the_fit():
+    """One glitch point twice as tall as the line, 6 MHz away (12-12/13 storage spectra cty3y.2, cgr6j): the start
+    at the 3-point running median finds the real line, and the fit with the lowest residual wins."""
+    f, y = line(w=0.4)
+    y = y.copy()
+    y[np.argmin(np.abs(f - 3569.0))] -= 3.0
+    r = fit_lorentzian(f, y)
+    assert r["ok"], r["reason"]
+    assert r["f0"] == pytest.approx(3563.0, abs=0.05)
+
+
+def test_lorentzian_line_two_points_wide():
+    """A deep line about two scan points wide next to a broad shallow dip (12-13 storage spectrum c9ced): the data
+    feature is the deep line (3-point running mean; a running median would remove it), the fit sits on it."""
+    f = np.linspace(870.0, 890.0, 251)                       # step 0.08 MHz; line on the point 878.96
+    y = (-0.3 + fitter.lorfunc(f, 0, -3.0, 878.96, 0.045) + fitter.lorfunc(f, 0, -1.2, 878.2, 0.3)
+         + 0.1 * RNG(3).standard_normal(f.size))
+    r = fit_lorentzian(f, y)
+    assert r["ok"], r["reason"]
+    assert r["f0"] == pytest.approx(878.96, abs=0.02) and abs(r["feature_f"] - 878.96) <= 0.08

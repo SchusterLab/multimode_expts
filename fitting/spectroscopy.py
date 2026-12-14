@@ -2,8 +2,9 @@
 
 ``fit_lorentzian(f, y)``: one Lorentzian peak or dip, y = y0 + A / (1 + (f - f0)^2 / w^2) (``fitting.fitting.lorfunc``;
 w is the half width at half maximum). For the qubit pulse-probe spectroscopies (``PulseProbeSpectroscopyExperiment``,
-``PulseProbeF0g1SpectroscopyExperiment``). Start values: y0 from the median, f0 at the largest |y - y0|, A signed
-(a dip has A < 0), w five steps. The first and last points are left out (``drop_ends``), as the Experiments always
+``PulseProbeF0g1SpectroscopyExperiment``). Several starts, the lowest residual wins
+(``_lorentzian_multistart``): y0 from the median, f0 at the largest |y - y0| of the raw data and of its 3-point
+running median, A signed (a dip has A < 0), w 1, 4 and 15 steps. The first and last points are left out (``drop_ends``), as the Experiments always
 did.
 
 ``fit_resonator(f, amps)``: the readout resonator (``ResonatorSpectroscopyExperiment``): the hanger fit the
@@ -22,8 +23,8 @@ ok needs (guan's autocal rule ``_checks.lorentzian``, which passed the device's 
   the fitted line lies on the visible feature (added 2026-12-14): every significant extremum of the fitted curve (a
   local extremum of its deviation from its own far-off baseline, at least 20 % of the largest one; one for a
   Lorentzian, the dip and the peak for an asymmetric hanger) lies inside the scan with the same margin, and the
-  largest deviation of the data from that baseline (3-point median, so one glitch does not count) lies within one
-  full width plus one step of a model extremum. The centre test alone is not enough for a hanger: its f0 sits
+  largest deviation of the data from that baseline (3-point running mean: lowers single-point noise, keeps a line
+  one or two points wide) lies within one full width plus one step of a model extremum. The centre test alone is not enough for a hanger: its f0 sits
   between the dip and the peak, so a scan that holds only the dip gives an extrapolated f0 inside the scan
   (12-11 run cx2tv: dip at 749.81 MHz in the scan, peak at 750.57 MHz beyond its end, f0 750.07 MHz).
 
@@ -52,7 +53,7 @@ def line_features(x, y, model, width_full, min_frac=0.2):
     """-> (model extrema positions, their deviations, data feature position) of a fitted line (module doc).
     model: f -> fitted curve. The baseline is the straight line through the model at both ends of the scan widened
     by max(3 full widths, 10 % of the scan) on each side."""
-    from scipy.ndimage import median_filter
+    from scipy.ndimage import uniform_filter1d
 
     lo, hi = float(x.min()), float(x.max())
     pad = max(3 * abs(width_full), 0.1 * (hi - lo)) if np.isfinite(width_full) else 0.1 * (hi - lo)
@@ -68,7 +69,9 @@ def line_features(x, y, model, width_full, min_frac=0.2):
     if loc.size == 0 or not np.all(np.isfinite(dev)):
         return np.array([]), np.array([]), NAN
     big = loc[np.abs(dev[loc]) >= min_frac * np.max(np.abs(dev[loc]))]
-    dd = median_filter(np.asarray(y, float) - base(x), 3, mode="nearest")
+    # 3-point running mean: lowers single-point noise, keeps a line one or two points wide (a running median would
+    # remove it: 12-13 storage spectrum c9ced, 2 points deep at 879.0 MHz)
+    dd = uniform_filter1d(np.asarray(y, float) - base(x), 3, mode="nearest")
     return xx[big], dev[big], float(x[int(np.argmax(np.abs(dd)))])
 
 
@@ -98,6 +101,34 @@ def _line_checks(f0, f0_err, width, s, lo, hi, step, *, min_snr, margin, min_wid
     ])
 
 
+def _lorentzian_multistart(x, y, step):
+    """fitlor from several starts; -> (p, cov, '') of the lowest residual sum among the converged fits, else
+    (None, None, why). Starts: centre at the largest deviation from the median of the raw data and of the 3-point
+    running median (a single outlier point takes the raw start: 12-12/13 storage spectra cty3y.2, cgr6j, where the
+    real line is 10 points wide and 4 MHz away), each with a half width of 1, 4 and 15 steps."""
+    med = float(np.median(y))
+    ys = np.median(np.vstack([np.roll(y, -1), y, np.roll(y, 1)]), axis=0)
+    ys[0], ys[-1] = y[0], y[-1]
+    ks = {int(np.argmax(np.abs(y - med))), int(np.argmax(np.abs(ys - med)))}
+    best, best_ssr, why = (None, None), np.inf, ""
+    for k in sorted(ks):
+        for kw in (1, 4, 15):
+            p0 = [med, float(y[k] - med), float(x[k]), kw * step]
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    p, cov = fitter.fitlor(x, y, fitparams=p0)
+                p, cov = np.asarray(p, float), np.asarray(cov, float)
+            except Exception as e:     # noqa: BLE001
+                why = f"fit failed: {type(e).__name__}: {e}"
+                continue
+            if not (np.all(np.isfinite(p)) and np.all(np.isfinite(cov))):
+                continue
+            ssr = float(np.sum((fitter.lorfunc(x, *p) - y) ** 2))
+            if ssr < best_ssr:
+                best, best_ssr = (p, cov), ssr
+    return best[0], best[1], why
+
+
 def fit_lorentzian(f, y, *, drop_ends=True, min_snr=5.0, margin=0.05, min_width_steps=0.5, max_width_frac=0.25):
     """Lorentzian line fit and trust rule (module doc). Returns a flat dict: ok, reason, rule, f0, f0_err, width
     (HWHM), width_err, height (A, < 0 for a dip), offset, snr, lo, hi, step (of the fitted points), and _p, _cov
@@ -110,17 +141,9 @@ def fit_lorentzian(f, y, *, drop_ends=True, min_snr=5.0, margin=0.05, min_width_
         x, yy = x[1:-1], yy[1:-1]
     lo, hi = float(x.min()), float(x.max())
     step = float(np.median(np.abs(np.diff(x))))
-    y0 = float(np.median(yy))
-    k = int(np.argmax(np.abs(yy - y0)))
-    p0 = [y0, float(yy[k] - y0), float(x[k]), 5 * step]
-    try:
-        with contextlib.redirect_stdout(io.StringIO()):
-            p, cov = fitter.fitlor(x, yy, fitparams=p0)
-        p, cov = np.asarray(p, float), np.asarray(cov, float)
-    except Exception as e:     # noqa: BLE001
-        return _fail(f"fit failed: {type(e).__name__}: {e}", rule, lo=lo, hi=hi, step=step)
-    if not np.all(np.isfinite(p)) or not np.all(np.isfinite(cov)):
-        return _fail("fit did not converge", rule, lo=lo, hi=hi, step=step, _p=p, _cov=cov)
+    p, cov, err = _lorentzian_multistart(x, yy, step)
+    if p is None:
+        return _fail(err or "fit did not converge", rule, lo=lo, hi=hi, step=step)
     off, height, f0, w = (float(v) for v in p)
     w = abs(w)
     s = snr(yy, fitter.lorfunc(x, *p), height)
