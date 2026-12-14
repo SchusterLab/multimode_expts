@@ -155,3 +155,15 @@ def test_supervise_stops_a_step_after_its_try_budget():
     r = Run()
     supervise(r, max_step_tries=1)
     assert r.calls == 2 and r.record["skipped"][0]["step"] == "storage.M1-S6.a"
+
+
+def test_fine_gain_scan_uses_24_pulses_and_converged_tol_is_1pct():
+    st = SimpleNamespace(ds_storage=SimpleNamespace(get_gain=lambda r: 4000, get_freq=lambda r: 351.2))
+    coarse = _storage._ea_kw('M1-S1', 1, 'gain', lambda s: 400)(st)
+    fine = _storage._ea_kw('M1-S1', 1, 'gain', lambda s: 400, fine=True)(st)
+    assert (coarse['n_step'], coarse['n_pulses']) == (1, 6)
+    assert (fine['n_step'], fine['n_pulses']) == (2, 12)
+    hist = {'gain': [(4000.0, 4030.0)], 'frequency': [(351.2, 351.2001)]}   # 0.75 % gain change: converged
+    assert _storage._converged('M1-S1', hist)(None, None, {}).ok
+    hist['gain'] = [(4000.0, 4050.0)]                                      # 1.25 %: not converged
+    assert not _storage._converged('M1-S1', hist)(None, None, {}).ok

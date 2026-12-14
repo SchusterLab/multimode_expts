@@ -274,7 +274,7 @@ def _spec_eval(row, ctx=None):
     return _eval
 
 
-def _ea_kw(row, mode, param, span_of, n=None):
+def _ea_kw(row, mode, param, span_of, n=None, fine=False):
     def _kw(station):
         ds = station.ds_storage; n_ = n or EA_STOR['expts']
         span = span_of(station)
@@ -290,6 +290,11 @@ def _ea_kw(row, mode, param, span_of, n=None):
             # k pi/4 passes (10-19: after the cooldown the gain scan moved to 3 pi/4 at 4.225 us; chevron JOB-20261019-00165).
             # n_step 1: multiples of 2 pulses, only k pi/2 passes; the next one after pi/2 needs twice the gain.
             kw.update(n_start=0, n_step=1, n_pulses=6)
+            if fine:
+                # fine: up to 24 pulses (rows of 0, 4, ..., 24) for twice the resolution. With 12 pulses the gain peak
+                # is about 7 % wide and fills the +/-5 % window (12-14 M1-S1 cga7h: 'width out of range', the two gain
+                # scans 1.2 % apart). Inside +/-5 % of pi the k pi/2 ambiguity of multiples of 4 cannot occur.
+                kw.update(n_step=2, n_pulses=12)
         return kw
     return _kw
 
@@ -365,7 +370,9 @@ def _wide_eval(row):
     return _eval
 
 
-def _converged(row, hist, tol_gain=0.005, tol_freq=0.0015):
+def _converged(row, hist, tol_gain=0.01, tol_freq=0.0015):
+    # tol_gain 1 % (was 0.5 %): a 1 % gain error is a swap angle error of 0.01 pi, a population error of
+    # sin^2(0.005 pi) = 2.5e-4 (model number); the 12-pulse gain scans resolve about 1 % (12-14 S1 cga7h).
     def _eval(station, expt, kw):
         g, f = hist.get('gain', []), hist.get('frequency', [])
         if not g or not f:
@@ -410,7 +417,7 @@ def phases(mode=4, chevron=True):
              _ea_eval(row, 'gain', hist, fine=False), source=src),
         Step(f'storage.{row}.ea_freq_fine', 'ErrorAmplificationExperiment', EA_STOR, _ea_kw(row, mode, 'frequency', fspan(0.1)),
              _ea_eval(row, 'frequency', hist, fine=True), source=src),
-        Step(f'storage.{row}.ea_gain_fine', 'ErrorAmplificationExperiment', EA_STOR, _ea_kw(row, mode, 'gain', gspan(0.1)),
+        Step(f'storage.{row}.ea_gain_fine', 'ErrorAmplificationExperiment', EA_STOR, _ea_kw(row, mode, 'gain', gspan(0.1), fine=True),
              _ea_eval(row, 'gain', hist, fine=False), source=src),
         Step(f'storage.{row}.ea_freq_fine2', 'ErrorAmplificationExperiment', EA_STOR, _ea_kw(row, mode, 'frequency', fspan(0.1)),
              _ea_eval(row, 'frequency', hist, fine=True), source=src),
