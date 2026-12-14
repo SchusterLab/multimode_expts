@@ -65,6 +65,7 @@ mm-worker = "job_server.worker:main"
 dev = [
   "basedpyright>=1.39.7,<2",
   "pytest>=9.0.2,<10",
+  "pytest-xdist>=3.8,<4",
   "ruff>=0.16.8,<0.17",
 ]
 

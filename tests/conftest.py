@@ -134,7 +134,8 @@ def _needs_absent_data(excinfo) -> bool:
     if type(error).__name__ != "DataPathError" and "DataPathError: " not in str(error):
         return False
     from experiments.data_paths import mounted_roots
-    return not mounted_roots()
+    # A root that holds only mock_data is not data: tests made C:/experiments/mock_data on other Windows machines.
+    return not [root for root in mounted_roots() if {p.name for p in root.iterdir()} - {"mock_data"}]
 
 
 @pytest.hookimpl(wrapper=True)
@@ -147,3 +148,18 @@ def pytest_runtest_makereport(item, call):
         report.longrepr = (str(item.path), item.location[1] or 0,
                            "Skipped: needs data files, and no data root is mounted (MULTIMODE_DATA_ROOTS in .env)")
     return report
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _mock_data_per_xdist_worker():
+    """Under pytest-xdist (`-n 8`), one mock-data folder per worker: mock jobs are numbered per process, so workers
+    sharing .tmp/mock_data/<date>_experiment/data would open the same HDF5 file."""
+    worker = os.environ.get("PYTEST_XDIST_WORKER")
+    if not worker:
+        yield
+        return
+    import experiments.station as station
+    default = station.MOCK_DATA_ROOT
+    station.MOCK_DATA_ROOT = default / worker
+    yield
+    station.MOCK_DATA_ROOT = default

@@ -9,6 +9,7 @@ env that has the repo on disk + numpy.
 """
 
 import inspect
+import os
 from pathlib import Path
 
 import numpy as np
@@ -353,7 +354,8 @@ def test_mock_root_off_prod_is_repo_tmp(tmp_path, monkeypatch):
 def test_mock_root_default_is_git_ignored_repo_tmp():
     import experiments.station as s
     repo = Path(s.__file__).resolve().parent.parent
-    assert s.MOCK_DATA_ROOT == repo / ".tmp" / "mock_data"
+    worker = os.environ.get("PYTEST_XDIST_WORKER")  # tests/conftest.py gives each xdist worker its own folder
+    assert s.MOCK_DATA_ROOT == repo / ".tmp" / "mock_data" / (worker or "")
     assert s.MOCK_DATA_ROOT.is_absolute()
 
 
