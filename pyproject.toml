@@ -103,6 +103,23 @@ ignore = ["C408"]
 [tool.ruff.format]
 quote-style = "preserve" # don't enforce single or double quotes
 
+[tool.pyright]
+# Read by `uv run basedpyright` and by the editor (Pylance, basedpyright LSP). venvPath is relative to
+# this file, so each checkout and worktree uses its own uv env (.venv, from `uv sync`).
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+# Files to check. Notebooks and the vendored slab are not checked, but imports of them still resolve.
+include = ["experiments", "fitting", "theory", "job_server", "mmlab", "tools", "tests"]
+exclude = ["**/__pycache__", "**/.*", "slab", "analysis_notebooks", "measurement_notebooks", "configs"]
+# mmlab and tests/labdev import labdev from the qubit-measurement checkout beside this repo (like ../qick).
+executionEnvironments = [
+  { root = "mmlab", extraPaths = [".", "../qubit-measurement"] },
+  { root = "tests/labdev", extraPaths = [".", "../qubit-measurement"] },
+  { root = ".", extraPaths = ["tools"] },  # some tests import tools/ scripts as modules
+]
+
 
 [tool.pytest.ini_options]
 markers = ["slow: over about 5 s (the full 140-file N=3 sector, or a slow fit); skip with -m \"not slow\""]
