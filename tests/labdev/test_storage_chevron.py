@@ -167,3 +167,29 @@ def test_fine_gain_scan_uses_24_pulses_and_converged_tol_is_1pct():
     assert _storage._converged('M1-S1', hist)(None, None, {}).ok
     hist['gain'] = [(4000.0, 4050.0)]                                      # 1.25 %: not converged
     assert not _storage._converged('M1-S1', hist)(None, None, {}).ok
+
+
+class _FakeEA:
+    """expt stand-in for _storage._ea_eval: analyze() fills the product and its Gaussian fit."""
+    def __init__(self, x, prod):
+        self.data = dict(x_pts=x, prod_avgi=prod, avgi=np.tile(prod, (3, 1)), N_pts=np.arange(3))
+
+    def analyze(self, data, state_fin, periodic):
+        from fitting import fitting as fitter
+        data['fit_avgi'], _ = fitter.fitgaussian(data['x_pts'], data['prod_avgi'], periodic=False)
+
+
+@pytest.mark.parametrize("plateau", [False, True])
+def test_coarse_gain_scan_needs_a_low_baseline(plateau):
+    x = np.linspace(7800, 10500, 75)
+    if plateau:                                   # 12-14 S7 c7e3c: high from 7800 to 9200, falls above 9300
+        prod = 1 / (1 + np.exp((x - 9300) / 80)) + 0.02
+    else:
+        prod = np.exp(-0.5 * ((x - 9100) / 150) ** 2) + 0.02
+    prod = prod / prod.max()
+    ds = SimpleNamespace(**{f'{a}_{c}': (lambda *_: 9159) for a in ('get', 'update') for c in ('freq', 'gain', 'pi', 'h_pi')})
+    st = SimpleNamespace(ds_storage=ds)
+    out = _storage._ea_eval('M1-S7', 'gain', {}, fine=False, baseline=True)(st, _FakeEA(x, prod), {})
+    assert out.ok is (not plateau)
+    if plateau:
+        assert 'no gain peak' in out.info['reason']

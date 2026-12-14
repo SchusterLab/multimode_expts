@@ -299,8 +299,10 @@ def _ea_kw(row, mode, param, span_of, n=None, fine=False):
     return _kw
 
 
-def _ea_eval(row, param, hist, fine):
-    """Product-peak fit; for the frequency also the symmetry centre (coarse: fallback, fine: must agree in 3 steps)."""
+def _ea_eval(row, param, hist, fine, baseline=False):
+    """Product-peak fit; for the frequency also the symmetry centre (coarse: fallback, fine: must agree in 3 steps).
+    baseline (the coarse gain scan): the product must be low over most of the window, as for the coarse frequency
+    scan (12-14 M1-S7 c7e3c: a plateau over half the window passed with R^2 0.87 and wrote a wrong gain)."""
     def _eval(station, expt, kw):
         d = expt.data
         x, prod, p, keep = ea_product(expt, d, 'e')
@@ -329,6 +331,11 @@ def _ea_eval(row, param, hist, fine):
                     else:
                         info['reason'] = 'symmetry centre at the edge: resonance not inside the scan'
                     ok = False
+        if param == 'gain' and baseline and ok:
+            base_ok, info['product_median'] = chk.ea_baseline(prod)
+            if not base_ok:
+                ok = False
+                info['reason'] = f"no gain peak: product high over most of the window (median {info['product_median']:.2f})"
         if param == 'gain' and not ok:
             # optimum outside the window (10-19: +15 % was not enough after the cooldown): the maximum sits at an end and
             # the inside has no peak -> centre on that end value and repeat once (the product is normalised to max 1, so
@@ -414,7 +421,7 @@ def phases(mode=4, chevron=True):
         Step(f'storage.{row}.ea_freq_coarse', 'ErrorAmplificationExperiment', EA_STOR, _ea_kw(row, mode, 'frequency', fspan(0.3)),
              _ea_eval(row, 'frequency', hist, fine=False), source=src),
         Step(f'storage.{row}.ea_gain', 'ErrorAmplificationExperiment', EA_STOR, _ea_kw(row, mode, 'gain', gspan(0.3)),
-             _ea_eval(row, 'gain', hist, fine=False), source=src),
+             _ea_eval(row, 'gain', hist, fine=False, baseline=True), source=src),
         Step(f'storage.{row}.ea_freq_fine', 'ErrorAmplificationExperiment', EA_STOR, _ea_kw(row, mode, 'frequency', fspan(0.1)),
              _ea_eval(row, 'frequency', hist, fine=True), source=src),
         Step(f'storage.{row}.ea_gain_fine', 'ErrorAmplificationExperiment', EA_STOR, _ea_kw(row, mode, 'gain', gspan(0.1), fine=True),
