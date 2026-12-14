@@ -9,7 +9,9 @@ import fitting.fitting as fitter
 from experiments.MM_base import MM_base, MMAveragerProgram, MMRAveragerProgram, warn_step_subcycle
 
 from fitting.fit_utils import guess_sinusoidal_params
+from experiments.trust import TrustRule
 from fitting.fit_display_classes import RamseyFitting
+from fitting.quality import result_scalars
 from fitting.decaysin_analysis import h5_safe_data
 
 
@@ -199,7 +201,7 @@ class RamseyProgram(MMRAveragerProgram):
         self.sync_all(self.us2cycles(0.01))
 
 
-class RamseyExperiment(Experiment):
+class RamseyExperiment(TrustRule, Experiment):
     """
     Ramsey experiment
     Experimental Config:
@@ -266,8 +268,12 @@ class RamseyExperiment(Experiment):
         if fit:
             ramsey_analysis = RamseyFitting(data, config=self.cfg)
             ramsey_analysis.analyze(fitparams=fitparams)
+            # trust (labdev ok): the rule of fitting.ramsey.fit_ramsey on the I channel
+            self.trust_result = ramsey_analysis.estimates['avgi']
+            ramsey_analysis.data.update(result_scalars(self.trust_result, 'ramsey_'))
             return ramsey_analysis.data
         else:
+            self.trust_result = None
             return data
 
 

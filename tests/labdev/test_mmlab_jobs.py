@@ -64,9 +64,23 @@ def test_amplitude_rabi_job(dev):
     assert run["figure"] and run["figure"][:4] == b"\x89PNG", "display() of the inherited v1 class made no figure"
     assert run["name"] == "AmplitudeRabi" and run["data"]["avgi"].shape == (21,)
     assert np.allclose(run["data"]["xpts"][[0, -1]], [0, 4000])
-    assert result["ok"] is False and "no trust rule" in result["trust"]
+    # AmplitudeRabi has a trust rule (experiments/trust.py); without analyze() the run is not trusted, and says why
+    assert result["ok"] is False and result["trust"].startswith("not analyzed")
     assert ctx.params == [("", "mm.hardware.device.qubit.pulses.pi_ge.gain", [1234])]
     assert run["cfg"]["v2_wiring"]["source"] == "setup description"
+
+
+def test_amplitude_rabi_job_trust_reason(dev):
+    """With analyze(), ok and trust come from the rule of fitting.rabi.fit_amplitude_rabi: the simulator gives no
+    Rabi oscillation, so the run is not trusted and the stored trust field names the failed check."""
+    ctx = FakeCtx(dev)
+    expt = dict(qubits=[0], reps=10, rounds=1, start=0, step=200, expts=21, checkEF=False, checkZZ=False,
+                pulse_type="gauss", sigma_test=0.035, prepulse=False, postpulse=False, gate_based=False,
+                single_shot=False, user_defined_freq=[False, 0], normalize=False)
+    result = jobs.run(ctx, "single_qubit.amplitude_rabi:AmplitudeRabiExperiment", expt, analyze=True)
+    assert result["ok"] is False
+    assert result["trust"] and "no trust rule" not in result["trust"] and not result["trust"].startswith("not analyzed")
+    assert "rabi_ok" in result and result["rabi_ok"] == 0.0
 
 
 def test_refuses_v1_board(dev, monkeypatch):
@@ -166,3 +180,22 @@ def test_board_busy_check():
     with pytest.raises(BoardBusy, match="did not answer"):
         check_board_free(spec, get=down)
     assert "allowed" in check_board_free({**spec, "unreachable": "allow"}, get=down)
+
+
+TRUSTED_PORTS = ["single_qubit.single_shot:HistogramExperiment", "single_qubit.amplitude_rabi:AmplitudeRabiExperiment",
+                 "single_qubit.t2_ramsey:RamseyExperiment", "single_qubit.t2_cavity_mode:CavityModeRamseyExperiment",
+                 "single_qubit.t2_cavity_displacement:CavityDisplacementRamseyExperiment",
+                 "single_qubit.t1:T1Experiment", "single_qubit.t1_cavity_mode:CavityModeT1Experiment",
+                 "single_qubit.pulse_probe_spectroscopy:PulseProbeSpectroscopyExperiment",
+                 "single_qubit.pulse_probe_f0g1_spectroscopy:PulseProbeF0g1SpectroscopyExperiment",
+                 "single_qubit.resonator_spectroscopy:ResonatorSpectroscopyExperiment"]
+
+
+@pytest.mark.parametrize("spec", TRUSTED_PORTS)
+def test_ports_inherit_the_trust_rule(spec):
+    """mmlab.jobs.run stores ok = cls.trusted(expt): the ports get trusted() / trust_reason() from the v1 class
+    (experiments/trust.py), and the v1 analyze() that sets trust_result (no port overrides analyze)."""
+    from experiments.trust import TrustRule
+    cls = jobs.experiment_class(spec)
+    assert issubclass(cls, TrustRule) and callable(getattr(cls, "trusted", None))
+    assert "analyze" not in vars(cls), "a port that overrides analyze() must set trust_result itself"

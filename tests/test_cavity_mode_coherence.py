@@ -11,7 +11,8 @@ from slab import AttrDict
 
 from experiments.MM_base import MM_base
 from experiments.MM_dual_rail_base import MM_dual_rail_base
-from experiments.single_qubit.t1_cavity_mode import CavityModeT1Experiment, exp_decay, parity_decay
+from experiments.single_qubit.t1_cavity_mode import CavityModeT1Experiment
+from fitting.decay import exp_decay, parity_decay
 from experiments.transduction.decoder import build_encoder_seq
 
 

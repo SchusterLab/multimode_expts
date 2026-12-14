@@ -16,6 +16,8 @@ from fitting.decaysin_analysis import (
     plot_envelope_overlay,
 )
 from fitting.fit_utils import guess_sinusoidal_params, guess_decaysin_params
+from fitting.rabi import fit_amplitude_rabi
+from fitting.ramsey import fit_ramsey
 
 # Note: experiments.MM_base is imported function-locally in bin_ss_data and
 # filter_shots_per_point — a top-level import would be circular because
@@ -506,7 +508,7 @@ class RamseyFitting(GeneralFitting):
         self.results = {}
 
     def analyze(self, data=None, fit=True, fitparams=None,
-                use_x0=False, gauss_ssr_margin=0.05, **kwargs):
+                use_x0=False, gauss_ssr_margin=0.05, estimator_kw=None, **kwargs):
         '''
         Fits both exp- and Gaussian-envelope decaying sinusoids and picks
         the lower-SSR model with a ``gauss_ssr_margin`` safety threshold.
@@ -525,7 +527,7 @@ class RamseyFitting(GeneralFitting):
                 print(data['xpts'][:5])
             else:
                 print('No echoes in the data')
-        except KeyError:
+        except (KeyError, AttributeError):      # AttrDict raises AttributeError for a missing key
             print('No echoes in the data')
 
         start_idx = None
@@ -539,28 +541,29 @@ class RamseyFitting(GeneralFitting):
         if not fit:
             return data
 
+        # one fit per channel and its trust rule: fitting.ramsey.fit_ramsey (exp and Gaussian envelopes, the
+        # winner by SSR); self.estimates[ch] keeps its result dict. estimator_kw: trust-rule options of fit_ramsey
+        # (snr_noise, min_snr, band, ...); they do not change the fit.
+        self.estimates = {}
         for ch in ('avgi', 'avgq'):
-            if fitparams is None:
-                amp, freq, phase, decay, offset = guess_decaysin_params(
-                    xpts, data[ch])
-                fp = [amp, freq, phase, decay, offset]
-                if use_x0:
-                    fp.append(None)  # let the fitter pick x0 from xdata[0]
-            else:
-                fp = fitparams
-            r = fit_decaysin_with_envelope_selection(
-                xpts, data[ch], fitparams=fp, use_x0=use_x0,
-                gauss_ssr_margin=gauss_ssr_margin)
-            data[f'fit_{ch}']           = r['p']
-            data[f'fit_err_{ch}']       = r['cov']
-            data[f'fit_{ch}_exp']       = r['p_exp']
-            data[f'fit_{ch}_gauss']     = r['p_gauss']
-            data[f'fit_err_{ch}_exp']   = r['cov_exp']
-            data[f'fit_err_{ch}_gauss'] = r['cov_gauss']
-            data[f'fit_ssr_{ch}_exp']   = r['ssr_exp']
-            data[f'fit_ssr_{ch}_gauss'] = r['ssr_gauss']
-            data[f'fit_envelope_{ch}']  = r['envelope']
-            p = r['p']
+            r = fit_ramsey(xpts, data[ch], self.cfg.expt.ramsey_freq, fitparams=fitparams, use_x0=use_x0,
+                           gauss_ssr_margin=gauss_ssr_margin, **(estimator_kw or {}))
+            self.estimates[ch] = r
+            f = r['_fit']
+            if f is None:       # no fit at all (bad input): NaN parameters, no crash
+                f = dict(p=np.full(6, np.nan), cov=np.full((6, 6), np.nan), p_exp=np.full(6, np.nan),
+                         p_gauss=np.full(6, np.nan), cov_exp=np.full((6, 6), np.nan),
+                         cov_gauss=np.full((6, 6), np.nan), ssr_exp=np.inf, ssr_gauss=np.inf, envelope='exp')
+            data[f'fit_{ch}']           = f['p']
+            data[f'fit_err_{ch}']       = f['cov']
+            data[f'fit_{ch}_exp']       = f['p_exp']
+            data[f'fit_{ch}_gauss']     = f['p_gauss']
+            data[f'fit_err_{ch}_exp']   = f['cov_exp']
+            data[f'fit_err_{ch}_gauss'] = f['cov_gauss']
+            data[f'fit_ssr_{ch}_exp']   = f['ssr_exp']
+            data[f'fit_ssr_{ch}_gauss'] = f['ssr_gauss']
+            data[f'fit_envelope_{ch}']  = f['envelope']
+            p = f['p']
             if isinstance(p, (list, np.ndarray)):
                 data[f'f_adjust_ramsey_{ch}'] = sorted(
                     (self.cfg.expt.ramsey_freq - p[1],
@@ -704,7 +707,8 @@ class AmplitudeRabiFitting(GeneralFitting):
 
             Notes
             -----
-            - Fits decaying sine functions to 'avgi', 'avgq', and 'amps' using `fitter.fitdecaysin`.
+            - Fits decaying sine functions to 'avgi', 'avgq', and 'amps' with `fitting.rabi.fit_amplitude_rabi`
+              (fitter.fitdecaysin, plus the trust rule; the result dict of each channel is in self.estimates).
             - Stores fit parameters and their covariance in the data dictionary.
             - Calculates and stores π and π/2 gain values for 'avgi' and 'avgq' using the fit results.
             - Updates `self.results` with all fit and gain results if fitting is performed.
@@ -713,47 +717,31 @@ class AmplitudeRabiFitting(GeneralFitting):
         if data is None:
             data = self.data
 
-        def get_pi_hpi_gain_from_fit(p):
-            #yscale, freq, phase_deg, decay, y0, x0 = p
-            if p[2] > 180:
-                p[2] = p[2] - 360
-            elif p[2] < -180:
-                p[2] = p[2] + 360
-            if np.abs(p[2] - 90) > np.abs(p[2] + 90):# y intercept is the min
-                pi_gain = (1 / 4 - p[2] / 360) / p[1]
-                hpi_gain = (0 - p[2] / 360) / p[1]
-            else: # y intercept is the max
-                pi_gain = (3 / 4 - p[2] / 360) / p[1]
-                hpi_gain = (1 / 2 - p[2] / 360) / p[1]
-            return int(pi_gain), int(hpi_gain)
-
-
         if fit:
-            xdata = data['xpts']
             if fitparams is None:
                 freq, amp, offset = guess_sinusoidal_params(data['xpts'], data['avgi'])
                 # [amplitude, frequency, phase, decay_time, offset, decay_offset]
-                fitparams=[amp, freq, np.pi, 100000, offset, None]
-            p_avgi, pCov_avgi = fitter.fitdecaysin(data['xpts'][:-1], data["avgi"][:-1], fitparams=fitparams)
-            p_avgq, pCov_avgq = fitter.fitdecaysin(data['xpts'][:-1], data["avgq"][:-1], fitparams=fitparams)
-            p_amps, pCov_amps = fitter.fitdecaysin(data['xpts'][:-1], data["amps"][:-1], fitparams=fitparams)
-            data['fit_avgi'] = p_avgi
-            data['fit_avgq'] = p_avgq
-            data['fit_amps'] = p_amps
-            data['fit_err_avgi'] = pCov_avgi
-            data['fit_err_avgq'] = pCov_avgq
-            data['fit_err_amps'] = pCov_amps
-
-            data['pi_gain_avgi'], data['hpi_gain_avgi'] = get_pi_hpi_gain_from_fit(p_avgi)
-            data['pi_gain_avgq'], data['hpi_gain_avgq'] = get_pi_hpi_gain_from_fit(p_avgq)
+                fitparams = [amp, freq, np.pi, 100000, offset, None]
+            # one fit per channel (last point left out), the pi / pi-2 gains and the trust rule of each:
+            # fitting.rabi.fit_amplitude_rabi; self.estimates[ch] keeps its result dict
+            self.estimates = {ch: fit_amplitude_rabi(data['xpts'], data[ch], fitparams=list(fitparams))
+                              for ch in ('avgi', 'avgq', 'amps')}
+            for ch, r in self.estimates.items():
+                p, cov = r['_p'], r['_cov']
+                data[f'fit_{ch}'] = np.full(6, np.nan) if p is None else p
+                data[f'fit_err_{ch}'] = np.full((6, 6), np.nan) if cov is None else cov
+                if ch != 'amps':
+                    pi, hpi = r['pi_gain'], r['hpi_gain']
+                    data[f'pi_gain_{ch}'] = int(pi) if np.isfinite(pi) else 0
+                    data[f'hpi_gain_{ch}'] = int(hpi) if np.isfinite(hpi) else 0
 
             self.results = {
-                'fit_avgi': p_avgi,
-                'fit_avgq': p_avgq,
-                'fit_amps': p_amps,
-                'fit_err_avgi': pCov_avgi,
-                'fit_err_avgq': pCov_avgq,
-                'fit_err_amps': pCov_amps,
+                'fit_avgi': data['fit_avgi'],
+                'fit_avgq': data['fit_avgq'],
+                'fit_amps': data['fit_amps'],
+                'fit_err_avgi': data['fit_err_avgi'],
+                'fit_err_avgq': data['fit_err_avgq'],
+                'fit_err_amps': data['fit_err_amps'],
                 'pi_gain_avgi': data['pi_gain_avgi'],
                 'hpi_gain_avgi': data['hpi_gain_avgi'],
                 'pi_gain_avgq': data['pi_gain_avgq'],

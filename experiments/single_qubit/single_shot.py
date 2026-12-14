@@ -1,7 +1,10 @@
 import numpy as np
 from slab import Experiment, AttrDict
 from experiments.MM_base import MMAveragerProgram, MM_base
+from experiments.trust import TrustRule
 from fitting.fit_display_classes import Histogram
+from fitting.quality import result_scalars
+from fitting.single_shot import assess_single_shot
 
 
 class HistogramProgram(MMAveragerProgram):
@@ -99,7 +102,7 @@ class HistogramProgram(MMAveragerProgram):
         self.measure_wrapper()
 
 
-class HistogramExperiment(Experiment):
+class HistogramExperiment(TrustRule, Experiment):
     """
     Histogram Experiment
     expt = dict(
@@ -121,6 +124,11 @@ class HistogramExperiment(Experiment):
     data["assignment_matrix"] is A[prepared, assigned] for g/e/f (I against
     the ge threshold first, then Q against the ef threshold). The readout
     settings stay g-e only, so a g/e/f run also calibrates the readout.
+
+    Trust (labdev ok): fitting.single_shot.assess_single_shot on the g and e
+    shots after the Histogram analysis (blobs >= 3 widths apart, P(g|g) and
+    P(e|e) >= 0.7, not a perfect assignment); result in self.trust_result,
+    numbers in data as ss_* keys.
     """
 
     def __init__(
@@ -234,6 +242,12 @@ class HistogramExperiment(Experiment):
         if "assignment_matrix" in hist_fitter.results:
             data["assignment_matrix"] = hist_fitter.results["assignment_matrix"]
             data["f_high_q"] = hist_fitter.results["f_high_q"]
+
+        if all(k in data for k in ("Ig_rot", "Qg_rot", "Ie_rot", "Qe_rot")):
+            self.trust_result = assess_single_shot(data["Ig_rot"], data["Qg_rot"], data["Ie_rot"], data["Qe_rot"])
+        else:
+            self.trust_result = dict(ok=False, reason="no e shots (check_e False): nothing to separate")
+        data.update(result_scalars(self.trust_result, "ss_"))
 
         # The g-e readout settings this histogram calibrates, ready for
         # station.hardware_cfg.device.readout.update(expt.readout_cfg).

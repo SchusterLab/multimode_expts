@@ -255,7 +255,7 @@ class AmplitudeRabiCouplerExperiment(Experiment):
                 # to [-180, 180] and branch on whether the gain=0 intercept
                 # sits at the sinusoid's min or max so the returned gains
                 # are always inside the first oscillation. Mirrors
-                # AmplitudeRabiFitting.get_pi_hpi_gain_from_fit.
+                # fitting.rabi.pi_hpi_from_phase (used by AmplitudeRabiFitting).
                 if p[2] > 180:
                     p[2] = p[2] - 360
                 elif p[2] < -180:
