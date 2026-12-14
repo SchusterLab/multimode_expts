@@ -413,6 +413,19 @@ def test_widen_keeps_the_centre_of_an_error_amplification_scan(tmp_path):
     assert abs(kw['ramsey_freq'] - 0.6) < 1e-12 and abs(kw['step_size'] - 0.05 / 3) < 1e-12
 
 
+def test_widen_keeps_a_gain_scan_inside_the_dac_range(tmp_path):
+    """12-14 Floquet M1-S4 c2rva: x3 / x9 about the centre gave gains down to -20450."""
+    from experiments.autocal._core import GAIN_MAX, widen
+    st = SimpleNamespace(user='test')
+    run = AutocalRun(st, None, [], out_dir=tmp_path)
+    step = Step('g', 'ErrorAmplificationExperiment', dict(parameter_to_test='gain', start=1500, step=93, expts=60),
+                lambda s: {}, None)
+    for k in (3, 9):
+        kw = widen(k)(run, step, {})
+        assert kw['start'] >= 0 and kw['start'] + kw['step'] * 59 <= GAIN_MAX and isinstance(kw['step'], int)
+    kw = widen(3)(run, step, {})
+    assert kw['start'] == 0 and kw['step'] > 93
+
 def test_deadline_stops_before_the_next_step(tmp_path):
     import datetime as dt
     from experiments.autocal import supervise

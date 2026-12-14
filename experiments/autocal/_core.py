@@ -385,8 +385,12 @@ def widen(k):
             n = int(cfg.expts); c = float(cfg.start) + float(cfg.step) * (n - 1) / 2
             st = float(cfg.step) * k
             if cfg.parameter_to_test == 'gain':
-                st = max(1, int(round(st)))
-            kw.update(step=st, start=c - st * (n - 1) / 2 if cfg.parameter_to_test != 'gain' else int(round(c - st * (n - 1) / 2)))
+                # inside [0, GAIN_MAX] (12-14 Floquet M1-S4 c2rva: x3 / x9 about the centre gave gains -3987 and -20450)
+                lo, hi = max(0.0, c - st * (n - 1) / 2), min(float(GAIN_MAX), c + st * (n - 1) / 2)
+                st = max(1, int((hi - lo) / (n - 1)))
+                kw.update(step=st, start=int(round(lo)))
+            else:
+                kw.update(step=st, start=c - st * (n - 1) / 2)
         elif 'ramsey_freq' in cfg:
             kw['ramsey_freq'] = float(cfg.ramsey_freq) * k
             key = 'step_size' if 'step_size' in cfg else 'step'
