@@ -20,6 +20,14 @@ the f0-g1 sideband swap; fit and start values of ``LengthRabiFitting``: fitter.f
 out). ok needs the amplitude-Rabi checks without the DAC limit, plus (autocal ``_checks.swap_rabi``) at least
 ``min_pts_per_period`` (6) scan points per Rabi period: a coarser scan aliases the oscillation (12-13, 0.40 mA M1-S6
 cc75h: a full-contrast swap undersampled by the step was fitted at the wrong period and written).
+With ``levels`` = (Ig, Ie), the single-shot g and e readout levels of the run (``cfg.device.readout.Ig/Ie``, the
+same levels the repo uses for (y - Ig) / (Ie - Ig)), ok also needs the swap depth 2|A| / |Ie - Ig| >= ``min_depth``
+(0.6). A full swap moves the qubit between g and e, so its depth is the readout contrast, about 0.7 to 1.0 of the
+g-e span; a detuned swap gives a clean oscillation of only part of that depth. On the bf5 runs of 12-11 to 12-13:
+the ladder swaps (f0-g1, f1-g2, f2-g3) and the storage swaps the eye accepted have 0.75 to 1.00; the half-depth
+swaps the eye rejected (0.40 mA M1-S1 cr9wd, M1-S4 c8bht) have 0.48 and 0.45, and an earlier M1-S1 swap (cbj9d)
+0.35. 0.6 sits in that gap. Without levels (a run with
+no readout calibration) this check is skipped.
 
 Never raises (ok False and a reason instead); no labdev import.
 """
@@ -110,14 +118,15 @@ def fit_amplitude_rabi(gain, y, *, fitparams=None, drop_last=True, min_snr=4.0, 
 
 
 LENGTH_KEYS = ("pi_length", "hpi_length", "freq", "freq_err", "amp", "phase_deg", "decay", "offset", "snr", "lo", "hi",
-               "pts_per_period")
+               "pts_per_period", "depth")
 
 
 def fit_length_rabi(t, y, *, fitparams=None, drop_last=True, min_snr=4.0, margin=0.03, max_start_dev_deg=30.0,
-                    min_pts_per_period=6.0):
+                    min_pts_per_period=6.0, levels=None, min_depth=0.6):
     """Decaying-sine fit of a length Rabi (t in us), pi and pi/2 lengths, and the trust rule (module doc). Returns a
     flat dict: ok, reason, rule, pi_length, hpi_length (us), freq (MHz), freq_err, amp, phase_deg, decay, offset,
-    snr, lo, hi, pts_per_period, and _p, _cov (for fitter.decaysin)."""
+    snr, lo, hi, pts_per_period, depth (2|A| / |Ie - Ig|, NaN without ``levels``), and _p, _cov (for
+    fitter.decaysin)."""
     rule = "length Rabi"
 
     def fail(reason, **extra):
@@ -138,8 +147,10 @@ def fit_length_rabi(t, y, *, fitparams=None, drop_last=True, min_snr=4.0, margin
     lo, hi = float(x.min()), float(x.max())
     step = float(np.median(np.abs(np.diff(x))))
     ppp = 1.0 / (f * step)
+    span = abs(float(levels[1]) - float(levels[0])) if levels is not None else NAN
+    depth = 2.0 * abs(amp) / span if span > 0 else NAN
     out = dict(ok=False, reason="", rule=rule, pi_length=float(pi), hpi_length=float(hpi), freq=f, freq_err=ferr,
-               amp=amp, phase_deg=ph, decay=decay, offset=y0, snr=s, lo=lo, hi=hi, pts_per_period=ppp, _p=p,
+               amp=amp, phase_deg=ph, decay=decay, offset=y0, snr=s, lo=lo, hi=hi, pts_per_period=ppp, depth=depth, _p=p,
                _cov=cov)
     start_dev = abs(90.0 - abs(ph))
     out["reason"] = first_failure([
@@ -150,6 +161,8 @@ def fit_length_rabi(t, y, *, fitparams=None, drop_last=True, min_snr=4.0, margin
                                     f"< {min_pts_per_period:g}"),
         (start_dev <= max_start_dev_deg,
          f"the oscillation does not start at an extremum: {start_dev:.0f} deg from it > {max_start_dev_deg:.0f}"),
+        (not depth < min_depth, f"swap too shallow (detuned?): depth {depth:.2f} of the readout g-e span "
+                                f"< {min_depth:g}"),
     ])
     out["ok"] = not out["reason"]
     return out

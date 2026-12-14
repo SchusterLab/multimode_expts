@@ -231,7 +231,14 @@ class LengthRabiGeneralF0g1Experiment(TrustRule, Experiment):
         if not fit:
             self.trust_result = None
             return data
-        self.trust_result = fit_length_rabi(data['xpts'], data['avgi'], fitparams=fitparams)
+        # depth check against the run's single-shot g and e readout levels, when the config has them
+        ro = self.cfg.device.readout
+        q = self.cfg.expt.qubits[0] if 'qubits' in self.cfg.expt else 0
+        try:
+            levels = (float(np.ravel(ro.Ig)[q]), float(np.ravel(ro.Ie)[q]))
+        except (AttributeError, KeyError, IndexError, TypeError, ValueError):
+            levels = None
+        self.trust_result = fit_length_rabi(data['xpts'], data['avgi'], fitparams=fitparams, levels=levels)
         data.update(result_scalars(self.trust_result, 'lenrabi_'))
         pi_length = self.trust_result['pi_length']
         if np.isfinite(pi_length):

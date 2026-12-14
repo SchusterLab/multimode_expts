@@ -23,8 +23,16 @@
 | manipulate.parity_freq | PulseProbeSpectroscopy | 4 | 4 | 0 | 0 | 0 |
 | manipulate.cavity_ramsey | Ramsey | 7 | 5 | 2 | 0 | 0 |
 | manipulate.single_shot_ar | Histogram | 5 | 5 | 0 | 0 | 0 |
-| storage.*.spec | PulseProbeSpectroscopy | 68 | 29 | 34 | 2 | 3 |
-| **all** | | 203 | 156 | 41 | 3 | 3 |
+| storage.*.spec | PulseProbeSpectroscopy | 69 | 30 | 34 | 2 | 3 |
+| storage_rabi.M1-S1.len_rabi | LengthRabiGeneralF0g1 | 2 | 0 | 0 | 2 | 0 |
+| storage_rabi.M1-S7.len_rabi | LengthRabiGeneralF0g1 | 3 | 0 | 3 | 0 | 0 |
+| storage_rabi.M1-S5.len_rabi | LengthRabiGeneralF0g1 | 3 | 1 | 2 | 0 | 0 |
+| storage_rabi.M1-S6.len_rabi | LengthRabiGeneralF0g1 | 3 | 0 | 2 | 1 | 0 |
+| storage_rabi.M1-S4.len_rabi | LengthRabiGeneralF0g1 | 1 | 0 | 0 | 1 | 0 |
+| storage_rabi.M1-S2.len_rabi | LengthRabiGeneralF0g1 | 1 | 1 | 0 | 0 | 0 |
+| storage_rabi.M1-S3.len_rabi | LengthRabiGeneralF0g1 | 1 | 1 | 0 | 0 | 0 |
+| storage.*.len_rabi | LengthRabiGeneralF0g1 | 2 | 2 | 0 | 0 | 0 |
+| **all** | | 220 | 162 | 48 | 7 | 3 |
 
 ## Runs (disagreements first)
 
@@ -36,6 +44,10 @@
 | storage.M1-S4.spec **differ** | c4894 | 2026-12-13 22:46 | no | ok | 878.8 | 878.7 | low signal-to-noise |  |
 | storage.M1-S6.spec **differ** | cv4th | 2026-12-12 14:54 | ok | no | 1236 | 1236 |  | width not resolved and only 0 point(s) of the line stand out from the noise (need 2): one point cannot be told from a glitch |
 | storage.M1-S7.spec **differ** | ch9vv.2 | 2026-12-12 20:57 | no | ok | 1449 | 1449 | change +21.8825 larger than the limit (6.0) |  |
+| storage_rabi.M1-S1.len_rabi **differ** | cbj9d | 2026-12-12 23:53 | ok | no | 1.111 | 1.111 |  | swap too shallow (detuned?): depth 0.35 of the readout g-e span < 0.6 |
+| storage_rabi.M1-S1.len_rabi **differ** | cr9wd | 2026-12-13 18:19 | ok | no | 1.086 | 1.086 |  | swap too shallow (detuned?): depth 0.48 of the readout g-e span < 0.6 |
+| storage_rabi.M1-S4.len_rabi **differ** | c8bht | 2026-12-13 18:18 | ok | no | 1.167 | 1.167 |  | swap too shallow (detuned?): depth 0.45 of the readout g-e span < 0.6 |
+| storage_rabi.M1-S6.len_rabi **differ** | cc75h | 2026-12-13 18:22 | ok | no | 0.1232 | 0.1232 |  | oscillation too fast for the scan step: 3.9 points per period < 6 |
 | ladder.e0-f0.amprabi | c6azd.8 | 2026-12-11 23:02 | ok | ok | 5608 | 5608 |  |  |
 | ladder.e0-f0.amprabi | cyc74.8 | 2026-12-12 14:12 | ok | ok | 5559 | 5559 |  |  |
 | ladder.e0-f0.amprabi | cq29e.8 | 2026-12-13 11:39 | ok | ok | 5603 | 5603 |  |  |
@@ -170,12 +182,14 @@
 | readout.single_shot | cmk8m | 2026-12-12 13:58 | ok | ok | 0.9482 | 0.9486 |  |  |
 | readout.single_shot | cwyx6 | 2026-12-12 15:49 | ok | ok | 0.9374 | 0.9376 |  |  |
 | readout.single_shot | cq8k7 | 2026-12-13 11:26 | ok | ok | 0.9512 | 0.9514 |  |  |
+| storage.M1-S1.len_rabi | cga7h.3 | 2026-12-13 23:28 | ok | ok | 1.57 | 1.57 |  |  |
 | storage.M1-S1.spec | cnb8w | 2026-12-12 11:49 | no | no | 342.2 | 342.2 | low signal-to-noise | low signal-to-noise: 3.9 < 5.0 |
 | storage.M1-S1.spec | cd29r | 2026-12-12 11:55 | no | no | 341.9 | 341.9 | low signal-to-noise | low signal-to-noise: 2.6 < 5.0 |
 | storage.M1-S1.spec | cnw86 | 2026-12-12 19:15 | ok | ok | 352.3 | 352.3 |  |  |
 | storage.M1-S1.spec | cxr5z | 2026-12-12 21:01 | ok | ok | 352.3 | 352.3 |  |  |
 | storage.M1-S1.spec | cg2az | 2026-12-12 22:00 | ok | ok | 352.3 | 352.3 |  |  |
 | storage.M1-S1.spec | ct2nx | 2026-12-13 13:07 | ok | ok | 351.2 | 351.2 |  |  |
+| storage.M1-S1.spec | cga7h | 2026-12-13 23:21 | ok | ok | 351.2 | 351.2 |  |  |
 | storage.M1-S2.spec | cb655 | 2026-12-12 11:58 | ok | ok | 512.6 | 512.6 |  |  |
 | storage.M1-S2.spec | c42qe | 2026-12-12 12:00 | no | no | 512.5 | 513.1 | width out of range | centre 513.067 at the edge of the scan [512.128, 513.104] (margin 5%) |
 | storage.M1-S2.spec | cty3y | 2026-12-12 18:39 | no | no | 529.7 | 529.7 | low signal-to-noise | low signal-to-noise: 2.6 < 5.0 |
@@ -193,6 +207,7 @@
 | storage.M1-S3.spec | cbw4n | 2026-12-12 14:52 | no | no | 689.3 | 689.4 | center at the edge | centre 689.392 at the edge of the scan [688.646, 689.342] (margin 5%) |
 | storage.M1-S3.spec | cv4ws | 2026-12-12 19:39 | ok | ok | 700.1 | 700.1 |  |  |
 | storage.M1-S3.spec | ccz4q | 2026-12-13 14:00 | ok | ok | 698.9 | 698.9 |  |  |
+| storage.M1-S4.len_rabi | c4894.4 | 2026-12-13 22:57 | ok | ok | 1.687 | 1.687 |  |  |
 | storage.M1-S4.spec | cay34 | 2026-12-12 00:12 | ok | ok | 868.3 | 868.3 |  |  |
 | storage.M1-S4.spec | cp84v | 2026-12-12 10:26 | ok | ok | 868.3 | 868.3 |  |  |
 | storage.M1-S4.spec | cpnf2 | 2026-12-12 10:42 | no | no | 868.4 | 868.4 | width out of range | width 0.274 outside [0.5 step, 0.25 x scan] = [0.004, 0.244] |
@@ -233,6 +248,16 @@
 | storage.M1-S7.spec | c7qdn | 2026-12-12 22:30 | ok | ok | 1449 | 1449 |  |  |
 | storage.M1-S7.spec | cw5ky | 2026-12-13 18:11 | no | no | 1435 | 1435 | low signal-to-noise | low signal-to-noise: 1.1 < 5.0 |
 | storage.M1-S7.spec | cw5ky.2 | 2026-12-13 18:12 | no | no | 1457 | 1457 | low signal-to-noise | low signal-to-noise: 0.8 < 5.0 |
+| storage_rabi.M1-S2.len_rabi | ckt6s | 2026-12-13 18:20 | ok | ok | 1.636 | 1.636 |  |  |
+| storage_rabi.M1-S3.len_rabi | ccc63 | 2026-12-13 18:21 | ok | ok | 1.111 | 1.111 |  |  |
+| storage_rabi.M1-S5.len_rabi | c22nj | 2026-12-13 00:44 | no | no | 0.6451 | 0.6451 | low signal-to-noise | low signal-to-noise: 1.1 < 4.0 |
+| storage_rabi.M1-S5.len_rabi | c22nj.2 | 2026-12-13 00:45 | no | no | 0.6288 | 0.6288 | low signal-to-noise | low signal-to-noise: 2.1 < 4.0 |
+| storage_rabi.M1-S5.len_rabi | c554t | 2026-12-13 18:23 | ok | ok | 2.27 | 2.27 |  |  |
+| storage_rabi.M1-S6.len_rabi | c498k | 2026-12-13 00:49 | no | no | 0.5094 | 0.5094 | low signal-to-noise | low signal-to-noise: 1.5 < 4.0 |
+| storage_rabi.M1-S6.len_rabi | c498k.2 | 2026-12-13 00:50 | no | no | 0.5338 | 0.5338 | low signal-to-noise | low signal-to-noise: 1.0 < 4.0 |
+| storage_rabi.M1-S7.len_rabi | cbj9d.2 | 2026-12-12 23:54 | no | no | 0.06805 | 0.06805 | pi value outside the scan | pi length 0.06805 us outside the scan [0.02, 2.97] (margin 3%) |
+| storage_rabi.M1-S7.len_rabi | cbj9d.3 | 2026-12-12 23:55 | no | no | 0.2633 | 0.2633 | pi value outside the scan | pi length 0.2633 us outside the scan [0.02, 8.87] (margin 3%) |
+| storage_rabi.M1-S7.len_rabi | cbj9d.4 | 2026-12-12 23:56 | no | no | 65.77 | 65.77 | pi value outside the scan | pi length 65.77 us outside the scan [0.02, 26.57] (margin 3%) |
 
 ## Skipped (0)
 

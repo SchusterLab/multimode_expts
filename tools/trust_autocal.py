@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
-from trust_replay import KEYVALS, _fmt, estimate, plot_run  # noqa: E402
+from trust_replay import KEYVALS, _fmt, estimate, plot_run, readout_levels  # noqa: E402
 
 CACHE = ROOT / ".trust_cache" / "autocal"
 OUT = ROOT / "docs" / "log" / "2026-12-14_trust-autocal"
@@ -60,7 +60,7 @@ def compare(cache=CACHE, out=OUT):
             a = {k: z[k] for k in z.files}
         fam = m["experiment"]
         try:
-            r = estimate(fam, a, m["expt"])
+            r = estimate(fam, a, m["expt"], readout_levels(m.get("readout")))
         except KeyError as e:  # arrays the estimator needs are not stored
             skipped.append(dict(m, data_mismatch=f"array {e} not stored"))
             continue

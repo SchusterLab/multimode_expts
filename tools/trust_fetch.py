@@ -63,6 +63,8 @@ AUTOCAL = (
     (r"^autocal\.(qubit\.(ge|ef)_ramsey(_fine)?|ladder\.[a-z0-9-]+\.ramsey|manipulate\.cavity_ramsey)$", "Ramsey"),
     (r"^autocal\.qubit\.t1_(ge|ef)$", "T1"),
     (r"^autocal\.ladder\.[a-z0-9-]+\.lenrabi(_final)?$", "LengthRabiGeneralF0g1"),
+    # storage swap length Rabi (SidebandGeneralExperiment): the same swap Rabi physics, judged by fit_length_rabi
+    (r"^autocal\.storage(_rabi)?\.M1-S\d\.len_rabi$", "LengthRabiGeneralF0g1"),
 )
 
 

@@ -384,6 +384,18 @@ def test_length_rabi_failures(kw, reason):
     assert not r["ok"] and reason in r["reason"], r["reason"]
 
 
+def test_length_rabi_depth_against_readout_levels():
+    """A full swap (amp 3, depth 6) between levels 7 apart is ok (depth 0.86); the same clean oscillation at half the
+    amplitude (a detuned swap, cr9wd / c8bht) is not; without levels the depth is not checked."""
+    levels = (-6.0, 1.0)
+    full = fit_length_rabi(*length_rabi(), levels=levels)
+    assert full["ok"] and full["depth"] == pytest.approx(6 / 7, abs=0.02), full["reason"]
+    half = fit_length_rabi(*length_rabi(amp=1.5), levels=levels)
+    assert not half["ok"] and "swap too shallow" in half["reason"] and half["depth"] == pytest.approx(3 / 7, abs=0.02)
+    assert fit_length_rabi(*length_rabi(amp=1.5))["ok"]
+    assert np.isnan(fit_length_rabi(*length_rabi(amp=1.5))["depth"])
+
+
 # ---- Ramsey phase fringe (CavityModeRamsey sweep='phase') ----------------------------------------------------------
 def phase_fringe(n=12, amp=2.0, phase0=72.0, noise=0.2, span=360.0, seed=21):
     ph = span / n * np.arange(n)

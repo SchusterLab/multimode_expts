@@ -82,14 +82,15 @@ def test_every_fixture_run_is_pinned():
 def test_real_run_verdict(code):
     run = RUNS[code]
     ok, key, value = PINS[code]
-    r = estimate(run["experiment"], arrays(run), run["expt"])
+    r = estimate(run["experiment"], arrays(run), run["expt"], run.get("levels"))
     assert r["ok"] is ok, r["reason"]
     assert r[key] == pytest.approx(value, rel=1e-3)
 
 
 def test_reasons_of_the_not_ok_runs():
     """Each not-ok run fails for the reason a physicist sees in its figure."""
-    why = {code: estimate(RUNS[code]["experiment"], arrays(RUNS[code]), RUNS[code]["expt"])["reason"]
+    why = {code: estimate(RUNS[code]["experiment"], arrays(RUNS[code]), RUNS[code]["expt"],
+                          RUNS[code].get("levels"))["reason"]
            for code, (ok, _, _) in PINS.items() if not ok}
     assert "T1 error" in why["c5g5v"]                       # noisy qubit T1, the scan hardly reaches T1
     assert "width" in why["cnn9p"]                          # one glitch point, the fit takes it for the line

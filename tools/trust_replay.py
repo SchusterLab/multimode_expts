@@ -44,8 +44,17 @@ def ramsey_time(arrays, expt):
     return t
 
 
-def estimate(experiment, arrays, expt):
-    """The estimator result of one run, as the Experiment's analyze() computes it (None: no rule)."""
+def readout_levels(readout):
+    """(Ig, Ie) of qubit 0 from a run's stored device readout record, or None when it has no calibration."""
+    try:
+        return float(np.ravel(readout["Ig"])[0]), float(np.ravel(readout["Ie"])[0])
+    except (KeyError, TypeError, IndexError, ValueError):
+        return None
+
+
+def estimate(experiment, arrays, expt, levels=None):
+    """The estimator result of one run, as the Experiment's analyze() computes it (None: no rule). levels: the run's
+    readout (Ig, Ie), ``readout_levels(meta["readout"])``."""
     a = arrays
     if experiment == "Histogram":
         k = "_rot" if "Ig_rot" in a else ""
@@ -68,7 +77,7 @@ def estimate(experiment, arrays, expt):
     if experiment == "ResonatorSpectroscopy":
         return fit_resonator(a["xpts"], a["amps"])
     if experiment == "LengthRabiGeneralF0g1":
-        return fit_length_rabi(a["xpts"], a["avgi"])
+        return fit_length_rabi(a["xpts"], a["avgi"], levels=levels)
     return None
 
 
@@ -78,7 +87,7 @@ KEYVALS = {
     "T1": ("T1", "T1_err", "snr"), "CavityModeT1": ("T1", "T1_err", "snr"),
     "PulseProbeSpectroscopy": ("f0", "width", "snr"), "PulseProbeF0g1Spectroscopy": ("f0", "width", "snr"),
     "ResonatorSpectroscopy": ("f0", "width", "snr"),
-    "LengthRabiGeneralF0g1": ("pi_length", "snr", "pts_per_period"),
+    "LengthRabiGeneralF0g1": ("pi_length", "snr", "pts_per_period", "depth"),
 }
 for _e in RAMSEYS:
     KEYVALS[_e] = ("freq", "freq_err", "decay", "snr")
@@ -158,7 +167,7 @@ def replay(cache=CACHE, out=OUT):
             continue
         with np.load(cache / f"{m['code']}.npz") as z:
             a = {k: z[k] for k in z.files}
-        r = estimate(m["experiment"], a, m["expt"])
+        r = estimate(m["experiment"], a, m["expt"], readout_levels(m.get("readout")))
         if r is None:
             continue
         row = dict(experiment=m["experiment"], code=m["code"], started=m["started_at"][:16], ok=bool(r["ok"]),

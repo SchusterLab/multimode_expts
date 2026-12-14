@@ -32,14 +32,28 @@ PINS = {
     "c4894": (False, True, "f0", 878.669),       # storage.M1-S4.spec: autocal's fit missed the line (snr 4.7)
     "c6azd.13": (True, True, "pi_length", 0.492213),   # ladder.f0-g1.lenrabi: autocal's pi 0.4922
     "c3tf8.8": (True, True, "pi_length", 0.373089),    # ladder.f1-g2.lenrabi_final: autocal's pi 0.3731
+    # 0.40 mA runs judged by eye in the device session (12-14). Eye good:
+    "c4894.2": (True, True, "f0", 878.66),             # storage.M1-S4.spec retry (autocal snr 13.6)
+    "c4894.4": (True, True, "pi_length", 1.68715),     # storage.M1-S4.len_rabi at that line
+    "ckt6s": (True, True, "pi_length", 1.63613),       # storage_rabi S2, full swap, eye pi 1.636
+    "ccc63": (True, True, "pi_length", 1.11148),       # storage_rabi S3, eye pi 1.111
+    "c554t": (True, True, "pi_length", 2.26956),       # storage_rabi S5 at 1055.097, slow full swap, eye pi 2.270
+    "cf5hb": (True, True, "f0", 1055.09),              # storage.M1-S5.spec: the line c554t then swapped on; the
+                                                       # bad cf5hb run (R^2 0.14) is the EA scan cf5hb.4, no rule here
+    # Eye bad:
+    "cc75h": (True, False, "pi_length", 0.123193),     # storage_rabi S6: aliased fast oscillation, refused (3.9 pts)
+    "cr9wd": (True, False, "pi_length", 1.08564),      # storage_rabi S1: clean but half depth (a detuned swap):
+    "c8bht": (True, False, "pi_length", 1.16697),      # storage_rabi S4: depth 0.48 / 0.45 of the readout g-e span
+    "cbj9d": (True, False, "pi_length", 1.11141),      # storage_rabi S1 (earlier, not judged by eye): depth 0.35
 }
-REASONS = {"cy5qj.4": "too short for the scan", "cv4th": "low signal-to-noise",   # on the unrounded arrays: "glitch"
+REASONS = {"cc75h": "too fast for the scan step", "cr9wd": "swap too shallow", "c8bht": "swap too shallow",
+           "cbj9d": "swap too shallow", "cy5qj.4": "too short for the scan", "cv4th": "low signal-to-noise",   # on the unrounded arrays: "glitch"
            "c7xwr.2": "not on the visible feature"}
 
 
 def _estimate(code):
     r = RUNS[code]
-    return estimate(r["experiment"], {k: np.asarray(v) for k, v in r["arrays"].items()}, r["expt"])
+    return estimate(r["experiment"], {k: np.asarray(v) for k, v in r["arrays"].items()}, r["expt"], r.get("levels"))
 
 
 def test_fixture_holds_every_pinned_run():

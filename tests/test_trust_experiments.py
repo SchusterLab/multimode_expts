@@ -184,6 +184,19 @@ def test_length_rabi_pi_length_from_the_estimator():
     assert x.data["lenrabi_pi_length"] == pytest.approx(res["pi_length"])
 
 
+def test_length_rabi_depth_uses_the_readout_levels_of_the_config():
+    """The swap depth is judged against cfg.device.readout Ig / Ie: the trace (depth 6) is a full swap between levels
+    7 apart, but a detuned swap between levels 14 apart (depth 0.43); with no levels in the config it is not checked."""
+    cls, expt, clean, _ = length_rabi_case()
+    for Ig, Ie, ok in ((-6.0, 1.0, True), (-12.0, 2.0, False)):
+        x = bare(cls, dict(expt), dict(clean), device=dict(readout=dict(phase=[0.0], threshold=[0.0], Ig=[Ig], Ie=[Ie])))
+        x.analyze()
+        assert x.trust_result["ok"] is ok and x.data["lenrabi_depth"] == pytest.approx(6 / (Ie - Ig), abs=0.02)
+    x = bare(cls, dict(expt), dict(clean))
+    x.analyze()
+    assert x.trust_result["ok"] and np.isnan(x.trust_result["depth"])
+
+
 def test_t1_fit_keeps_expfunc_layout():
     cls, expt, clean, _ = t1_case()
     x = bare(cls, dict(expt), clean)
