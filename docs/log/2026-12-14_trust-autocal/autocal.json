@@ -776,12 +776,12 @@
   "code": "c4cxy",
   "started": "2026-12-12 00:33",
   "autocal_ok": true,
-  "new_ok": false,
+  "new_ok": true,
   "autocal_reason": "",
-  "new_reason": "width 0.0375 outside [0.5 step, 0.25 x scan] = [0.04, 7.94]",
+  "new_reason": "width not resolved: narrower than the scan step 0.08, width <= 0.04",
   "autocal_value": 1236.1329880593644,
   "new_value": 1236.1329765841995,
-  "agree": false
+  "agree": true
  },
  {
   "node": "autocal.storage.M1-S7.spec",
@@ -1098,12 +1098,12 @@
   "code": "cmfj3",
   "started": "2026-12-12 13:09",
   "autocal_ok": true,
-  "new_ok": false,
+  "new_ok": true,
   "autocal_reason": "",
-  "new_reason": "width 0.0355 outside [0.5 step, 0.25 x scan] = [0.04, 7.94]",
+  "new_reason": "width not resolved: narrower than the scan step 0.08, width <= 0.04",
   "autocal_value": 1236.1292748216713,
   "new_value": 1236.1292808876087,
-  "agree": false
+  "agree": true
  },
  {
   "node": "autocal.storage.M1-S6.spec",
@@ -1814,7 +1814,7 @@
   "autocal_ok": true,
   "new_ok": false,
   "autocal_reason": "",
-  "new_reason": "width 0.000101 outside [0.5 step, 0.25 x scan] = [0.006, 0.174]",
+  "new_reason": "width not resolved and only 0 point(s) of the line stand out from the noise (need 2): one point cannot be told from a glitch",
   "autocal_value": 1236.4176647878794,
   "new_value": 1236.4176978224934,
   "agree": false
@@ -2094,7 +2094,7 @@
   "autocal_ok": false,
   "new_ok": false,
   "autocal_reason": "change -7.88293 larger than the limit (6.0)",
-  "new_reason": "width 0.000794 outside [0.5 step, 0.25 x scan] = [0.04, 7.94]",
+  "new_reason": "width not resolved and only 1 point(s) of the line stand out from the noise (need 2): one point cannot be told from a glitch",
   "autocal_value": 848.5033051319176,
   "new_value": 848.503303895308,
   "agree": true

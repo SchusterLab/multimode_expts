@@ -162,7 +162,7 @@ def replay(cache=CACHE, out=OUT):
         if r is None:
             continue
         row = dict(experiment=m["experiment"], code=m["code"], started=m["started_at"][:16], ok=bool(r["ok"]),
-                   reason=r["reason"] or "", **{k: r.get(k) for k in KEYVALS[m["experiment"]]})
+                   reason=r["reason"] or r.get("note", ""), **{k: r.get(k) for k in KEYVALS[m["experiment"]]})
         rows.append(row)
         fams.setdefault(m["experiment"], []).append((m, a, r))
 

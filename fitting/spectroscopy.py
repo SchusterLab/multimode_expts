@@ -28,6 +28,15 @@ ok needs (guan's autocal rule ``_checks.lorentzian``, which passed the device's 
   between the dip and the peak, so a scan that holds only the dip gives an extrapolated f0 inside the scan
   (12-11 run cx2tv: dip at 749.81 MHz in the scan, peak at 750.57 MHz beyond its end, f0 750.07 MHz).
 
+Unresolved line (Lorentzian only; 2026-12-14, guan): a fitted half width below ``min_width_steps`` steps is a line
+narrower than the scan step. Its shape is not measured, but its centre can be: then the centre decides. ok needs
+the same centre, snr and visible-feature checks, a centre error below half a step, and at least 2 scan points
+near the centre (within one step plus one full width) that stand out from the median by >= 3 x the white noise
+(``line_points``). One point, however deep, cannot be told from a glitch (12-12 cv4th: no point beyond 2.1 sigma;
+the real line of c4cxy / cmfj3 holds 3 points at 9-19 sigma). The result then has width_resolved False, width =
+the upper bound (half a step; the fit's value is width_fit) and a note "width not resolved". Not for the hanger:
+a readout resonator is never narrower than the step, and its broad line makes a glitch's neighbours stand out too.
+
 Never raises (ok False and a reason instead); no labdev import.
 """
 from __future__ import annotations
@@ -38,9 +47,10 @@ import io
 import numpy as np
 
 from fitting import fitting as fitter
-from fitting.quality import NAN, finite_xy, first_failure, inside, snr, std_err
+from fitting.quality import NAN, finite_xy, first_failure, inside, noise_sigma, snr, std_err
 
-KEYS = ("f0", "f0_err", "width", "width_err", "height", "offset", "snr", "lo", "hi", "step", "feature_f")
+KEYS = ("f0", "f0_err", "width", "width_err", "height", "offset", "snr", "lo", "hi", "step", "feature_f", "width_fit",
+        "width_resolved", "line_points")
 
 
 def _fail(reason, rule, **extra):
@@ -87,18 +97,52 @@ def _feature_checks(ext, f_data, width_full, lo, hi, step, margin):
     return out
 
 
+def line_points(x, y, f0, step, width_full, nsig=3.0):
+    """Number of scan points within one step plus one full width of f0 that stand out from the median of y by at
+    least nsig x the white noise (``noise_sigma``), on the side of the point nearest f0 (a dip or a peak)."""
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    if not (np.isfinite(f0) and x.size):
+        return 0
+    med, sig = float(np.median(y)), noise_sigma(y)
+    if not (np.isfinite(sig) and sig > 0):
+        return 0
+    dev = (y - med) / sig
+    near = np.abs(x - f0) <= step + (abs(width_full) if np.isfinite(width_full) else 0.0)
+    side = np.sign(dev[int(np.argmin(np.abs(x - f0)))])
+    return int(np.sum(near & (side * dev >= nsig))) if side != 0 else 0
+
+
 def _line_checks(f0, f0_err, width, s, lo, hi, step, *, min_snr, margin, min_width_steps, max_width_frac,
-                 features=()):
+                 features=(), points=None, min_points=2):
+    """-> (reason, resolved). A width below min_width_steps x step is an unresolved line (12-14, guan): then the
+    centre decides. It needs ``points`` (``line_points``) >= ``min_points`` instead of the width window, and a centre
+    error below half a step instead of below the width."""
     span = hi - lo
+    resolved = not (np.isfinite(width) and width < min_width_steps * step and points is not None)
+    shape = [(width <= max_width_frac * span, f"width {width:.3g} above {max_width_frac} x scan = {max_width_frac * span:.3g}")]
+    if resolved:
+        shape = [(min_width_steps * step <= width <= max_width_frac * span,
+                  f"width {width:.3g} outside [{min_width_steps} step, {max_width_frac} x scan] = "
+                  f"[{min_width_steps * step:.3g}, {max_width_frac * span:.3g}]"),
+                 (f0_err < width, f"centre error {f0_err:.3g} >= width {width:.3g}")]
+    else:
+        shape = [(points >= min_points, f"width not resolved and only {points} point(s) of the line stand out from the "
+                                        f"noise (need {min_points}): one point cannot be told from a glitch"),
+                 (f0_err < 0.5 * step, f"width not resolved and centre error {f0_err:.3g} >= half a step")]
     return first_failure(list(features) + [
         (np.isfinite(f0_err), "fit did not converge (no error on the centre)"),
         (inside(f0, lo, hi, margin), f"centre {f0:.6g} at the edge of the scan [{lo:.6g}, {hi:.6g}] (margin {margin:.0%})"),
         (s >= min_snr, f"low signal-to-noise: {s:.1f} < {min_snr}"),
-        (min_width_steps * step <= width <= max_width_frac * span,
-         f"width {width:.3g} outside [{min_width_steps} step, {max_width_frac} x scan] = "
-         f"[{min_width_steps * step:.3g}, {max_width_frac * span:.3g}]"),
-        (f0_err < width, f"centre error {f0_err:.3g} >= width {width:.3g}"),
-    ])
+    ] + shape), resolved
+
+
+def _mark_unresolved(out, resolved, bound, step):
+    """An ok-or-not result of an unresolved line: width -> the upper bound, the fit's width kept as width_fit."""
+    out["width_fit"] = out["width"]
+    out["width_resolved"] = bool(resolved)
+    if not resolved:
+        out["width"], out["width_err"] = bound, NAN
+        out["note"] = f"width not resolved: narrower than the scan step {step:.3g}, width <= {bound:.3g}"
 
 
 def _lorentzian_multistart(x, y, step):
@@ -154,9 +198,11 @@ def fit_lorentzian(f, y, *, drop_ends=True, min_snr=5.0, margin=0.05, min_width_
     out["feature_f"] = f_data
     out["_extrema"] = ext
     feats = _feature_checks(ext, f_data, 2 * w, lo, hi, step, margin)
-    out["reason"] = _line_checks(f0, f0_err, w, s, lo, hi, step, min_snr=min_snr, margin=margin,
-                                 min_width_steps=min_width_steps, max_width_frac=max_width_frac,
-                                 features=feats[:1])
+    out["line_points"] = line_points(x, yy, f0, step, 2 * w)
+    out["reason"], resolved = _line_checks(f0, f0_err, w, s, lo, hi, step, min_snr=min_snr, margin=margin,
+                                           min_width_steps=min_width_steps, max_width_frac=max_width_frac,
+                                           features=feats[:1], points=out["line_points"])
+    _mark_unresolved(out, resolved, min_width_steps * step, step)
     if not out["reason"]:
         out["reason"] = first_failure(feats[1:])
     out["ok"] = not out["reason"]
@@ -221,9 +267,12 @@ def fit_resonator(f, amps, *, fitparams=None, drop_ends=True, min_snr=5.0, margi
     out["feature_f"] = f_data
     out["_extrema"] = ext
     feats = _feature_checks(ext, f_data, kappa, lo, hi, step, margin)
-    out["reason"] = _line_checks(f0, f0_err, kappa, s, lo, hi, step, min_snr=min_snr, margin=margin,
-                                 min_width_steps=min_width_steps, max_width_frac=max_width_frac,
-                                 features=feats[:1])
+    # no unresolved-line path here: a readout resonator is never narrower than the step, and the broad hanger next
+    # to a glitch makes its neighbours stand out from the median too (12-11 cnn9p); the width window stays
+    out["reason"], _ = _line_checks(f0, f0_err, kappa, s, lo, hi, step, min_snr=min_snr, margin=margin,
+                                    min_width_steps=min_width_steps, max_width_frac=max_width_frac,
+                                    features=feats[:1])
+    out["width_resolved"] = True
     if not out["reason"]:
         out["reason"] = first_failure(feats[1:])
     out["ok"] = not out["reason"]

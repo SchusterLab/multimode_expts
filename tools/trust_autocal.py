@@ -68,7 +68,7 @@ def compare(cache=CACHE, out=OUT):
         res = m["result"]
         row = dict(node=m["node"], group=node_group(m["node"]), family=fam, code=m["code"],
                    started=m["started_at"][:16], autocal_ok=bool(m["autocal_ok"]), new_ok=bool(r["ok"]),
-                   autocal_reason=str(res.get("reason", "")), new_reason=r["reason"] or "",
+                   autocal_reason=str(res.get("reason", "")), new_reason=r["reason"] or r.get("note", ""),
                    autocal_value=res.get(ka), new_value=r.get(ke))
         row["agree"] = row["autocal_ok"] == row["new_ok"]
         rows.append(row)

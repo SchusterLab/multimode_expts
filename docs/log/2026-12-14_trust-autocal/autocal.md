@@ -23,8 +23,8 @@
 | manipulate.parity_freq | PulseProbeSpectroscopy | 4 | 4 | 0 | 0 | 0 |
 | manipulate.cavity_ramsey | Ramsey | 7 | 5 | 2 | 0 | 0 |
 | manipulate.single_shot_ar | Histogram | 5 | 5 | 0 | 0 | 0 |
-| storage.*.spec | PulseProbeSpectroscopy | 68 | 27 | 34 | 4 | 3 |
-| **all** | | 203 | 154 | 41 | 5 | 3 |
+| storage.*.spec | PulseProbeSpectroscopy | 68 | 29 | 34 | 2 | 3 |
+| **all** | | 203 | 156 | 41 | 3 | 3 |
 
 ## Runs (disagreements first)
 
@@ -34,9 +34,7 @@
 | storage.M1-S4.spec **differ** | c7xwr | 2026-12-12 17:21 | no | ok | 880.1 | 879.9 | low signal-to-noise |  |
 | storage.M1-S4.spec **differ** | c7xwr.2 | 2026-12-12 17:23 | ok | no | 881.1 | 880.3 |  | the fit is not on the visible feature: largest deviation of the data at 881.17, nearest model extremum 0.869 away (> full width + step) |
 | storage.M1-S4.spec **differ** | c4894 | 2026-12-13 22:46 | no | ok | 878.8 | 878.7 | low signal-to-noise |  |
-| storage.M1-S6.spec **differ** | c4cxy | 2026-12-12 00:33 | ok | no | 1236 | 1236 |  | width 0.0375 outside [0.5 step, 0.25 x scan] = [0.04, 7.94] |
-| storage.M1-S6.spec **differ** | cmfj3 | 2026-12-12 13:09 | ok | no | 1236 | 1236 |  | width 0.0355 outside [0.5 step, 0.25 x scan] = [0.04, 7.94] |
-| storage.M1-S6.spec **differ** | cv4th | 2026-12-12 14:54 | ok | no | 1236 | 1236 |  | width 0.000101 outside [0.5 step, 0.25 x scan] = [0.006, 0.174] |
+| storage.M1-S6.spec **differ** | cv4th | 2026-12-12 14:54 | ok | no | 1236 | 1236 |  | width not resolved and only 0 point(s) of the line stand out from the noise (need 2): one point cannot be told from a glitch |
 | storage.M1-S7.spec **differ** | ch9vv.2 | 2026-12-12 20:57 | no | ok | 1449 | 1449 | change +21.8825 larger than the limit (6.0) |  |
 | ladder.e0-f0.amprabi | c6azd.8 | 2026-12-11 23:02 | ok | ok | 5608 | 5608 |  |  |
 | ladder.e0-f0.amprabi | cyc74.8 | 2026-12-12 14:12 | ok | ok | 5559 | 5559 |  |  |
@@ -200,7 +198,7 @@
 | storage.M1-S4.spec | cpnf2 | 2026-12-12 10:42 | no | no | 868.4 | 868.4 | width out of range | width 0.274 outside [0.5 step, 0.25 x scan] = [0.004, 0.244] |
 | storage.M1-S4.spec | cvg59 | 2026-12-12 17:11 | no | no | 869 | 869 | low signal-to-noise | low signal-to-noise: 2.2 < 5.0 |
 | storage.M1-S4.spec | cvg59.2 | 2026-12-12 17:12 | no | no | 861.5 | 861.5 | low signal-to-noise | low signal-to-noise: 1.0 < 5.0 |
-| storage.M1-S4.spec | c5and | 2026-12-12 17:16 | no | no | 848.5 | 848.5 | change -7.88293 larger than the limit (6.0) | width 0.000794 outside [0.5 step, 0.25 x scan] = [0.04, 7.94] |
+| storage.M1-S4.spec | c5and | 2026-12-12 17:16 | no | no | 848.5 | 848.5 | change -7.88293 larger than the limit (6.0) | width not resolved and only 1 point(s) of the line stand out from the noise (need 2): one point cannot be told from a glitch |
 | storage.M1-S4.spec | cyx6d | 2026-12-12 17:18 | no | no | 822.3 | 822.6 | center at the edge | centre 822.556 at the edge of the scan [820.2, 899.6] (margin 5%) |
 | storage.M1-S4.spec | c9ced | 2026-12-13 14:46 | ok | ok | 878.9 | 879 |  |  |
 | storage.M1-S4.spec | c4894.2 | 2026-12-13 22:48 | ok | ok | 878.7 | 878.7 |  |  |
@@ -216,6 +214,8 @@
 | storage.M1-S5.spec | ccj7s | 2026-12-12 14:53 | no | no | 1045 | 1045 | low signal-to-noise | centre 1044.79 at the edge of the scan [1044.1, 1044.79] (margin 5%) |
 | storage.M1-S5.spec | ca98a | 2026-12-12 20:17 | ok | ok | 1056 | 1056 |  |  |
 | storage.M1-S5.spec | cf5hb | 2026-12-13 15:45 | ok | ok | 1055 | 1055 |  |  |
+| storage.M1-S6.spec | c4cxy | 2026-12-12 00:33 | ok | ok | 1236 | 1236 |  | width not resolved: narrower than the scan step 0.08, width <= 0.04 |
+| storage.M1-S6.spec | cmfj3 | 2026-12-12 13:09 | ok | ok | 1236 | 1236 |  | width not resolved: narrower than the scan step 0.08, width <= 0.04 |
 | storage.M1-S6.spec | c7z38 | 2026-12-12 13:18 | no | no | 1236 | 1236 | low signal-to-noise | low signal-to-noise: 2.4 < 5.0 |
 | storage.M1-S6.spec | cgrk2 | 2026-12-12 14:53 | no | no | 1237 | 1236 | low signal-to-noise | low signal-to-noise: 2.9 < 5.0 |
 | storage.M1-S6.spec | caw4k | 2026-12-12 14:53 | no | no | 1236 | 1236 | width out of range | low signal-to-noise: 3.9 < 5.0 |

@@ -408,3 +408,48 @@ def test_phase_fringe_known_truth_and_pull():
 def test_phase_fringe_failures(kw, reason):
     r = fit_phase_fringe(*phase_fringe(**kw))
     assert not r["ok"] and reason in r["reason"], r["reason"]
+
+
+# ---- unresolved line (narrower than the scan step; round 3, guan: the centre decides) --------------------------------
+def narrow_line(glitch=False, seed=61):
+    """Storage-spectrum-like scan, step 0.08 MHz, noise 0.2. glitch=False: a line of half width 0.03 MHz (unresolved)
+    between two grid points, so 2 points dip (as c4cxy / cmfj3: 3 points at 9-19 sigma). glitch=True: one point only,
+    -4 deep, neighbours untouched (a one-point outlier)."""
+    f = np.linspace(1220.0, 1252.0, 401)
+    y = 0.4 + 0.2 * RNG(seed).standard_normal(f.size)
+    if glitch:
+        y[200] -= 4.0
+    else:
+        y = y + fitter.lorfunc(f, 0, -6.0, 0.5 * (f[200] + f[201]), 0.03)
+    return f, y
+
+
+def test_unresolved_line_is_ok_with_width_bound():
+    f, y = narrow_line()
+    r = fit_lorentzian(f, y)
+    assert r["ok"], r["reason"]
+    assert r["width_resolved"] is False and r["width"] == pytest.approx(0.04) and r["width_fit"] < 0.04
+    assert "width not resolved" in r["note"] and r["line_points"] >= 2
+    assert abs(r["f0"] - 0.5 * (f[200] + f[201])) < 0.04
+
+
+def test_one_point_glitch_is_not_an_unresolved_line():
+    """cv4th / c5and: one point, the fit takes it for a line narrower than the step. One point cannot be told from
+    a glitch, however deep; the rule asks for 2 points beyond 3 sigma of the white noise."""
+    r = fit_lorentzian(*narrow_line(glitch=True))
+    assert not r["ok"] and "cannot be told from a glitch" in r["reason"], r["reason"]
+    assert r["line_points"] == 1
+
+
+def test_resolved_line_keeps_its_width():
+    r = fit_lorentzian(*line())
+    assert r["ok"] and r["width_resolved"] is True and r["width"] == pytest.approx(r["width_fit"])
+
+
+def test_unresolved_line_needs_a_centre_within_half_a_step():
+    from fitting.spectroscopy import _line_checks
+    kw = dict(min_snr=5.0, margin=0.05, min_width_steps=0.5, max_width_frac=0.25, points=3)
+    good, resolved = _line_checks(1236.13, 0.01, 0.03, 18.0, 1220.0, 1252.0, 0.08, **kw)
+    assert good == "" and resolved is False
+    bad, _ = _line_checks(1236.13, 0.05, 0.03, 18.0, 1220.0, 1252.0, 0.08, **kw)
+    assert "centre error" in bad and "half a step" in bad

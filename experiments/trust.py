@@ -26,5 +26,6 @@ class TrustRule:
         if r is None:
             return "not analyzed: no estimator result (analyze() did not run or ran with fit=False)"
         if r.get("ok"):
-            return f"ok ({r.get('rule', type(self).__name__)})"
+            note = f"; {r['note']}" if r.get("note") else ""
+            return f"ok ({r.get('rule', type(self).__name__)}{note})"
         return str(r.get("reason") or "not ok (no reason given)")
