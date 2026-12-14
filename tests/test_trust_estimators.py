@@ -300,3 +300,27 @@ def test_t1_beyond_three_scans_even_when_precise():
     r = fit_t1(*t1_trace(T=3000.0, noise=0.002))
     assert r["T1_err"] < 0.25 * r["T1"]
     assert not r["ok"] and "not resolved" in r["reason"], r["reason"]
+
+
+def test_resonator_half_line_in_the_scan():
+    """An asymmetric hanger (Fano: dip, then peak 0.67 MHz higher) whose peak lies in the last 5 % of the scan.
+    The fit puts f0 between dip and peak, inside the trusted window, so the centre test alone passes; but the
+    line is not covered (12-11 run cx2tv). The model-extremum test refuses it."""
+    full = fit_resonator(*hanger(phi=-0.9, noise=0.03))
+    assert full["ok"], full["reason"]
+    assert full["_extrema"] == pytest.approx([750.06, 750.73], abs=0.02)
+    r = fit_resonator(*hanger(phi=-0.9, lo=745.0, hi=750.9, n=60, noise=0.03))
+    assert r["f0"] == pytest.approx(750.3, abs=0.05) and r["f0"] < r["hi"] - 0.05 * (r["hi"] - r["lo"])
+    assert not r["ok"] and "part of the line is outside the scan" in r["reason"], r["reason"]
+
+
+def test_line_features_fit_off_the_feature():
+    """The data's largest feature must be at a model extremum: a model line 5 MHz away from the data's peak fails."""
+    from fitting.spectroscopy import _feature_checks, line_features
+    f, y = line()
+    ext, dev, f_data = line_features(f[1:-1], y[1:-1], lambda u: fitter.lorfunc(u, -6, 1.5, 3568.0, 0.2), 0.4)
+    assert f_data == pytest.approx(3563.0, abs=0.1) and ext == pytest.approx([3568.0], abs=0.01)
+    checks = _feature_checks(ext, f_data, 0.4, f[1], f[-2], f[1] - f[0], 0.05)
+    assert [ok for ok, _ in checks] == [True, True, False]
+    ext, dev, f_data = line_features(f[1:-1], y[1:-1], lambda u: fitter.lorfunc(u, -6, 1.5, 3563.0, 0.2), 0.4)
+    assert all(ok for ok, _ in _feature_checks(ext, f_data, 0.4, f[1], f[-2], f[1] - f[0], 0.05))

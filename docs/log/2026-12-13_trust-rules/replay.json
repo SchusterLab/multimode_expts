@@ -14,8 +14,8 @@
   "experiment": "ResonatorSpectroscopy",
   "code": "cx2tv",
   "started": "2026-12-11 14:17",
-  "ok": true,
-  "reason": "",
+  "ok": false,
+  "reason": "part of the line is outside the scan: model extremum at 750.574 beyond [748.51, 750.49] (margin 5%)",
   "f0": 750.0660865384596,
   "width": 0.7401244122426909,
   "snr": 37.95900973382394

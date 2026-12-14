@@ -3,7 +3,7 @@
 | experiment | ok | not ok |
 |---|---|---|
 | Histogram | 4 | 0 |
-| ResonatorSpectroscopy | 5 | 1 |
+| ResonatorSpectroscopy | 4 | 2 |
 | PulseProbeSpectroscopy | 1 | 0 |
 | AmplitudeRabi | 3 | 0 |
 | T1 | 0 | 1 |
@@ -17,7 +17,7 @@
 | experiment | run | started | new ok | reason | key values |
 |---|---|---|---|---|---|
 | Histogram | c9nqv | 2026-12-11 13:00 | yes |  | fidelity=0.8613, separation_widths=4.969, p_e_given_g=0.02033, p_g_given_e=0.1183 |
-| ResonatorSpectroscopy | cx2tv | 2026-12-11 14:17 | yes |  | f0=750.1, width=0.7401, snr=37.96 |
+| ResonatorSpectroscopy | cx2tv | 2026-12-11 14:17 | no | part of the line is outside the scan: model extremum at 750.574 beyond [748.51, 750.49] (margin 5%) | f0=750.1, width=0.7401, snr=37.96 |
 | PulseProbeSpectroscopy | c4ye3 | 2026-12-11 14:18 | yes |  | f0=3563, width=0.1659, snr=13.73 |
 | AmplitudeRabi | c8pvf | 2026-12-11 14:18 | yes |  | pi_gain=6871, hpi_gain=3390, snr=13.57 |
 | T1 | c5g5v | 2026-12-11 14:19 | no | T1 error 106 us > 25% of T1 | T1=214.9, T1_err=106.2, snr=11.7 |

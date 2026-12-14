@@ -18,7 +18,14 @@ ok needs (guan's autocal rule ``_checks.lorentzian``, which passed the device's 
   snr = |feature height| / rms of the fit residuals >= ``min_snr`` (5);
   width between ``min_width_steps`` (0.5) steps and ``max_width_frac`` (0.25) of the scan: narrower is one noisy
   point, wider is a background slope;
-  the error of the centre below the width.
+  the error of the centre below the width;
+  the fitted line lies on the visible feature (added 2026-12-14): every significant extremum of the fitted curve (a
+  local extremum of its deviation from its own far-off baseline, at least 20 % of the largest one; one for a
+  Lorentzian, the dip and the peak for an asymmetric hanger) lies inside the scan with the same margin, and the
+  largest deviation of the data from that baseline (3-point median, so one glitch does not count) lies within one
+  full width plus one step of a model extremum. The centre test alone is not enough for a hanger: its f0 sits
+  between the dip and the peak, so a scan that holds only the dip gives an extrapolated f0 inside the scan
+  (12-11 run cx2tv: dip at 749.81 MHz in the scan, peak at 750.57 MHz beyond its end, f0 750.07 MHz).
 
 Never raises (ok False and a reason instead); no labdev import.
 """
@@ -32,7 +39,7 @@ import numpy as np
 from fitting import fitting as fitter
 from fitting.quality import NAN, finite_xy, first_failure, inside, snr, std_err
 
-KEYS = ("f0", "f0_err", "width", "width_err", "height", "offset", "snr", "lo", "hi", "step")
+KEYS = ("f0", "f0_err", "width", "width_err", "height", "offset", "snr", "lo", "hi", "step", "feature_f")
 
 
 def _fail(reason, rule, **extra):
@@ -41,9 +48,46 @@ def _fail(reason, rule, **extra):
     return out
 
 
-def _line_checks(f0, f0_err, width, s, lo, hi, step, *, min_snr, margin, min_width_steps, max_width_frac):
+def line_features(x, y, model, width_full, min_frac=0.2):
+    """-> (model extrema positions, their deviations, data feature position) of a fitted line (module doc).
+    model: f -> fitted curve. The baseline is the straight line through the model at both ends of the scan widened
+    by max(3 full widths, 10 % of the scan) on each side."""
+    from scipy.ndimage import median_filter
+
+    lo, hi = float(x.min()), float(x.max())
+    pad = max(3 * abs(width_full), 0.1 * (hi - lo)) if np.isfinite(width_full) else 0.1 * (hi - lo)
+    xx = np.linspace(lo - pad, hi + pad, 20001)
+    mm = np.asarray(model(xx), float)
+
+    def base(u):
+        return mm[0] + (mm[-1] - mm[0]) * (np.asarray(u, float) - xx[0]) / (xx[-1] - xx[0])
+
+    dev = mm - base(xx)
+    i = np.arange(1, xx.size - 1)
+    loc = i[((dev[i] > dev[i - 1]) & (dev[i] >= dev[i + 1])) | ((dev[i] < dev[i - 1]) & (dev[i] <= dev[i + 1]))]
+    if loc.size == 0 or not np.all(np.isfinite(dev)):
+        return np.array([]), np.array([]), NAN
+    big = loc[np.abs(dev[loc]) >= min_frac * np.max(np.abs(dev[loc]))]
+    dd = median_filter(np.asarray(y, float) - base(x), 3, mode="nearest")
+    return xx[big], dev[big], float(x[int(np.argmax(np.abs(dd)))])
+
+
+def _feature_checks(ext, f_data, width_full, lo, hi, step, margin):
+    out = [(ext.size > 0, "the fitted curve has no extremum (no line)")]
+    if ext.size:
+        outside = [e for e in ext if not inside(e, lo, hi, margin)]
+        out.append((not outside, f"part of the line is outside the scan: model extremum at {outside[0]:.6g} "
+                                 f"beyond [{lo:.6g}, {hi:.6g}] (margin {margin:.0%})" if outside else ""))
+        dist = float(np.min(np.abs(ext - f_data)))
+        out.append((dist <= abs(width_full) + step, f"the fit is not on the visible feature: largest deviation of the "
+                    f"data at {f_data:.6g}, nearest model extremum {dist:.3g} away (> full width + step)"))
+    return out
+
+
+def _line_checks(f0, f0_err, width, s, lo, hi, step, *, min_snr, margin, min_width_steps, max_width_frac,
+                 features=()):
     span = hi - lo
-    return first_failure([
+    return first_failure(list(features) + [
         (np.isfinite(f0_err), "fit did not converge (no error on the centre)"),
         (inside(f0, lo, hi, margin), f"centre {f0:.6g} at the edge of the scan [{lo:.6g}, {hi:.6g}] (margin {margin:.0%})"),
         (s >= min_snr, f"low signal-to-noise: {s:.1f} < {min_snr}"),
@@ -83,8 +127,15 @@ def fit_lorentzian(f, y, *, drop_ends=True, min_snr=5.0, margin=0.05, min_width_
     f0_err = std_err(cov, 2)
     out = dict(ok=False, reason="", rule=rule, f0=f0, f0_err=f0_err, width=w, width_err=std_err(cov, 3),
                height=height, offset=off, snr=s, lo=lo, hi=hi, step=step, _p=p, _cov=cov)
+    ext, _, f_data = line_features(x, yy, lambda u: fitter.lorfunc(u, *p), 2 * w)
+    out["feature_f"] = f_data
+    out["_extrema"] = ext
+    feats = _feature_checks(ext, f_data, 2 * w, lo, hi, step, margin)
     out["reason"] = _line_checks(f0, f0_err, w, s, lo, hi, step, min_snr=min_snr, margin=margin,
-                                 min_width_steps=min_width_steps, max_width_frac=max_width_frac)
+                                 min_width_steps=min_width_steps, max_width_frac=max_width_frac,
+                                 features=feats[:1])
+    if not out["reason"]:
+        out["reason"] = first_failure(feats[1:])
     out["ok"] = not out["reason"]
     return out
 
@@ -143,7 +194,14 @@ def fit_resonator(f, amps, *, fitparams=None, drop_ends=True, min_snr=5.0, margi
     f0_err = std_err(cov, 0)
     out = dict(ok=False, reason="", rule=rule, f0=f0, f0_err=f0_err, width=kappa, width_err=NAN, height=depth,
                offset=a0, snr=s, lo=lo, hi=hi, step=step, Qi=qi, Qe=qe, _p=p, _cov=cov)
+    ext, _, f_data = line_features(x, yy, lambda u: fitter.hangerS21func_sloped(u, *p), kappa)
+    out["feature_f"] = f_data
+    out["_extrema"] = ext
+    feats = _feature_checks(ext, f_data, kappa, lo, hi, step, margin)
     out["reason"] = _line_checks(f0, f0_err, kappa, s, lo, hi, step, min_snr=min_snr, margin=margin,
-                                 min_width_steps=min_width_steps, max_width_frac=max_width_frac)
+                                 min_width_steps=min_width_steps, max_width_frac=max_width_frac,
+                                 features=feats[:1])
+    if not out["reason"]:
+        out["reason"] = first_failure(feats[1:])
     out["ok"] = not out["reason"]
     return out

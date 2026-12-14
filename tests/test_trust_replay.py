@@ -18,7 +18,7 @@ RUNS = {r["code"]: r for r in json.loads(FIXTURE.read_text())["runs"]}
 # run code: (ok, key, value)
 PINS = {
     "c9nqv": (True, "fidelity", 0.861333),  # Histogram
-    "cx2tv": (True, "f0", 750.066),  # ResonatorSpectroscopy
+    "cx2tv": (False, "f0", 750.066),  # ResonatorSpectroscopy: only the dip is in the scan, the peak beyond its end
     "c4ye3": (True, "f0", 3563.02),  # PulseProbeSpectroscopy
     "c8pvf": (True, "pi_gain", 6871.21),  # AmplitudeRabi
     "c5g5v": (False, "T1", 214.944),  # T1: T1 error 106 us > 25% of T1
@@ -88,3 +88,4 @@ def test_reasons_of_the_not_ok_runs():
     assert "T1 error" in why["c5g5v"]                       # noisy qubit T1, the scan hardly reaches T1
     assert "width" in why["cnn9p"]                          # one glitch point, the fit takes it for the line
     assert "outside" in why["ckj74"] and "outside" in why["cnh5j"]     # fringe 2 x ramsey_freq: sign ambiguous
+    assert "part of the line is outside the scan" in why["cx2tv"]       # hanger dip in the scan, its peak beyond
