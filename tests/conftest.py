@@ -113,3 +113,24 @@ def station():
     st = MockStation()
     yield st
     st.cleanup()
+
+
+def _needs_absent_data(excinfo) -> bool:
+    """The test stopped on a data file (DataPathError, also when a subprocess printed it) and no data root is mounted."""
+    error = excinfo.value
+    if type(error).__name__ != "DataPathError" and "DataPathError: " not in str(error):
+        return False
+    from experiments.data_paths import mounted_roots
+    return not mounted_roots()
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    """Tests on real data files skip on a machine with none of the data roots (MULTIMODE_DATA_ROOTS in .env, else
+    C:/experiments) mounted. Where a root is mounted, a missing file stays a failure."""
+    report = yield
+    if report.failed and call.excinfo is not None and _needs_absent_data(call.excinfo):
+        report.outcome = "skipped"
+        report.longrepr = (str(item.path), item.location[1] or 0,
+                           "Skipped: needs data files, and no data root is mounted (MULTIMODE_DATA_ROOTS in .env)")
+    return report
