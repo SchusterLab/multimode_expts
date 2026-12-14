@@ -225,3 +225,59 @@ Full suite (uv venv, without tests/labdev): before 37 failed / 1988 passed / 44 
 
 4. The storage spectra of M1-S4 hold two or three lines narrower than the 0.08 MHz step (879.9, 880.3, 881.15 MHz). This is about the measurement, not the rules: a finer step would show what they are.
 5. autocal applied two values that the new rules refuse (cy5qj.4 T1_ef 120 us; cv4th storage M1-S6 frequency from a noise point). Use the new estimators in autocal too?
+
+## 2026-12-14 Round 3
+
+guan decided two things: an unresolved spectroscopy line is judged by its centre, and Dave's themes are left alone for now. The device session then judged some 0.40 mA runs by eye; they are pins now.
+
+### 1. Unresolved spectroscopy line: the centre decides
+
+Before: a Lorentzian narrower than the scan step was not ok ("width < half a step"). Now (`fitting/spectroscopy.py: fit_lorentzian`, `line_points`, `_line_checks`, `_mark_unresolved`): when the fitted width is below the width limit, the line is "unresolved" and ok needs
+- at least 2 points of the line that stand out from the noise: points within one step plus one full width of f0 whose deviation from the median is >= 3 x the white-noise sigma (`noise_sigma`, from point-to-point differences), on the side of the line;
+- a centre error below half a step;
+- all the other checks (on the visible feature, inside the scan, snr, maximum width).
+
+The result then has `width_resolved=False`, `width_fit` (the fitted number), `width` = half a step (an upper bound), `width_err` NaN, and the note "width not resolved: narrower than the scan step ..., width <= ...". labdev shows the note in `trust`: "ok (Lorentzian line; width not resolved ...)".
+
+Why 2 points and no exception for a very deep single point: a single point cannot be told from a glitch, however deep. The glitch run cnn9p has one point at 28 sigma; the real unresolved lines c4cxy and cmfj3 have 3 adjacent points at 9 to 19 sigma; cv4th (a one-point glitch, no line) has no point beyond 2.1 sigma. A real line that shows in one point only needs a finer scan anyway, so the rule loses nothing useful.
+
+The hanger (`fit_resonator`) does not use this path. The readout resonator is never narrower than a step, and next to a broad hanger the neighbours of a glitch stand out from the median (cnn9p would count 3 points). It keeps `width_resolved=True` and the old width check.
+
+Verdict changes: autocal storage M1-S6 spectra c4cxy and cmfj3 are now ok (1236.13 MHz, width not resolved). cv4th stays not ok (0 points stand out). c5and stays not ok (1 point; reason now "only 1 point ... cannot be told from a glitch"). The mmlab replay does not change.
+
+### 2. Dave's themes reverted
+
+MeasDephasing, ReadoutSNR, ACStarkShiftPulseProbe and ReadoutLinearity are back at their state on e8898f1 (`fitting/readout_efficiency.py`, `mmlab/experiments/single_qubit/readout_efficiency.py`, `experiments/single_qubit/acstarkshift_spectroscopy.py`, `tests/labdev/test_readout_efficiency.py`); their estimators, tests, pins, figures and tool code are removed. On this branch `mmlab/` differs from origin/labdev only by the 3-line `mmlab/jobs.py` trust reason, plus two qsim files (`cavity_ramsey_flux_excursion.py`, `floquet_displacement_kerr.py`) that come from the base commit 5ac7297 of `labdev-guan/kerr-replace`, not from this branch.
+
+### 3. Runs judged by eye (0.40 mA, device session)
+
+Pins in `tests/test_trust_autocal.py` (fixture rebuilt; the autocal storage `len_rabi` nodes now map to `fit_length_rabi`). The chevron 12500 (2D) and the error-amplification runs 12502-12506 have no estimator here.
+
+| run | eye | autocal | ours | note |
+|---|---|---|---|---|
+| 12498 c4894 spec | fail, then retry | not ok (snr 4.7) | ok, 878.669 MHz, snr 13.7 | Disagrees with the eye and autocal. The line is 3 points deep; the retry 12499 gives the same centre within 0.01 MHz. |
+| 12499 c4894.2 spec | good | ok | ok, 878.660 MHz | |
+| 12501 c4894.4 len_rabi | good | ok | ok, pi 1.687 us | |
+| ckt6s S2 len_rabi | good | ok | ok, pi 1.636 us | |
+| ccc63 S3 len_rabi | good | ok | ok, pi 1.111 us | |
+| c554t S5 len_rabi | good | ok | ok, pi 2.270 us | |
+| cc75h S6 len_rabi | bad (aliased) | ok | not ok, 3.9 points per period < 6 | Agrees with the eye (round-2 sampling check). |
+| cf5hb S5 spec | bad | ok | ok, 1055.097 MHz, snr 8 | The "R^2 0.14" run is the error-amplification scan cf5hb.4 (no estimator here; autocal's `ea_baseline` covers that family). The spec line is right: the good swap c554t ran at 1055.097 MHz. |
+| cr9wd S1 len_rabi | bad (half depth) | ok | not ok, depth 0.48 | New depth check (below). |
+| c8bht S4 len_rabi | bad (half depth) | ok | not ok, depth 0.45 | New depth check. |
+
+Depth check (`fit_length_rabi(..., levels=(Ig, Ie), min_depth=0.6)`). The run stores the single-shot g and e readout levels in its device record (`cfg.device.readout.Ig/Ie`; c8bht: -6.42 and 2.43). The repo already maps avgi to a population with (y - Ig) / (Ie - Ig). A full swap moves the qubit between g and e, so its depth 2|A| is the readout contrast, about 0.7 to 1.0 of |Ie - Ig|; a detuned swap is a clean oscillation of only part of that. Measured: the 19 ladder swaps and the storage swaps the eye accepted have 0.75 to 1.00; cr9wd 0.48, c8bht 0.45, and an earlier M1-S1 swap cbj9d (12-12, not judged by eye, autocal ok) 0.35. The limit 0.6 sits in that gap; it is set from the data, but it is a physical bound (half of a full swap), not a value tuned to one pin. Without levels in the config the check is skipped. The Experiment reads the levels of its qubit from the config; the tools read them from the stored run. cbj9d is a new disagreement with autocal (pinned).
+
+Cross-check now: 220 runs, 210 agree. New disagreements against round 2: cbj9d, cr9wd, c8bht, cc75h (ours not ok, autocal ok); c4cxy and cmfj3 no longer differ.
+
+Their shape rule ("look at start level, sampling, baseline, not only R^2 / snr") against ours:
+- Sampling: yes, length Rabi >= 6 points per period; Ramsey >= 0.5 period; T1 span; spectroscopy step vs width (unresolved path).
+- Baseline: yes for spectroscopy (the visible-feature check against the model baseline, extrema inside the scan); no for error amplification (no estimator; autocal `ea_baseline`).
+- Start level: partly. The length Rabi must start within 30 deg of an extremum, but either one; autocal `swap_rabi` also knows which one (photon in M1 starts high). With the readout levels this could be added; not done (not asked, and the start side depends on the sequence).
+- Depth against reference levels: yes for the length Rabi now (above), not for the other families.
+
+### Tests and suite (round 3)
+
+Added: unresolved line ok with a width bound; a one-point glitch is not an unresolved line; a resolved line keeps its width; the half-step centre check; length Rabi depth (estimator truth with and without levels; the Experiment reads Ig/Ie from its config); pins for the eye runs and cbj9d. Mutation checks: `min_points=1`, the half-step check, the depth check and the Experiment's levels wiring removed in turn: the tests fail.
+
+Trust tests: 178 passed (`tests/test_trust_*.py`). Full suite (uv venv, without tests/labdev): 37 failed / 2039 passed / 44 errors, the same failure set as the baseline (none in trust code). tests/labdev (labdev venv): 543 passed (542 on the base, plus the LengthRabi port; the round-2 readout-efficiency tests are reverted).
