@@ -43,7 +43,8 @@ from fitting.fit_display_classes import ChevronFitting, LengthRabiFitting
 from experiments.autocal import _checks as chk
 from experiments.autocal._core import Outcome, Phase, Step, default_pre
 from experiments.autocal._qubit import ramsey_delta
-from experiments.autocal._util import ds_item, ea_product, fit_line, item, plot_fit, plot_image, prep_photon, pulses
+from experiments.autocal._util import (ds_item, ea_product, ea_rows_panel, fit_line, item, plot_fit, plot_image, prep_photon,
+                                       pulses)
 
 AVOID_YOKO = False
 MAN = 1
@@ -167,7 +168,8 @@ def _ea_eval(tr, pulse, param, state_fin='g'):
         if tr[0] == 'f' and n == 0 and param == 'frequency':
             ch.append(ds_item(station, f'M{MAN}', 'freq', val))
         return Outcome(ok=ok, info=info, changes=ch, recentre=bool(info.get('edge_only')),
-                       plot=plot_fit(x, y, fitter.gaussianfunc, p, vline=val, xlabel=param, ylabel='product (normalised)'))
+                       plot=[ea_rows_panel(expt.data, xlabel=param, vline=val),
+                             plot_fit(x, y, fitter.gaussianfunc, p, vline=val, xlabel=param, ylabel='product (normalised)')])
     return _eval
 
 

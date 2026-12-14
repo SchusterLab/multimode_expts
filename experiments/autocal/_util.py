@@ -86,12 +86,30 @@ def plot_fit(x, y, model=None, p=None, xlabel='', ylabel='I (a.u.)', vline=None,
     return _plot
 
 
-def plot_image(x, y, z, xlabel='', ylabel='', vline=None):
+def plot_image(x, y, z, xlabel='', ylabel='', vline=None, hline=None, cbar='I (a.u.)'):
     def _plot(ax):
-        ax.pcolormesh(np.asarray(x, float), np.asarray(y, float), np.asarray(z, float), shading='auto', cmap='viridis')
+        m = ax.pcolormesh(np.asarray(x, float), np.asarray(y, float), np.asarray(z, float), shading='auto', cmap='viridis')
         if vline is not None and np.isfinite(vline):
             ax.axvline(vline, color='w', ls='--', lw=1.5)
+        if hline is not None and np.isfinite(hline):
+            ax.axhline(hline, color='w', ls='--', lw=1.5)
+        ax.figure.colorbar(m, ax=ax, label=cbar, pad=0.01)
         ax.set_xlabel(xlabel); ax.set_ylabel(ylabel)
+    return _plot
+
+
+def ea_rows_panel(d, xlabel='', vline=None):
+    """Heat map of the raw error-amplification rows (avg I against the scanned value, one row per pulse number N)."""
+    x, z = np.asarray(d['x_pts'], float), np.asarray(d['avgi'], float)
+    n = np.asarray(d.get('N_pts', np.arange(z.shape[0])), float)
+
+    def _plot(ax):
+        m = ax.pcolormesh(x, np.arange(len(n)), z, shading='auto', cmap='viridis')
+        ax.set_yticks(range(len(n))); ax.set_yticklabels([f'N={int(v)}' for v in n], fontsize=8)
+        if vline is not None and np.isfinite(vline):
+            ax.axvline(vline, color='w', ls='--', lw=1.2)
+        ax.figure.colorbar(m, ax=ax, label='I (a.u.)', pad=0.01)
+        ax.set_xlabel(xlabel); ax.set_title('raw rows', fontsize=9, loc='right')
     return _plot
 
 

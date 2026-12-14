@@ -56,7 +56,7 @@ class Outcome:
     ok: bool
     info: dict = field(default_factory=dict)
     changes: list = field(default_factory=list)
-    plot: Optional[Callable] = None              # plot(ax) for the step figure
+    plot: Optional[Callable | list] = None       # plot(ax) for the step figure, or a list of them (stacked panels)
     recentre: bool = False                       # failed only because the clean peak is at the scan edge: move the
                                                  # scan centre to it (apply the changes) and repeat the step once
 
@@ -223,9 +223,13 @@ class AutocalRun:
         if outcome.plot is None:
             return None
         try:
-            fig, ax = plt.subplots(figsize=(8, 5))
-            outcome.plot(ax)
-            ax.set_title(f"{name}: {'OK' if outcome.ok else 'FAILED - ' + str(outcome.info.get('reason', ''))}", fontsize=11)
+            # plot(ax), or a list of them: one panel each, stacked (12-13: an error-amplification step shows the raw
+            # rows as a heat map above the product; the product alone hides what went wrong)
+            panels = list(outcome.plot) if isinstance(outcome.plot, (list, tuple)) else [outcome.plot]
+            fig, axs = plt.subplots(len(panels), 1, figsize=(8, 5 if len(panels) == 1 else 3.6 * len(panels)), squeeze=False)
+            for pl, ax in zip(panels, axs[:, 0]):
+                pl(ax)
+            axs[0, 0].set_title(f"{name}: {'OK' if outcome.ok else 'FAILED - ' + str(outcome.info.get('reason', ''))}", fontsize=11)
             p = self.dir / f"{len(self.record['steps']):02d}_{name.replace('.', '_')}.png"
             fig.tight_layout(); fig.savefig(p, dpi=90); plt.close(fig)
             return p.name
@@ -371,6 +375,11 @@ def widen(k):
     """Scan k times wider, same number of points. Error amplification: about the same centre. Ramsey: k times the
     detuning band (ramsey_freq x k, time step / k). Other scans (Rabi, T1, spectroscopy): step x k from the same start."""
     def _apply(run, step, kw):
+        if step.sweep and 'sweep_start' in kw:               # 2D sweep step (chevron): the swept window, same centre
+            kw = dict(kw); c = (float(kw['sweep_start']) + float(kw['sweep_stop'])) / 2
+            half = k * (float(kw['sweep_stop']) - float(kw['sweep_start'])) / 2
+            kw.update(sweep_start=c - half, sweep_stop=c + half)
+            return kw
         cfg = _scan_cfg(run, step, kw); kw = dict(kw)
         if 'parameter_to_test' in cfg:
             n = int(cfg.expts); c = float(cfg.start) + float(cfg.step) * (n - 1) / 2
@@ -449,7 +458,8 @@ def _skip_target(run, name, phases=None):
     return rest[0] if rest else None
 
 
-def supervise(run, start_at=None, stop_at=None, deadline=None, max_recoveries=12, phases=None, skip=SKIPPABLE):
+def supervise(run, start_at=None, stop_at=None, deadline=None, max_recoveries=12, phases=None, skip=SKIPPABLE,
+              max_step_tries=3):
     """run.run() with automatic recovery (see recovery()). Every decision is in run.record['recoveries'] and printed.
     A step in `skip` (name prefixes) that has no rule left does not stop the run: its mode keeps the values it has
     (stored, plus the steps that passed), is recorded in run.record['skipped'], and the run goes on with the next mode
@@ -465,7 +475,10 @@ def supervise(run, start_at=None, stop_at=None, deadline=None, max_recoveries=12
                 raise
             rec = run.record['steps'][-1]
             name = rec['step']
-            act = recovery(run, rec, tries.setdefault(name, {})) if len(run.record['recoveries']) < max_recoveries else None
+            # at most max_step_tries recoveries per step (12-13, 0.40 mA M1-S6 ea_freq_fine: edge x3, x9, locate, noise
+            # and a convergence restart; the job ran 1 h 40 min for one mode)
+            budget = len(run.record['recoveries']) < max_recoveries and sum(tries.get(name, {}).values()) < max_step_tries
+            act = recovery(run, rec, tries.setdefault(name, {})) if budget else None
             nxt = _skip_target(run, name, phases) if act is None and name.startswith(tuple(skip)) else None
             if act is None and nxt is not None:
                 run.record.setdefault('skipped', []).append(dict(step=name, reason=str(exc)))
