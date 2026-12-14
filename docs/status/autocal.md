@@ -20,7 +20,7 @@ Records: physics and job results go to the labdev notebook `bf5` (night run: ses
 |---|---|---|
 | `flux-0.15mA` | 0.00015 A | full graph done 12-11/12, acceptance passed twice. Kerr too large (~−50 kHz). |
 | `flux-0.45mA` | 0.00045 A | Kerr ~−2.5 kHz. Only S1–S3 swap; S4–S7 failed. Stopped. |
-| `flux-0.40mA` | 0.0004 A | **current.** Kerr ~−3.5 kHz. Ladder to \|3> done (rung 2 c2e3v 12-14). Storage S1–S5 converged, S7 frequency + π only, S6 not usable. Floquet not calibrated. |
+| `flux-0.40mA` | 0.0004 A | **current.** Kerr ~−3.5 kHz. Ladder to \|3> done (rung 2 c2e3v 12-14). Storage S1–S5 converged, S6 at low gain (slow), S7 frequency + π only. Floquet not calibrated. |
 
 ## 0.40 mA storage table after the night (flux-0.40mA)
 
@@ -30,18 +30,18 @@ Measured values; jobs in the notebook. "conv" = convergence check passed.
 |---|---|---|---|---|---|
 | S1 | 351.2191 | 4079 | 1.545 | cjkq6 | conv (2nd round). Old EA value was 0.32 MHz off. |
 | S2 | 522.9188 | 3916 | 1.638 | c886z | conv (1st round). |
-| S3 | 698.9102 | 5945 | 1.126 | cr6jn | conv at the edge (gain 0.96 %); EA rows with ≥ 12 pulses lose contrast. |
-| S4 | 878.8126 | 9660 | 1.687 | c4894 | conv. Old EA value 879.12 was 0.31 MHz off (half-depth swap). |
+| S3 | 698.9108 | 5917 | 1.131 | c2c85 | conv at the edge twice (cr6jn, c2c85: 0.6 kHz / 0.5 % apart); EA rows with ≥ 12 pulses lose contrast. |
+| S4 | 878.8123 | 9686 | 1.682 | c33z4 | conv; repeat of c4894 after 5 h: −0.3 kHz, +0.27 % gain. Old EA value 879.12 was 0.31 MHz off. |
 | S5 | 1055.0160 | 8521 | 2.488 | c92j8 | conv. Old graph wrote a noise frequency. |
-| S6 | 1247.12 (spec) | — | — | cdk79 | not usable: a strong gain-dependent feature covers the window at the working gain. |
-| S7 | 1425.6196 | 9159 | 2.091 | c7e3c | chevron + Rabi clean; EA gain failed (plateau). Old seed 1447.78 was 22 MHz off. |
+| S6 | 1247.4218 | 2987 | 7.406 | c7mqr, cgb5v | low gain (slow swap). Clean full swap; EA missed conv by 0.4 kHz. At 7336 the chevron failed (cdk79), likely a window below the gain-shifted swap. |
+| S7 | 1425.6196 | 9159 | 2.091 | c7e3c | chevron + Rabi clean; EA gain failed (plateau), gain set back to the Rabi value. Old seed 1447.78 was 22 MHz off. |
 
 ## Job plan at 0.40 mA (next)
 
-1. Repro runs S4, S3 on the new code; S6 at gain 1500 with 15 µs windows (night7, results in the notebook).
-2. Floquet: needs a locate step or a known-good start (see finding 14). Ask guan before more Floquet device time.
-3. Acceptance after Floquet.
-4. S6: decide (identify the strong feature, low gain with a long π, or leave S6 out at this bias).
+1. Floquet: needs a locate step or a known-good start (finding 14). Ask guan before more Floquet device time.
+2. Acceptance after Floquet.
+3. S6 at a normal gain: place the chevron window from the shift model (finding 15), e.g. gain 6000 near 1248.9 MHz.
+4. S7: EA gain with the baseline check (25bfb5e); if it plateaus again, test the L6 candidate (2D freq × gain).
 
 ## Procedure findings (what to fix for minimal supervision)
 
@@ -59,7 +59,10 @@ Measured values; jobs in the notebook. "conv" = convergence check passed.
 12. **The 3 µs length Rabi window is short for slow swaps** (S5 π 2.49 µs: 0.6 period; EA then moved the gain −5 %). Fix direction: Rabi window from the chevron π (e.g. 2 π).
 13. **Big seed errors need the change limit.** The spec change limit (6 MHz) refused S7 (−21.8) and the S6 low-gain fit (−13.3): correct, but then a hand seed write is needed. Fix direction: a seed rule (finding 5) instead of a larger limit.
 14. **Floquet cannot start at a new bias.** Seeds from storage + 0.15 mA offsets, gain scaled by the coupling change: no product peak in a 0.8 MHz frequency scan for S1–S5 (ch66y), nor in a wide S4 gain scan (c2rva). Dips in the N = 1 row near the storage resonances suggest too much rotation. The Floquet graph needs a locate step (a Floquet chevron, or the storage pulse at Floquet gain) before EA.
-15. **Gain-dependent parasitic near M1-S6 at 0.40 mA.** A strong feature moves 1231 → 1233 → ~1243 MHz for spec gain 300 → 1000 → 3000 and widens; at the working gain it hides the S6 swap. Origin open.
+15. **Gain-dependent feature near M1-S6 at 0.40 mA.** A strong feature moves 1231 → 1233 → ~1243 MHz for spec gain 300 → 1000 → 3000 and widens. The S6 swap itself: 1247.067 MHz / π 14.71 µs at gain 1500, 1247.425 / 7.41 µs at 3000 (rate linear in gain; shift +0.36 MHz, ~gain² gives ~1249.8 MHz at 7336). Fix direction: a seed rule for the swap frequency at the working gain (shift model), so the chevron window follows the gain.
+16. **The chevron span must scale with the swap rate.** 1.2 MHz with 11 rows is too coarse for a 33–70 kHz swap (S6: 2 rows oscillate). Fix direction: span ~ 6 Ω/2π from a first estimate (π from the old row, gain ratio).
+17. **The symmetry fallback of the coarse EA frequency step passes poor fits** (S6 cgb5v: R² 0.16, product median 0.486). It gave the right value here, but it should need a minimum fit quality too.
+18. **The storage graph repeats.** S4 after 5 h: 0.3 kHz, 0.27 % gain, 0.3 % π; S3 after 4.5 h: 0.6 kHz, 0.5 % gain. Each storage mode takes ~30 min (45 min with a retry round).
 
 ## Tooling notes
 
