@@ -4,7 +4,7 @@
 # ///
 """Run tests/labdev in the labdev engine's environment: `uv run tools/test_labdev.py [pytest args]`.
 
-With no test path in the args it runs tests/labdev; with no -n it runs in parallel (-n auto; `-n 0` for one process).
+With no test path in the args it runs tests/labdev; with no -n it runs in parallel (-n 8; `-n 0` for one process).
 
 tests/labdev needs qick 0.2.450 (tProc v2) and the labdev package. The repo's uv env has ../qick (v1), so these
 tests cannot run there (tests/conftest.py skips the folder in that env). This script runs pytest in a uv-cached
@@ -34,7 +34,7 @@ def main() -> int:
     if not any(a.replace("\\", "/").startswith("tests/") for a in args):
         args = ["tests/labdev", *args]
     if not any(a == "-n" or a.startswith("-n") and a[2:].isalnum() or a.startswith("--numprocesses") for a in args):
-        args = ["-n", "auto", *args]  # pytest-xdist: about 1 minute for all 531 tests instead of about 3
+        args = ["-n", "8", *args]  # pytest-xdist: about 1 minute instead of 3. Not "auto": 32 workers ran out of memory here
     cmd = ["uv", "run", "--no-project", "--python", "3.12",
            "--with-requirements", str(labdev / "requirements.txt"),
            "--with-requirements", str(REPO / "requirements-labdev.txt"),
