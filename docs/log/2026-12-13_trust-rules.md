@@ -222,7 +222,7 @@ Replay after round 2 (`2026-12-13_trust-rules/replay.md`, regenerated): Histogra
 
 Tests added in round 2: estimators (feature checks; Lorentzian glitch start and 2-point line; Ramsey turning point; length Rabi truth, pull and 4 failure cases; phase fringe truth, pull and 3 failure cases; dephasing truth and 4 failure cases; SNR truth and compression; Stark rows truth and an empty row), experiments (LengthRabi, CavityModeRamsey phase, ACStark: analyze then trusted; pi length and Stark shift in the data), real-run pins (cx2tv now not ok; 6 new runs; 15 autocal runs), labdev (the two readout-efficiency classes set the rule; LengthRabi and ACStark ports inherit it). Mutation checks: 11 of 11 caught (length Rabi points per period and start; phase fringe gap and significance; dephasing decay rows, beta reach, ln C0, zero-gain fringe; SNR proportionality; Stark all rows; Ramsey period floor), plus the 2 feature checks of task 1 and the Lorentzian multistart and running mean.
 
-SUITE_LINE
+Full suite (uv venv, without tests/labdev): before 37 failed / 1988 passed / 44 errors; after 37 / 2041 / 44, the same failure set (none in trust code). tests/labdev (labdev venv): 542 -> 545 passed. Note: a plain `uv run pytest` now stops at collection in the uv venv: five tests/labdev modules import `WriteLabel` from `qick.asm_v2`, which the shared `../qick` checkout (tProc v2 revision 21) does not have. Not caused by this branch; run tests/labdev in the labdev venv.
 
 ### Open questions for guan (round 2)
 
