@@ -134,3 +134,99 @@ For 38 of the 88 runs, `client.load` returns arrays that do not match the run's 
 1. CavityModeRamsey band: the autocal band (0.25-1.75 x ramsey_freq) is about a frequency correction. For a T2 measurement the clean fringes of ckj74 and cnh5j are believable. Keep "ok = the frequency correction is trustworthy", or relax the band for the cavity-mode Ramsey (T2 is the point there)?
 2. Histogram: no fidelity floor now. Should a plain Histogram job need a minimum fidelity (autocal's final shot asks 0.85)?
 3. Should a run that is not trusted still write config through `postprocess` (a question for Dave)?
+
+
+---
+
+## 2026-12-14 Round 2
+
+Branch `labdev-guan/trust-rules-2` (from `labdev-guan/trust-rules` @ e8898f1, which has the overseer's Histogram fidelity floor 0.75, guan's decision). CavityModeRamsey keeps the strict band (guan). Three tasks: the fitted line must sit on the visible feature; a cross-check against autocal's own verdicts; rules for the remaining classes in use.
+
+### 1. Spectroscopy: the fitted line must sit on the visible feature
+
+Problem: ResonatorSpectroscopy cx2tv (12-11 14:17) was ok with f0 = 750.07 MHz, on the slope; its dip is at 749.75 MHz, the other runs give 750.3-750.4 MHz. Cause: the resonator line is an asymmetric (Fano) hanger, a dip and a peak. The hanger f0 sits between them. In cx2tv the scan holds the dip only; the peak (750.57 MHz) is beyond the end of the scan, so the fit extrapolates and puts f0 inside the scan. The centre test cannot see this.
+
+Check now (`fitting/spectroscopy.py: line_features`, `_feature_checks`; both `fit_lorentzian` and `fit_resonator`):
+- The fitted curve is evaluated on a grid widened by max(3 full widths, 10 % of the scan); its baseline is the straight line through the two ends of that grid. The significant extrema of the deviation from that baseline (each at least 20 % of the largest) are the line's features: one for a Lorentzian, the dip and the peak for a hanger.
+- Every such extremum must be inside the scan with the 5 % margin ("part of the line is outside the scan").
+- The largest deviation of the data from the same baseline (3-point running mean) must lie within one full width plus one step of a model extremum ("the fit is not on the visible feature").
+
+This is a property of the line shape, not of one run: a line is measured only when all of its features are in the scan, and the fit describes the data only when its features are where the data's features are.
+
+Replay: one verdict changed, ResonatorSpectroscopy cx2tv ok -> not ok ("model extremum at 750.574 beyond [748.51, 750.49]"). Resonator is now 4 ok / 2 not ok. Tests: a Fano hanger cut so that its peak is in the last 5 % of the scan (f0 inside the trusted window; refused); the two feature checks on a Lorentzian put 5 MHz off the data's peak (refused) and on it (ok). Mutation check: each of the two checks removed, the tests fail.
+
+### 2. Cross-check against autocal
+
+`tools/trust_fetch.py autocal` copies the autocal runs (`entry = mmlab.autocal:autocal`) of every node whose question one of the estimators answers (labdev read only; 203 runs, no data-file mismatch). `tools/trust_autocal.py` runs the estimator on the same arrays and compares with `runs.ok`. Table and figures: `2026-12-14_trust-autocal/` (`autocal.md` per node and per run; `disagreements.png`).
+
+The cross-check found three faults in the estimators. They are fixed; the numbers below are after the fixes. No verdict of the 50 mmlab runs changed with them.
+- `fit_lorentzian` used one start, at the largest |y - median|. A single glitch point took it, and the fit missed a real line 10 points wide (storage spectra cty3y.2, cgr6j). Now several starts (the extreme of the raw data and of its 3-point running median; half widths 1, 4, 15 steps), the lowest residual wins (as autocal's `fit_line` and our hanger multistart do).
+- The "visible feature" of task 1 first used a 3-point running median. That removes a line one or two points wide (storage spectrum c9ced, a deep 2-point line at 879.0 MHz next to a broad shallow dip). Now a 3-point running mean.
+- `fit_ramsey` asked for >= 1 fringe period (my addition in round 1). The 14 ladder Ramsey runs hold 0.66-0.78 periods; each passes its turning point clearly, and the frequency repeats from day to day within its fit error (g0-e0: 0.1945, 0.1952, 0.1934 MHz, error 0.003 MHz). Now >= 0.5 periods (the turning point must be in the scan); the frequency-error test stays the precision check.
+
+Agreement per node:
+
+| autocal node | estimator | runs | both ok | both not ok | ok only by autocal | ok only by new rule |
+|---|---|---|---|---|---|---|
+| readout.res_spec | ResonatorSpectroscopy | 1 | 1 | 0 | 0 | 0 |
+| readout.single_shot | Histogram | 5 | 5 | 0 | 0 | 0 |
+| qubit.ge_spec | PulseProbeSpectroscopy | 5 | 5 | 0 | 0 | 0 |
+| qubit.ge_ramsey | Ramsey | 5 | 5 | 0 | 0 | 0 |
+| qubit.ge_amprabi | AmplitudeRabi | 5 | 5 | 0 | 0 | 0 |
+| qubit.ge_ramsey_fine | Ramsey | 5 | 5 | 0 | 0 | 0 |
+| qubit.t1_ge | T1 | 5 | 5 | 0 | 0 | 0 |
+| qubit.ef_spec | PulseProbeSpectroscopy | 5 | 5 | 0 | 0 | 0 |
+| qubit.ef_ramsey | Ramsey | 6 | 5 | 1 | 0 | 0 |
+| qubit.ef_amprabi | AmplitudeRabi | 5 | 5 | 0 | 0 | 0 |
+| qubit.ef_ramsey_fine | Ramsey | 5 | 5 | 0 | 0 | 0 |
+| qubit.t1_ef | T1 | 5 | 4 | 0 | 1 | 0 |
+| qubit.single_shot_final | Histogram | 5 | 5 | 0 | 0 | 0 |
+| ladder.*.qspec | PulseProbeSpectroscopy | 10 | 6 | 4 | 0 | 0 |
+| ladder.*.ramsey | Ramsey | 14 | 14 | 0 | 0 | 0 |
+| ladder.*.amprabi | AmplitudeRabi | 14 | 14 | 0 | 0 | 0 |
+| ladder.*.lenrabi | LengthRabiGeneralF0g1 | 10 | 10 | 0 | 0 | 0 |
+| ladder.*.lenrabi_final | LengthRabiGeneralF0g1 | 9 | 9 | 0 | 0 | 0 |
+| manipulate.parity_freq | PulseProbeSpectroscopy | 4 | 4 | 0 | 0 | 0 |
+| manipulate.cavity_ramsey | Ramsey | 7 | 5 | 2 | 0 | 0 |
+| manipulate.single_shot_ar | Histogram | 5 | 5 | 0 | 0 | 0 |
+| storage.*.spec | PulseProbeSpectroscopy | 68 | 27 | 34 | 4 | 3 |
+| **all** | | 203 | 154 | 41 | 5 | 3 |
+
+The 8 runs where the verdicts differ, and why:
+
+| run | node | autocal | new | which is right |
+|---|---|---|---|---|
+| cy5qj.4 | qubit.t1_ef | ok (T 120 us) | no (T1 22 us, too short for the 490 us scan) | New rule. The trace is not an exponential: a fast drop in 20 us, then a slow drift up. autocal's 4-parameter fit gave 120 us; the other days give 174-196 us. A wrong T1_ef was applied. |
+| cv4th | storage.M1-S6.spec | ok (x0 1236.42, width 0.0001 MHz) | no | New rule. The fine scan (0.012 MHz step) shows no line; autocal fitted one noise point (width 1/100 of a step; autocal has no lower width limit) and applied it. |
+| c4cxy, cmfj3 | storage.M1-S6.spec | ok (x0 1236.13) | no (width 0.037 MHz < half a step) | A different question. The line is real (seen twice, snr 18) but narrower than the 0.08 MHz step, so its shape is not measured; its centre is known to about one step. autocal only needs a seed for the next scan. Note: the fine scan cv4th that followed, over 1236.01-1236.73 MHz, did not see this line. |
+| c7xwr, c7xwr.2 | storage.M1-S4.spec | no / ok | ok / no | Neither. M1-S4 shows two or three lines narrower than the step (879.9, 880.3, 881.15 MHz). A one-line fit picks one of them, and each rule's verdict depends on which. The scan needs a finer step. |
+| c4894 | storage.M1-S4.spec | no (snr 4.7) | ok (878.67 MHz) | New rule, probably. The line is 3 points deep to -3 on noise 0.2; autocal's fit missed it. A second dip at 878.95 MHz is there too (as above). |
+| ch9vv.2 | storage.M1-S7.spec | no (jump 21.9 MHz > limit 6) | ok | A different question. The line is clean (snr 8.8); autocal refused only the size of the change from the old value. The estimators have no memory of old values. |
+
+Summary of the cross-check: on the 203 runs where both rule sets ask the same question, they agree on 195. The new rules caught two wrong values that autocal applied (cy5qj.4 T1_ef, cv4th storage frequency). autocal's checks found three real weaknesses of the estimators (fixed above). The remaining differences are a different question (memory of the old value; resolved line shape vs seed) or an under-resolved measurement (M1-S4). Pins: `tests/test_trust_autocal.py` (the 8 runs, the 2 glitch spectra, c9ced, one ladder Ramsey, two length Rabis; fixture `tests/data/trust_rules/autocal_runs.json`).
+
+### 3. Rules for the remaining classes in use
+
+| class | estimator | ok needs | real runs |
+|---|---|---|---|
+| LengthRabiGeneralF0g1 | `fitting/rabi.py: fit_length_rabi` (the fitdecaysin call of `LengthRabiFitting`; the pi length formula of the Experiment, now taken from the estimator) | converged fit; pi length inside the scan (3 %); snr >= 4; >= 6 points per Rabi period (autocal `swap_rabi`: an undersampled swap was fitted at the wrong period, 12-13 cc75h); start within 30 deg of an extremum. 2D chevron: not ok, "a diagnostic map". | The 2 mmlab runs (12-11 04:37, 04:42) lost their data file (section above). On the 19 autocal length Rabis (f0-g1, f1-g2, f2-g3): all ok, pi lengths equal to autocal's; autocal also all ok. |
+| CavityModeRamsey sweep='phase' | `fitting/ramsey.py: fit_phase_fringe` (`fit_fringe` and `fringe` moved here from `t2_cavity_mode.py`) | >= 6 phases; no gap > 90 deg on the circle; fringe amplitude >= 5 x its error (then phase0 is known to about 11 deg). A fringe below that is a real loss of coherence, but its phase0 is noise; the rule judges both numbers. | No stored run uses sweep='phase'. |
+| MeasDephasing | `fitting/readout_efficiency.py: assess_dephasing` on `fit_dephasing` | zero-gain fringe >= 10 x its error; >= 3 non-zero gains with 0.1 < C < 0.9 (decay resolved); scan reaches beta = k gain_max^2 >= 1; k > 0, error <= 20 %; |ln C0| <= 0.2 (the Gaussian law holds down to gain 0). | c3n6x (gains 0-800) not ok: coherence is gone at the first non-zero gain (67), the fit of noise rows gave k < 0. cg8vc (gains 0-48) ok, k = 1.14e-3 +- 0.06e-3 per DAC^2. |
+| ReadoutSNR | `assess_snr` on `fit_snr` (line fit split out as `snr_line`) | >= 3 gains with SNR >= 0.5; SNR within 10 % of s x gain at all of them; s error <= 10 %. | Both not ok, for the same physical reason: the readout compresses. cmck9: SNR 2.7 -> 5.4 for gains 200 -> 1720. cy65r: SNR / gain 0.0155 up to gain 200, 0.011 at 400; s from all gains (0.0125) is biased low against the linear part (about 0.015). So eta from these runs is biased. |
+| ACStarkShiftPulseProbe | `fitting/spectroscopy.py: fit_stark_rows` (the class had no analysis: `analyze()` now fits each row) | the Lorentzian rule on every row. No model of shift vs gain is assumed (shift ~ gain^2 only while the drive is linear; these runs level off above gain 860). | Both not ok: the rows have snr 3.9-5.3, at or just below the floor 5 of the line rule. The lines are visible by eye and their centres move smoothly (shift -0.08 MHz at gain 1720). More reps would pass; see question 4. |
+| ReadoutLinearity | none | A pure diagnostic (traces over gain x frequency, no fitted number). Left without a rule: labdev shows "no trust rule for this experiment yet". Same for ReadoutTrace. | cv8v7 (1 run). |
+
+Where the rule lives: the v1 classes (LengthRabiGeneralF0g1, CavityModeRamsey, ACStarkShiftPulseProbe) set `trust_result` in `analyze()`, and the mmlab ports inherit it. MeasDephasing and ReadoutSNR exist only in `mmlab/experiments/single_qubit/readout_efficiency.py` (no v1 class); their own `analyze()` now sets `trust_result` (the `TrustRule` mixin added to the two classes, 11 lines). No other change in `mmlab/`.
+
+Replay after round 2 (`2026-12-13_trust-rules/replay.md`, regenerated): Histogram 4/0, Resonator 4/2, PulseProbe 1/0, AmplitudeRabi 3/0, T1 0/1, Ramsey 4/0, CavityModeT1 4/0, CavityModeRamsey 3/2, CavityDisplacementRamsey 22/0, MeasDephasing 1/1, ReadoutSNR 0/2, ACStarkShiftPulseProbe 0/2 (ok / not ok); 40 runs skipped (data file mismatch: the 38 of round 1 and the 2 length Rabis).
+
+Tests added in round 2: estimators (feature checks; Lorentzian glitch start and 2-point line; Ramsey turning point; length Rabi truth, pull and 4 failure cases; phase fringe truth, pull and 3 failure cases; dephasing truth and 4 failure cases; SNR truth and compression; Stark rows truth and an empty row), experiments (LengthRabi, CavityModeRamsey phase, ACStark: analyze then trusted; pi length and Stark shift in the data), real-run pins (cx2tv now not ok; 6 new runs; 15 autocal runs), labdev (the two readout-efficiency classes set the rule; LengthRabi and ACStark ports inherit it). Mutation checks: 11 of 11 caught (length Rabi points per period and start; phase fringe gap and significance; dephasing decay rows, beta reach, ln C0, zero-gain fringe; SNR proportionality; Stark all rows; Ramsey period floor), plus the 2 feature checks of task 1 and the Lorentzian multistart and running mean.
+
+SUITE_LINE
+
+### Open questions for guan (round 2)
+
+4. ACStarkShiftPulseProbe: keep the line rule's snr floor 5 per row (both runs not ok), or accept a lower floor for a map, where the rows confirm each other?
+5. ReadoutSNR: should `fit_snr` fit s on the linear part only (for example the gains where SNR / gain is within 10 % of its low-gain value), so that a compressing scan still gives an unbiased s? Now the rule only refuses such a scan.
+6. The storage spectra of M1-S4 hold two or three lines narrower than the 0.08 MHz step (879.9, 880.3, 881.15 MHz). This is about the measurement, not the rules: a finer step would show what they are.
+7. autocal applied two values that the new rules refuse (cy5qj.4 T1_ef 120 us; cv4th storage M1-S6 frequency from a noise point). Use the new estimators in autocal too?

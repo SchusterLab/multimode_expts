@@ -29,6 +29,8 @@ PINS = {
     "ch9vv.2": (False, True, "f0", 1448.82),     # storage.M1-S7.spec: autocal refused the 21.9 MHz jump only
     "c9ced": (True, True, "f0", 879.03),         # storage.M1-S4.spec: a line two points wide
     "c4894": (False, True, "f0", 878.669),       # storage.M1-S4.spec: autocal's fit missed the line (snr 4.7)
+    "c6azd.13": (True, True, "pi_length", 0.492213),   # ladder.f0-g1.lenrabi: autocal's pi 0.4922
+    "c3tf8.8": (True, True, "pi_length", 0.373089),    # ladder.f1-g2.lenrabi_final: autocal's pi 0.3731
 }
 REASONS = {"cy5qj.4": "too short for the scan", "c4cxy": "width", "cmfj3": "width",
            "c7xwr.2": "not on the visible feature"}

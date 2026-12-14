@@ -65,7 +65,20 @@ PINS = {
     "c25kw": (True, "freq", 1.02728),  # CavityDisplacementRamsey
     "cnz5d": (True, "freq", 1.02683),  # CavityDisplacementRamsey
     "c4eb2": (True, "freq", 1.02873),  # CavityDisplacementRamsey
+    "c3n6x": (False, "beta_max", -0.727395),  # MeasDephasing: gains 0..800, coherence gone at the first gain
+    "cg8vc": (True, "beta_per_gain2", 0.00113829),  # MeasDephasing: gains 0..48, decay resolved
+    "cmck9": (False, "snr_per_gain", 0.00421647),  # ReadoutSNR: SNR 2.7 -> 5.4 over gains 200 -> 1720
+    "cy65r": (False, "snr_per_gain", 0.0124724),  # ReadoutSNR: SNR / gain 0.0155 to gain 200, 0.011 at 400
+    "c63xy": (False, "shift_max", -0.0810545),  # ACStarkShiftPulseProbe: rows at snr 4.8-4.9 < 5
+    "cgc8r": (False, "shift_max", -0.0779501),  # ACStarkShiftPulseProbe: all rows at snr 3.9-4.7 < 5 (0.0759 from the
+    # unrounded arrays: the fit is flat to 0.1 sigma; this pin is on the fixture)
 }
+
+
+def arrays(run):
+    a = dict(run["arrays"])
+    shape = a.pop("_shape", {})
+    return {k: np.asarray(v).reshape(shape.get(k, (-1,))) for k, v in a.items()}
 
 
 def test_every_fixture_run_is_pinned():
@@ -76,16 +89,19 @@ def test_every_fixture_run_is_pinned():
 def test_real_run_verdict(code):
     run = RUNS[code]
     ok, key, value = PINS[code]
-    r = estimate(run["experiment"], {k: np.asarray(v) for k, v in run["arrays"].items()}, run["expt"])
+    r = estimate(run["experiment"], arrays(run), run["expt"])
     assert r["ok"] is ok, r["reason"]
     assert r[key] == pytest.approx(value, rel=1e-3)
 
 
 def test_reasons_of_the_not_ok_runs():
     """Each not-ok run fails for the reason a physicist sees in its figure."""
-    why = {code: estimate(RUNS[code]["experiment"], {k: np.asarray(v) for k, v in RUNS[code]["arrays"].items()},
-                          RUNS[code]["expt"])["reason"] for code, (ok, _, _) in PINS.items() if not ok}
+    why = {code: estimate(RUNS[code]["experiment"], arrays(RUNS[code]), RUNS[code]["expt"])["reason"]
+           for code, (ok, _, _) in PINS.items() if not ok}
     assert "T1 error" in why["c5g5v"]                       # noisy qubit T1, the scan hardly reaches T1
     assert "width" in why["cnn9p"]                          # one glitch point, the fit takes it for the line
     assert "outside" in why["ckj74"] and "outside" in why["cnh5j"]     # fringe 2 x ramsey_freq: sign ambiguous
     assert "part of the line is outside the scan" in why["cx2tv"]       # hanger dip in the scan, its peak beyond
+    assert "decay not resolved" in why["c3n6x"]                         # gain step 67 > the whole decay
+    assert "not proportional" in why["cmck9"] and "not proportional" in why["cy65r"]   # readout compresses
+    assert "low signal-to-noise" in why["c63xy"] and "low signal-to-noise" in why["cgc8r"]

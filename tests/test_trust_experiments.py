@@ -11,7 +11,9 @@ from slab import AttrDict
 
 matplotlib.use("Agg")
 
+from experiments.single_qubit.acstarkshift_spectroscopy import ACStarkShiftPulseProbeExperiment  # noqa: E402
 from experiments.single_qubit.amplitude_rabi import AmplitudeRabiExperiment  # noqa: E402
+from experiments.single_qubit.length_rabi_f0g1_general import LengthRabiGeneralF0g1Experiment  # noqa: E402
 from experiments.single_qubit.pulse_probe_f0g1_spectroscopy import PulseProbeF0g1SpectroscopyExperiment  # noqa: E402
 from experiments.single_qubit.pulse_probe_spectroscopy import PulseProbeSpectroscopyExperiment  # noqa: E402
 from experiments.single_qubit.resonator_spectroscopy import ResonatorSpectroscopyExperiment  # noqa: E402
@@ -116,7 +118,30 @@ def resonator_case():
                                                                 phases=0 * flat)
 
 
-CASES = [rabi_case, ramsey_case, cavity_mode_ramsey_case, displacement_ramsey_case, t1_case, cavity_t1_case,
+def length_rabi_case():
+    t = 0.02 + 0.025 * np.arange(61)
+    clean = -2 + 3 * np.cos(np.pi * t / 0.5) + 0.1 * noise(61)        # pi length 0.5 us
+    return LengthRabiGeneralF0g1Experiment, dict(), dict(xpts=t, **iq(clean)), dict(xpts=t, **iq(noise(61)))
+
+
+def cavity_mode_phase_case():
+    ph = 30.0 * np.arange(12)
+    y = -4 + 2 * np.cos(np.radians(ph - 72)) + 0.2 * noise(12)
+    expt = dict(sweep="phase", mode="manipulate", start=0.05)
+    return CavityModeRamseyExperiment, expt, dict(xpts=ph, **iq(y)), dict(xpts=ph, **iq(-4 + 0.2 * noise(12)))
+
+
+def stark_case():
+    f = np.linspace(3561.8, 3564.2, 61)
+    g = np.array([0.0, 430, 860, 1290, 1720])
+    rows = np.array([-6 + fitter.lorfunc(f, 0, 1.5, 3563.0 - 3e-8 * gg ** 2, 0.15) + 0.08 * noise(f.size, seed=i)
+                     for i, gg in enumerate(g)])
+    flat = np.array([0.1 * noise(f.size, seed=10 + i) for i in range(g.size)])
+    mk = lambda z: dict(freqpts=f, gainpts=g, avgi=z, avgq=0 * z, amps=np.abs(z), phases=0 * z)
+    return ACStarkShiftPulseProbeExperiment, dict(), mk(rows), mk(flat)
+
+
+CASES = [rabi_case, stark_case, length_rabi_case, cavity_mode_phase_case, ramsey_case, cavity_mode_ramsey_case, displacement_ramsey_case, t1_case, cavity_t1_case,
          pulse_probe_case, f0g1_case, resonator_case]
 
 
@@ -159,6 +184,23 @@ def test_amplitude_rabi_fit_unchanged():
     d = x.analyze()
     assert d["pi_gain_avgi"] == pytest.approx(7000, abs=40) and d["hpi_gain_avgi"] == pytest.approx(3500, abs=40)
     assert isinstance(d["pi_gain_avgi"], int) and np.shape(d["fit_avgi"]) == (6,) and np.shape(d["fit_err_amps"]) == (6, 6)
+
+
+def test_length_rabi_pi_length_from_the_estimator():
+    cls, expt, clean, _ = length_rabi_case()
+    x = bare(cls, dict(expt), clean)
+    x.analyze()
+    res = x._length_rabi_analysis.results
+    assert res["pi_length"] == pytest.approx(0.5, abs=0.01) and res["pi2_length"] == pytest.approx(res["pi_length"] / 2)
+    assert x.data["lenrabi_pi_length"] == pytest.approx(res["pi_length"])
+
+
+def test_stark_rows_give_the_shift():
+    cls, expt, clean, _ = stark_case()
+    x = bare(cls, dict(expt), clean)
+    d = x.analyze()
+    assert d["stark_shift_max"] == pytest.approx(-3e-8 * 1720 ** 2, abs=4 * d["stark_shift_max_err"])
+    assert np.shape(d["stark_f0"]) == (5,) and d["stark_rows_trusted"] == 5
 
 
 def test_t1_fit_keeps_expfunc_layout():

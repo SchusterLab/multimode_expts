@@ -25,10 +25,15 @@ CACHE = ROOT / ".trust_cache"
 FIXTURE = ROOT / "tests" / "data" / "trust_rules" / "runs.json"
 AUTOCAL_FIXTURE = ROOT / "tests" / "data" / "trust_rules" / "autocal_runs.json"
 # the autocal runs of tests/test_trust_autocal.py: every run where the verdicts differed on 2026-12-14, the two storage
-# spectra a glitch point misled before the multistart, the narrow-line spectrum c9ced, one ladder Ramsey (0.72 periods)
+# spectra a glitch point misled before the multistart, the narrow-line spectrum c9ced, one ladder Ramsey (0.72 periods),
+# two f0-g1 / f1-g2 length Rabis (the two mmlab LengthRabiGeneralF0g1 runs lost their data file)
 AUTOCAL_CODES = ("cy5qj.4", "c7xwr", "c7xwr.2", "c4894", "c4cxy", "cmfj3", "cv4th", "ch9vv.2", "cty3y.2", "cgr6j",
-                 "c9ced", "c6azd.2")
-HISTOGRAMS = ("c9nqv", "cw4cb")          # the lowest and the highest fidelity of the clean histograms
+                 "c9ced", "c6azd.2", "c6azd.13", "c3tf8.8")
+HISTOGRAMS = ("c9nqv", "cw4cb")
+# 2D families: the arrays their estimator reads (ReadoutSNR: the per-gain SNR the run stored, not the shots, which are
+# 100 000 numbers; the test applies fitting.readout_efficiency.snr_line + assess_snr to it)
+ARRAYS = {"MeasDephasing": ("gains", "phases_deg", "avgi", "avgq"), "ReadoutSNR": ("gains", "snr"),
+          "ACStarkShiftPulseProbe": ("freqpts", "gainpts", "avgi")}          # the lowest and the highest fidelity of the clean histograms
 EXPT_KEYS = ("ramsey_freq", "echoes", "readout", "fock", "sweep", "mode", "storage_mode_idx", "disp_gain")
 
 
@@ -47,11 +52,16 @@ def build(cache=CACHE, path=FIXTURE, codes=None):
         ex = m["experiment"]
         if codes is not None and m["code"] not in codes:
             continue
+        if ex in ("ReadoutLinearity", "ReadoutTrace"):      # diagnostics: no rule, nothing to pin
+            continue
         if codes is None and ex == "Histogram" and m["code"] not in HISTOGRAMS:
             continue
         with np.load(cache / f"{m['code']}.npz") as z:
             if ex == "Histogram":
                 arrays = {k: _round(z[k]) for k in ("Ig_rot", "Qg_rot", "Ie_rot", "Qe_rot")}
+            elif ex in ARRAYS:
+                arrays = {k: _round(z[k]) for k in ARRAYS[ex]}
+                arrays["_shape"] = {k: list(np.shape(z[k])) for k in ARRAYS[ex]}
             else:
                 keys = ("xpts", "amps") if ex == "ResonatorSpectroscopy" else ("xpts", "avgi")
                 arrays = {k: _round(z[k]) for k in keys}

@@ -24,10 +24,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from fitting.decay import decay_curve, fit_t1  # noqa: E402
-from fitting.rabi import fit_amplitude_rabi  # noqa: E402
-from fitting.ramsey import DISPLACEMENT_RAMSEY_TRUST, fit_ramsey, ramsey_curve  # noqa: E402
+from fitting import readout_efficiency as reff  # noqa: E402
+from fitting.rabi import fit_amplitude_rabi, fit_length_rabi  # noqa: E402
+from fitting.ramsey import DISPLACEMENT_RAMSEY_TRUST, fit_phase_fringe, fit_ramsey, fringe, ramsey_curve  # noqa: E402
 from fitting.single_shot import assess_single_shot  # noqa: E402
-from fitting.spectroscopy import fit_lorentzian, fit_resonator  # noqa: E402
+from fitting.spectroscopy import fit_lorentzian, fit_resonator, fit_stark_rows  # noqa: E402
 from fitting import fitting as fitter  # noqa: E402
 
 CACHE = ROOT / ".trust_cache"
@@ -54,7 +55,7 @@ def estimate(experiment, arrays, expt):
         return fit_amplitude_rabi(a["xpts"], a["avgi"])
     if experiment in RAMSEYS:
         if expt.get("sweep", "wait") == "phase":
-            return None
+            return fit_phase_fringe(a["xpts"], a["avgi"])
         kw = DISPLACEMENT_RAMSEY_TRUST if experiment == "CavityDisplacementRamsey" else {}
         return fit_ramsey(ramsey_time(a, expt), a["avgi"], expt["ramsey_freq"], **kw)
     if experiment == "T1":
@@ -67,7 +68,16 @@ def estimate(experiment, arrays, expt):
         return fit_lorentzian(a["xpts"], a["avgi"])
     if experiment == "ResonatorSpectroscopy":
         return fit_resonator(a["xpts"], a["amps"])
-    return None
+    if experiment == "LengthRabiGeneralF0g1":
+        return fit_length_rabi(a["xpts"], a["avgi"])
+    if experiment == "ACStarkShiftPulseProbe":
+        return fit_stark_rows(a["freqpts"], a["gainpts"], a["avgi"])
+    if experiment == "MeasDephasing":
+        return dict(reff.assess_dephasing(a["gains"], reff.fit_dephasing(a)), _fit=reff.fit_dephasing(a))
+    if experiment == "ReadoutSNR":      # from the shots, or from the per-gain SNR the run stored (the test fixture)
+        fit = reff.fit_snr(a) if "Ig" in a else dict(snr=a["snr"], **reff.snr_line(a["gains"], a["snr"]))
+        return dict(reff.assess_snr(a["gains"], fit), _snr=fit["snr"])
+    return None      # ReadoutLinearity, ReadoutTrace: diagnostics, no rule
 
 
 KEYVALS = {
@@ -76,6 +86,10 @@ KEYVALS = {
     "T1": ("T1", "T1_err", "snr"), "CavityModeT1": ("T1", "T1_err", "snr"),
     "PulseProbeSpectroscopy": ("f0", "width", "snr"), "PulseProbeF0g1Spectroscopy": ("f0", "width", "snr"),
     "ResonatorSpectroscopy": ("f0", "width", "snr"),
+    "LengthRabiGeneralF0g1": ("pi_length", "snr", "pts_per_period"),
+    "ACStarkShiftPulseProbe": ("shift_max", "shift_max_err", "rows_trusted"),
+    "MeasDephasing": ("beta_per_gain2", "beta_per_gain2_err", "beta_max"),
+    "ReadoutSNR": ("snr_per_gain", "snr_per_gain_err", "max_dev"),
 }
 for _e in RAMSEYS:
     KEYVALS[_e] = ("freq", "freq_err", "decay", "snr")
@@ -113,6 +127,34 @@ def plot_run(ax, experiment, a, expt, r):
             ax.axvline(r["f0"], color="k", lw=0.6, ls="--")
         ax.set_xlabel("MHz")
         return
+    if experiment == "ACStarkShiftPulseProbe":
+        g, f0, f0e = np.asarray(a["gainpts"], float), r["f0"], r["f0_err"]
+        ax.pcolormesh(np.asarray(a["freqpts"], float), g, np.asarray(a["avgi"], float), shading="auto")
+        ax.errorbar(f0, g, xerr=f0e, fmt="o", color="w", ms=3)
+        ax.set_xlabel("MHz")
+        return
+    if experiment == "MeasDephasing":
+        g, fit = np.asarray(a["gains"], float), r["_fit"]
+        ax.errorbar(g, fit["coherence"], fit["coherence_err"], fmt=".")
+        gg = np.linspace(0, g.max(), 300)
+        ax.plot(gg, np.exp(fit["lnC0"] - fit["beta_per_gain2"] * gg ** 2), "-", lw=1)
+        ax.set_xlabel("readout gain (DAC)")
+        ax.set_ylabel("coherence")
+        return
+    if experiment == "ReadoutSNR":
+        g = np.asarray(a["gains"], float)
+        snr = r["_snr"]
+        ax.plot(g, snr, "o", ms=3)
+        ax.plot([0, g.max()], [0, r["snr_per_gain"] * g.max()], "-", lw=1)
+        ax.set_xlabel("readout gain (DAC)")
+        ax.set_ylabel("SNR")
+        return
+    if experiment in RAMSEYS and expt.get("sweep", "wait") == "phase":
+        x, y = np.asarray(a["xpts"], float), np.asarray(a["avgi"], float)
+        ax.plot(x, y, "o", ms=3)
+        xx = np.linspace(x.min(), x.max(), 400)
+        ax.plot(xx, fringe(xx, r["fringe_offset"], r["fringe_amp"], r["fringe_phase_deg"]), "-", lw=1)
+        return
     y = np.asarray(a["avgi"], float)
     x = ramsey_time(a, expt) if experiment in RAMSEYS else np.asarray(a["xpts"], float)
     ax.plot(x, y, ".", ms=2)
@@ -122,10 +164,11 @@ def plot_run(ax, experiment, a, expt, r):
     xx = np.linspace(x.min(), x.max(), 2000)
     if experiment in RAMSEYS:
         ax.plot(xx, ramsey_curve(xx, p, r["envelope"]), "-", lw=0.8)
-    elif experiment == "AmplitudeRabi":
+    elif experiment in ("AmplitudeRabi", "LengthRabiGeneralF0g1"):
         ax.plot(xx, fitter.decaysin(xx, *p), "-", lw=1)
-        if np.isfinite(r["pi_gain"]):
-            ax.axvline(r["pi_gain"], color="k", lw=0.6, ls="--")
+        pi = r.get("pi_gain", r.get("pi_length"))
+        if np.isfinite(pi):
+            ax.axvline(pi, color="k", lw=0.6, ls="--")
     elif experiment in ("T1", "CavityModeT1"):
         ax.plot(xx, decay_curve(xx, p, r["model"], r["fock"]), "-", lw=1)
     else:

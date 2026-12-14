@@ -18,11 +18,13 @@
 | ladder.*.qspec | PulseProbeSpectroscopy | 10 | 6 | 4 | 0 | 0 |
 | ladder.*.ramsey | Ramsey | 14 | 14 | 0 | 0 | 0 |
 | ladder.*.amprabi | AmplitudeRabi | 14 | 14 | 0 | 0 | 0 |
+| ladder.*.lenrabi | LengthRabiGeneralF0g1 | 10 | 10 | 0 | 0 | 0 |
+| ladder.*.lenrabi_final | LengthRabiGeneralF0g1 | 9 | 9 | 0 | 0 | 0 |
 | manipulate.parity_freq | PulseProbeSpectroscopy | 4 | 4 | 0 | 0 | 0 |
 | manipulate.cavity_ramsey | Ramsey | 7 | 5 | 2 | 0 | 0 |
 | manipulate.single_shot_ar | Histogram | 5 | 5 | 0 | 0 | 0 |
-| storage.*.spec | PulseProbeSpectroscopy | 67 | 26 | 34 | 4 | 3 |
-| **all** | | 183 | 134 | 41 | 5 | 3 |
+| storage.*.spec | PulseProbeSpectroscopy | 68 | 27 | 34 | 4 | 3 |
+| **all** | | 203 | 154 | 41 | 5 | 3 |
 
 ## Runs (disagreements first)
 
@@ -50,15 +52,34 @@
 | ladder.e1-f1.ramsey | chvt5.6 | 2026-12-13 12:04 | ok | ok | 0.1771 | 0.1771 |  |  |
 | ladder.e2-f2.amprabi | crjr8.7 | 2026-12-11 23:35 | ok | ok | 5523 | 5523 |  |  |
 | ladder.e2-f2.ramsey | crjr8.6 | 2026-12-11 23:34 | ok | ok | 0.2056 | 0.2056 |  |  |
+| ladder.f0-g1.lenrabi | c6azd.13 | 2026-12-11 23:08 | ok | ok | 0.4922 | 0.4922 |  |  |
+| ladder.f0-g1.lenrabi | c2mqj.2 | 2026-12-12 09:33 | ok | ok | 0.4914 | 0.4914 |  |  |
+| ladder.f0-g1.lenrabi | cyc74.13 | 2026-12-12 14:18 | ok | ok | 0.5332 | 0.5332 |  |  |
+| ladder.f0-g1.lenrabi | cq29e.13 | 2026-12-13 11:45 | ok | ok | 0.5189 | 0.5189 |  |  |
+| ladder.f0-g1.lenrabi_final | c6azd.17 | 2026-12-11 23:14 | ok | ok | 0.4981 | 0.4981 |  |  |
+| ladder.f0-g1.lenrabi_final | c2mqj.6 | 2026-12-12 09:39 | ok | ok | 0.4914 | 0.4914 |  |  |
+| ladder.f0-g1.lenrabi_final | cyc74.16 | 2026-12-12 14:22 | ok | ok | 0.5364 | 0.5364 |  |  |
+| ladder.f0-g1.lenrabi_final | c54mm.3 | 2026-12-13 12:00 | ok | ok | 0.5373 | 0.5373 |  |  |
 | ladder.f0-g1.qspec | c6vg2.11 | 2026-12-11 18:57 | no | no | 1990 | 1990 | low signal-to-noise | low signal-to-noise: 5.0 < 5.0 |
 | ladder.f0-g1.qspec | c6azd.11 | 2026-12-11 23:03 | ok | ok | 1990 | 1990 |  |  |
 | ladder.f0-g1.qspec | crf76.2 | 2026-12-12 09:28 | no | no | 1990 | 1990 | low signal-to-noise | low signal-to-noise: 4.4 < 5.0 |
 | ladder.f0-g1.qspec | cyc74.11 | 2026-12-12 14:14 | ok | ok | 2002 | 2002 |  |  |
 | ladder.f0-g1.qspec | cq29e.11 | 2026-12-13 11:40 | ok | ok | 2001 | 2001 |  |  |
+| ladder.f1-g2.lenrabi | cf96b.12 | 2026-12-11 23:23 | ok | ok | 0.3415 | 0.3415 |  |  |
+| ladder.f1-g2.lenrabi | c95a2.10 | 2026-12-12 09:51 | ok | ok | 0.3423 | 0.3423 |  |  |
+| ladder.f1-g2.lenrabi | c6vc4.2 | 2026-12-12 14:44 | ok | ok | 0.3673 | 0.3673 |  |  |
+| ladder.f1-g2.lenrabi | ct9s4 | 2026-12-12 15:15 | ok | ok | 0.377 | 0.377 |  |  |
+| ladder.f1-g2.lenrabi | c3tf8.2 | 2026-12-13 12:08 | ok | ok | 0.3472 | 0.3472 |  |  |
+| ladder.f1-g2.lenrabi_final | cf96b.17 | 2026-12-11 23:31 | ok | ok | 0.3471 | 0.3471 |  |  |
+| ladder.f1-g2.lenrabi_final | c95a2.14 | 2026-12-12 09:57 | ok | ok | 0.3437 | 0.3437 |  |  |
+| ladder.f1-g2.lenrabi_final | cw4h2.2 | 2026-12-12 15:35 | ok | ok | 0.3779 | 0.3779 |  |  |
+| ladder.f1-g2.lenrabi_final | c3tf8.8 | 2026-12-13 12:31 | ok | ok | 0.3731 | 0.3731 |  |  |
 | ladder.f1-g2.qspec | cf96b.10 | 2026-12-11 23:19 | ok | ok | 1989 | 1989 |  |  |
 | ladder.f1-g2.qspec | c95a2.8 | 2026-12-12 09:47 | ok | ok | 1989 | 1989 |  |  |
 | ladder.f1-g2.qspec | c56vc.10 | 2026-12-12 14:28 | no | no | 2002 | 2002 | low signal-to-noise | low signal-to-noise: 2.3 < 5.0 |
 | ladder.f1-g2.qspec | c56vc.11 | 2026-12-12 14:30 | no | no | 2002 | 2002 | low signal-to-noise | low signal-to-noise: 2.8 < 5.0 |
+| ladder.f2-g3.lenrabi | crjr8.12 | 2026-12-11 23:41 | ok | ok | 0.2769 | 0.2769 |  |  |
+| ladder.f2-g3.lenrabi_final | crjr8.16 | 2026-12-11 23:47 | ok | ok | 0.2803 | 0.2803 |  |  |
 | ladder.f2-g3.qspec | crjr8.10 | 2026-12-11 23:36 | ok | ok | 1989 | 1989 |  |  |
 | ladder.g0-e0.amprabi | c6azd.3 | 2026-12-11 22:59 | ok | ok | 6851 | 6851 |  |  |
 | ladder.g0-e0.amprabi | cyc74.3 | 2026-12-12 14:09 | ok | ok | 6821 | 6822 |  |  |
@@ -182,6 +203,7 @@
 | storage.M1-S4.spec | c5and | 2026-12-12 17:16 | no | no | 848.5 | 848.5 | change -7.88293 larger than the limit (6.0) | width 0.000794 outside [0.5 step, 0.25 x scan] = [0.04, 7.94] |
 | storage.M1-S4.spec | cyx6d | 2026-12-12 17:18 | no | no | 822.3 | 822.6 | center at the edge | centre 822.556 at the edge of the scan [820.2, 899.6] (margin 5%) |
 | storage.M1-S4.spec | c9ced | 2026-12-13 14:46 | ok | ok | 878.9 | 879 |  |  |
+| storage.M1-S4.spec | c4894.2 | 2026-12-13 22:48 | ok | ok | 878.7 | 878.7 |  |  |
 | storage.M1-S5.spec | c3jwt | 2026-12-12 00:20 | ok | ok | 1044 | 1044 |  |  |
 | storage.M1-S5.spec | cz3tg | 2026-12-12 12:45 | ok | ok | 1044 | 1044 |  |  |
 | storage.M1-S5.spec | cer4d | 2026-12-12 12:53 | no | no | 1044 | 1044 | low signal-to-noise | low signal-to-noise: 4.1 < 5.0 |

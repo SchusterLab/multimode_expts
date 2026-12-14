@@ -1,4 +1,4 @@
-"""Amplitude Rabi: the pi and pi/2 gains from a decaying-sine fit, and the trust rule of the fit.
+"""Amplitude and length Rabi: the pi and pi/2 gains (lengths) from a decaying-sine fit, and the trust rule of the fit.
 
 ``fit_amplitude_rabi(gain, y)`` fits y = A sin(2 pi f g + phase) exp(-(g - g0) / decay) + y0 with
 ``fitting.fitting.fitdecaysin`` and the start values of the old ``AmplitudeRabiFitting`` (so the fitted numbers are
@@ -14,6 +14,12 @@ ok needs (guan's autocal rule ``_checks.rabi`` + ``_amprabi_eval``, which passed
   (autocal checked pi/2 / pi in (0.3, 0.7) instead; that accepts a start mid-swing, phase 0 gives 0.67, and rejects
   only phases from -39 to 0 degrees; the bf5 runs of 12-11 start 2 to 5 degrees from the minimum);
   pi gain < ``max_gain`` (32000, the DAC range).
+
+``fit_length_rabi(t, y)``: the same fit and pi/pi2 rule on a pulse-length sweep (``LengthRabiGeneralF0g1Experiment``,
+the f0-g1 sideband swap; fit and start values of ``LengthRabiFitting``: fitter.fitdecaysin's own guess, last point left
+out). ok needs the amplitude-Rabi checks without the DAC limit, plus (autocal ``_checks.swap_rabi``) at least
+``min_pts_per_period`` (6) scan points per Rabi period: a coarser scan aliases the oscillation (12-13, 0.40 mA M1-S6
+cc75h: a full-contrast swap undersampled by the step was fitted at the wrong period and written).
 
 Never raises (ok False and a reason instead); no labdev import.
 """
@@ -48,6 +54,23 @@ def pi_hpi_from_phase(freq, phase_deg):
     return (0.75 - ph / 360) / freq, (0.5 - ph / 360) / freq
 
 
+def _fit_decaysin(x, yy, fitparams, drop_last):
+    """-> (p (6, phase wrapped), cov, xf, yf, '') or (None, None, xf, yf, why)."""
+    xf, yf = (x[:-1], yy[:-1]) if drop_last else (x, yy)
+    try:
+        p, cov = fitter.fitdecaysin(xf, yf, fitparams=None if fitparams is None else list(fitparams))
+        p = np.asarray(p, float)
+        cov = np.asarray(cov, float)
+    except Exception as e:     # noqa: BLE001 - an estimator reports, it does not raise
+        return None, None, xf, yf, f"fit failed: {type(e).__name__}: {e}"
+    if p.size == 5:
+        p = np.append(p, xf[0])
+    if not np.all(np.isfinite(p)) or p[1] <= 0:
+        return p, cov, xf, yf, "fit did not converge"
+    p[2] = _wrap(p[2])
+    return p, cov, xf, yf, ""
+
+
 def fit_amplitude_rabi(gain, y, *, fitparams=None, drop_last=True, min_snr=4.0, margin=0.03, max_start_dev_deg=30.0,
                        max_gain=32000.0):
     """Decaying-sine fit of an amplitude Rabi, pi and pi/2 gains, and the trust rule (module doc). fitparams: start
@@ -57,21 +80,15 @@ def fit_amplitude_rabi(gain, y, *, fitparams=None, drop_last=True, min_snr=4.0, 
     x, yy, why = finite_xy(gain, y, min_points=6)
     if why:
         return _fail(why)
-    try:
-        xf, yf = (x[:-1], yy[:-1]) if drop_last else (x, yy)
-        if fitparams is None:       # from all points, as AmplitudeRabiFitting always did
+    if fitparams is None:       # from all points, as AmplitudeRabiFitting always did
+        try:
             freq0, amp0, off0 = guess_sinusoidal_params(x, yy)
-            fitparams = [amp0, freq0, np.pi, 100000, off0, None]
-        p, cov = fitter.fitdecaysin(xf, yf, fitparams=list(fitparams))
-        p = np.asarray(p, float)
-        cov = np.asarray(cov, float)
-    except Exception as e:     # noqa: BLE001 - an estimator reports, it does not raise
-        return _fail(f"fit failed: {type(e).__name__}: {e}")
-    if p.size == 5:
-        p = np.append(p, xf[0])
-    if not np.all(np.isfinite(p)) or p[1] <= 0:
-        return _fail("fit did not converge", _p=p, _cov=cov)
-    p[2] = _wrap(p[2])
+        except Exception as e:     # noqa: BLE001
+            return _fail(f"fit failed: {type(e).__name__}: {e}")
+        fitparams = [amp0, freq0, np.pi, 100000, off0, None]
+    p, cov, xf, yf, why = _fit_decaysin(x, yy, fitparams, drop_last)
+    if why:
+        return _fail(why, _p=p, _cov=cov)
     amp, f, ph, decay, y0, _ = (float(v) for v in p)
     pi, hpi = pi_hpi_from_phase(f, ph)
     s = snr(yf, fitter.decaysin(xf, *p), amp)
@@ -87,6 +104,52 @@ def fit_amplitude_rabi(gain, y, *, fitparams=None, drop_last=True, min_snr=4.0, 
         (start_dev <= max_start_dev_deg,
          f"the oscillation does not start at an extremum: {start_dev:.0f} deg from it > {max_start_dev_deg:.0f}"),
         (pi < max_gain, f"pi gain {pi:.0f} >= {max_gain:.0f}"),
+    ])
+    out["ok"] = not out["reason"]
+    return out
+
+
+LENGTH_KEYS = ("pi_length", "hpi_length", "freq", "freq_err", "amp", "phase_deg", "decay", "offset", "snr", "lo", "hi",
+               "pts_per_period")
+
+
+def fit_length_rabi(t, y, *, fitparams=None, drop_last=True, min_snr=4.0, margin=0.03, max_start_dev_deg=30.0,
+                    min_pts_per_period=6.0):
+    """Decaying-sine fit of a length Rabi (t in us), pi and pi/2 lengths, and the trust rule (module doc). Returns a
+    flat dict: ok, reason, rule, pi_length, hpi_length (us), freq (MHz), freq_err, amp, phase_deg, decay, offset,
+    snr, lo, hi, pts_per_period, and _p, _cov (for fitter.decaysin)."""
+    rule = "length Rabi"
+
+    def fail(reason, **extra):
+        out = dict(ok=False, reason=reason, rule=rule, **{k: NAN for k in LENGTH_KEYS}, _p=None, _cov=None)
+        out.update(extra)
+        return out
+
+    x, yy, why = finite_xy(t, y, min_points=6)
+    if why:
+        return fail(why)
+    p, cov, xf, yf, why = _fit_decaysin(x, yy, fitparams, drop_last)
+    if why:
+        return fail(why, _p=p, _cov=cov)
+    amp, f, ph, decay, y0, _ = (float(v) for v in p)
+    pi, hpi = pi_hpi_from_phase(f, ph)
+    s = snr(yf, fitter.decaysin(xf, *p), amp)
+    ferr = std_err(cov, 1)
+    lo, hi = float(x.min()), float(x.max())
+    step = float(np.median(np.abs(np.diff(x))))
+    ppp = 1.0 / (f * step)
+    out = dict(ok=False, reason="", rule=rule, pi_length=float(pi), hpi_length=float(hpi), freq=f, freq_err=ferr,
+               amp=amp, phase_deg=ph, decay=decay, offset=y0, snr=s, lo=lo, hi=hi, pts_per_period=ppp, _p=p,
+               _cov=cov)
+    start_dev = abs(90.0 - abs(ph))
+    out["reason"] = first_failure([
+        (np.isfinite(ferr), "fit did not converge (no error on the Rabi frequency)"),
+        (inside(pi, lo, hi, margin), f"pi length {pi:.4g} us outside the scan [{lo:.4g}, {hi:.4g}] (margin {margin:.0%})"),
+        (s >= min_snr, f"low signal-to-noise: {s:.1f} < {min_snr}"),
+        (ppp >= min_pts_per_period, f"oscillation too fast for the scan step: {ppp:.1f} points per period "
+                                    f"< {min_pts_per_period:g}"),
+        (start_dev <= max_start_dev_deg,
+         f"the oscillation does not start at an extremum: {start_dev:.0f} deg from it > {max_start_dev_deg:.0f}"),
     ])
     out["ok"] = not out["reason"]
     return out

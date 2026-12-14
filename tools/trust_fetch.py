@@ -23,7 +23,8 @@ import numpy as np
 
 EXPERIMENTS = ("Histogram", "AmplitudeRabi", "Ramsey", "CavityModeRamsey", "T1", "CavityModeT1",
                "ResonatorSpectroscopy", "PulseProbeSpectroscopy", "PulseProbeF0g1Spectroscopy",
-               "CavityDisplacementRamsey")
+               "CavityDisplacementRamsey", "LengthRabiGeneralF0g1", "MeasDephasing", "ReadoutSNR",
+               "ACStarkShiftPulseProbe", "ReadoutLinearity")
 DEFAULT = Path(__file__).resolve().parent.parent / ".trust_cache"
 
 
@@ -62,6 +63,7 @@ AUTOCAL = (
     (r"^autocal\.(qubit\.(ge|ef)_amprabi|ladder\.[a-z0-9-]+\.amprabi)$", "AmplitudeRabi"),
     (r"^autocal\.(qubit\.(ge|ef)_ramsey(_fine)?|ladder\.[a-z0-9-]+\.ramsey|manipulate\.cavity_ramsey)$", "Ramsey"),
     (r"^autocal\.qubit\.t1_(ge|ef)$", "T1"),
+    (r"^autocal\.ladder\.[a-z0-9-]+\.lenrabi(_final)?$", "LengthRabiGeneralF0g1"),
 )
 
 

@@ -8,6 +8,9 @@ from tqdm import tqdm_notebook as tqdm
 import time
 
 import fitting.fitting as fitter
+from experiments.trust import TrustRule
+from fitting.quality import result_scalars
+from fitting.spectroscopy import fit_stark_rows
 
 class ACStarkShiftProgram(RAveragerProgram):
     def initialize(self):
@@ -103,7 +106,7 @@ class ACStarkShiftProgram(RAveragerProgram):
  
 # ====================================================== #
 
-class ACStarkShiftPulseProbeExperiment(Experiment):
+class ACStarkShiftPulseProbeExperiment(TrustRule, Experiment):
     """
     Experimental Config
         start_f: start probe frequency sweep [MHz]
@@ -171,9 +174,19 @@ class ACStarkShiftPulseProbeExperiment(Experiment):
         return data
 
     def analyze(self, data=None, fit=True, **kwargs):
+        """Line centre per pump gain: fitting.spectroscopy.fit_stark_rows (the Lorentzian rule on each I row); trust
+        (labdev ok) when every row has a trusted line. Adds stark_f0 / stark_f0_err / stark_width [gain] and the
+        scalars stark_* to data."""
         if data is None:
             data=self.data
-        pass
+        if not fit:
+            self.trust_result = None
+            return data
+        self.trust_result = fit_stark_rows(data['freqpts'], data['gainpts'], data['avgi'])
+        data.update(stark_f0=self.trust_result['f0'], stark_f0_err=self.trust_result['f0_err'],
+                    stark_width=self.trust_result['width'])
+        data.update(result_scalars(self.trust_result, 'stark_'))
+        return data
 
     def display(self, data=None, fit=True, **kwargs):
         if data is None:

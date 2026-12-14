@@ -32,7 +32,7 @@ OUT = ROOT / "docs" / "log" / "2026-12-14_trust-autocal"
 # (autocal result key, estimator key) of the value both report
 VALUE = {"Histogram": ("fid", "fidelity"), "ResonatorSpectroscopy": ("fit_freq", "f0"),
          "PulseProbeSpectroscopy": ("x0", "f0"), "AmplitudeRabi": ("pi", "pi_gain"), "Ramsey": ("freq", "freq"),
-         "T1": ("T", "T1")}
+         "T1": ("T", "T1"), "LengthRabiGeneralF0g1": ("pi", "pi_length")}
 
 
 def node_group(node: str) -> str:

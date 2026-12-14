@@ -448,6 +448,26 @@
   "snr": 18.583890619070324
  },
  {
+  "experiment": "MeasDephasing",
+  "code": "c3n6x",
+  "started": "2026-12-12 23:25",
+  "ok": false,
+  "reason": "decay not resolved: 1 gains with 0.1 < C < 0.9, need 3 (gain step too coarse or range too small)",
+  "beta_per_gain2": -1.136555176719563e-06,
+  "beta_per_gain2_err": 2.462756990140957e-07,
+  "beta_max": -0.7273953131005203
+ },
+ {
+  "experiment": "ReadoutSNR",
+  "code": "cmck9",
+  "started": "2026-12-12 23:27",
+  "ok": false,
+  "reason": "SNR not proportional to gain: +222% from s x gain at gain 200 (> 10%; compression or a nonlinear chain)",
+  "snr_per_gain": 0.004216471216547215,
+  "snr_per_gain_err": 0.0005764390081915386,
+  "max_dev": 2.217467894623736
+ },
+ {
   "experiment": "ResonatorSpectroscopy",
   "code": "ccy4h",
   "started": "2026-12-12 23:29",
@@ -456,6 +476,46 @@
   "f0": 750.397512622438,
   "width": 0.8665567247805366,
   "snr": 19.980325228834257
+ },
+ {
+  "experiment": "MeasDephasing",
+  "code": "cg8vc",
+  "started": "2026-12-12 23:29",
+  "ok": true,
+  "reason": "",
+  "beta_per_gain2": 0.0011382938798547796,
+  "beta_per_gain2_err": 6.42838612958198e-05,
+  "beta_max": 2.622629099185412
+ },
+ {
+  "experiment": "ReadoutSNR",
+  "code": "cy65r",
+  "started": "2026-12-12 23:31",
+  "ok": false,
+  "reason": "SNR not proportional to gain: +32% from s x gain at gain 50 (> 10%; compression or a nonlinear chain)",
+  "snr_per_gain": 0.01247243484612509,
+  "snr_per_gain_err": 0.0006422652513772099,
+  "max_dev": 0.3208178116414097
+ },
+ {
+  "experiment": "ACStarkShiftPulseProbe",
+  "code": "c63xy",
+  "started": "2026-12-12 23:43",
+  "ok": false,
+  "reason": "2 of 5 rows have no trusted line; first, gain 860: low signal-to-noise: 4.9 < 5.0",
+  "shift_max": -0.08105425104804453,
+  "shift_max_err": 0.02655910803643068,
+  "rows_trusted": 3.0
+ },
+ {
+  "experiment": "ACStarkShiftPulseProbe",
+  "code": "cgc8r",
+  "started": "2026-12-12 23:47",
+  "ok": false,
+  "reason": "9 of 9 rows have no trusted line; first, gain 0: low signal-to-noise: 4.2 < 5.0",
+  "shift_max": -0.07589596545858512,
+  "shift_max_err": 0.03322854992976397,
+  "rows_trusted": 0.0
  },
  {
   "experiment": "CavityDisplacementRamsey",

@@ -9,10 +9,10 @@ import pytest
 from fitting import fitting as fitter
 from fitting.decay import exp_decay, fit_t1, parity_decay
 from fitting.quality import noise_sigma, result_scalars, snr
-from fitting.rabi import fit_amplitude_rabi, pi_hpi_from_phase
-from fitting.ramsey import DISPLACEMENT_RAMSEY_TRUST, fit_ramsey
+from fitting.rabi import fit_amplitude_rabi, fit_length_rabi, pi_hpi_from_phase
+from fitting.ramsey import DISPLACEMENT_RAMSEY_TRUST, fit_phase_fringe, fit_ramsey, fringe
 from fitting.single_shot import assess_single_shot, best_threshold
-from fitting.spectroscopy import fit_lorentzian, fit_resonator
+from fitting.spectroscopy import fit_lorentzian, fit_resonator, fit_stark_rows
 from theory.cavity_kerr import rigid_ramsey_p0
 
 RNG = np.random.default_rng
@@ -354,3 +354,153 @@ def test_lorentzian_line_two_points_wide():
     r = fit_lorentzian(f, y)
     assert r["ok"], r["reason"]
     assert r["f0"] == pytest.approx(878.96, abs=0.02) and abs(r["feature_f"] - 878.96) <= 0.08
+
+
+# ---- length Rabi (f0-g1 sideband) ----------------------------------------------------------------------------------
+def length_rabi(pi=0.5, phase_deg=90.0, step=0.025, n=61, amp=3.0, noise=0.1, decay=20.0, seed=11):
+    t = 0.02 + step * np.arange(n)
+    y = -2 + amp * np.sin(2 * np.pi * t / (2 * pi) + np.radians(phase_deg)) * np.exp(-t / decay)
+    return t, y + noise * RNG(seed).standard_normal(n)
+
+
+def test_length_rabi_known_truth_and_pull():
+    pulls = []
+    for seed in range(8):
+        r = fit_length_rabi(*length_rabi(seed=seed))
+        assert r["ok"], r["reason"]
+        assert r["pi_length"] == pytest.approx(0.5, abs=0.01) and r["hpi_length"] == pytest.approx(0.25, abs=0.01)
+        pulls.append((r["freq"] - 1.0) / r["freq_err"])
+    assert np.std(pulls) < 2.5
+
+
+@pytest.mark.parametrize("kw,reason", [
+    (dict(pi=0.14, step=0.05), "too fast for the scan step"),       # 5.6 points per period (cc75h: 4.9)
+    (dict(phase_deg=10.0), "does not start at an extremum"),
+    (dict(amp=0.1, noise=0.5), ""),                                 # no oscillation
+    (dict(pi=3.0), "outside the scan"),                             # pi beyond the 1.5 us scan
+])
+def test_length_rabi_failures(kw, reason):
+    r = fit_length_rabi(*length_rabi(**kw))
+    assert not r["ok"] and reason in r["reason"], r["reason"]
+
+
+# ---- Ramsey phase fringe (CavityModeRamsey sweep='phase') ----------------------------------------------------------
+def phase_fringe(n=12, amp=2.0, phase0=72.0, noise=0.2, span=360.0, seed=21):
+    ph = span / n * np.arange(n)
+    return ph, fringe(ph, -4.0, amp, phase0) + noise * RNG(seed).standard_normal(n)
+
+
+def test_phase_fringe_known_truth_and_pull():
+    pulls = []
+    for seed in range(20):
+        r = fit_phase_fringe(*phase_fringe(seed=seed))
+        assert r["ok"], r["reason"]
+        pulls.append(((r["fringe_phase_deg"] - 72.0 + 180) % 360 - 180) / r["fringe_phase_err_deg"])
+    assert abs(r["fringe_amp"] - 2.0) < 4 * r["fringe_amp_err"]
+    assert 0.5 < np.std(pulls) < 2.0
+
+
+@pytest.mark.parametrize("kw,reason", [
+    (dict(amp=0.1), "no resolved fringe"),                      # coherence gone: phase0 is noise
+    (dict(n=12, span=180.0), "gap"),                            # half the circle: 195 deg gap
+    (dict(n=5), "phases, need"),
+])
+def test_phase_fringe_failures(kw, reason):
+    r = fit_phase_fringe(*phase_fringe(**kw))
+    assert not r["ok"] and reason in r["reason"], r["reason"]
+
+
+# ---- readout efficiency: measurement-induced dephasing and SNR per gain ---------------------------------------------
+def dephasing_data(gains, k=1e-3, amp=3.0, noise=0.08, nph=12, seed=31):
+    rng = RNG(seed)
+    th = np.radians(360.0 * np.arange(nph) / nph)
+    C = np.exp(-k * np.asarray(gains, float)[:, None] ** 2)
+    stark = 2e-4 * np.asarray(gains, float)[:, None] ** 2
+    z = (-1 + 0.5j) + (0.8 + 0.6j) * amp * C * np.cos(th[None, :] + stark)
+    z = z + noise * (rng.standard_normal(z.shape) + 1j * rng.standard_normal(z.shape))
+    return dict(gains=np.asarray(gains, float), phases_deg=np.degrees(th), avgi=z.real, avgq=z.imag)
+
+
+def test_dephasing_known_truth():
+    from fitting.readout_efficiency import assess_dephasing, fit_dephasing
+    d = dephasing_data(np.linspace(0, 48, 13))
+    r = assess_dephasing(d["gains"], fit_dephasing(d))
+    assert r["ok"], r["reason"]
+    assert abs(r["beta_per_gain2"] - 1e-3) < 3 * r["beta_per_gain2_err"]
+
+
+@pytest.mark.parametrize("gains,kw,reason", [
+    (np.linspace(0, 800, 13), {}, "decay not resolved"),          # c3n6x: gone at the first non-zero gain
+    (np.linspace(0, 12, 13), {}, "reaches beta"),                 # beta 0.14 at the top: k not measured
+    (np.linspace(0, 48, 13), dict(amp=0.2), "zero-gain fringe"),  # no fringe at gain 0
+])
+def test_dephasing_failures(gains, kw, reason):
+    from fitting.readout_efficiency import assess_dephasing, fit_dephasing
+    d = dephasing_data(gains, **kw)
+    r = assess_dephasing(d["gains"], fit_dephasing(d))
+    assert not r["ok"] and reason in r["reason"], r["reason"]
+
+
+def snr_data(gains, s=0.015, sat=None, n=2000, seed=41):
+    """Single shots of g and e: separation s x gain (or sat x tanh(s gain / sat): a compressing chain), sigma 1."""
+    rng = RNG(seed)
+    out = {k: [] for k in ("Ig", "Qg", "Ie", "Qe")}
+    for g in gains:
+        sep = s * g if sat is None else sat * np.tanh(s * g / sat)
+        for st, mu in (("g", 0.0), ("e", sep)):
+            z = mu + rng.standard_normal(n) + 1j * rng.standard_normal(n)
+            out[f"I{st}"].append(z.real)
+            out[f"Q{st}"].append(z.imag)
+    return dict(gains=np.asarray(gains, float), **{k: np.asarray(v) for k, v in out.items()})
+
+
+def test_snr_known_truth():
+    from fitting.readout_efficiency import assess_snr, fit_snr
+    d = snr_data([50, 100, 150, 200, 300])
+    r = assess_snr(d["gains"], fit_snr(d))
+    assert r["ok"], r["reason"]
+    assert abs(r["snr_per_gain"] - 0.015) < 3 * r["snr_per_gain_err"]
+
+
+def test_snr_compression_is_refused():
+    """cy65r / cmck9: SNR stops growing with gain; s from all gains is biased low."""
+    from fitting.readout_efficiency import assess_snr, fit_snr
+    d = snr_data([50, 100, 150, 200, 300, 400], sat=3.0)
+    r = assess_snr(d["gains"], fit_snr(d))
+    assert not r["ok"] and "not proportional" in r["reason"], r["reason"]
+
+
+# ---- AC Stark shift map ----------------------------------------------------------------------------------------------
+def stark_map(gains=(0, 430, 860, 1290, 1720), chi=-3e-8, empty_row=None, seed=51):
+    f = np.linspace(3561.8, 3564.2, 61)
+    rows = []
+    for i, g in enumerate(gains):
+        line = 0 if i == empty_row else fitter.lorfunc(f, 0, 1.5, 3563.0 + chi * g ** 2, 0.15)
+        rows.append(-6 + line + 0.08 * RNG(seed + i).standard_normal(f.size))
+    return f, np.asarray(gains, float), np.asarray(rows)
+
+
+def test_stark_rows_known_truth():
+    r = fit_stark_rows(*stark_map())
+    assert r["ok"], r["reason"]
+    assert abs(r["shift_max"] - (-3e-8 * 1720 ** 2)) < 3 * r["shift_max_err"]
+    assert np.allclose(r["f0"], 3563.0 - 3e-8 * np.array([0, 430, 860, 1290, 1720.0]) ** 2, atol=0.01)
+
+
+def test_stark_rows_one_empty_row():
+    r = fit_stark_rows(*stark_map(empty_row=2))
+    assert not r["ok"] and "1 of 5 rows" in r["reason"] and "gain 860" in r["reason"], r["reason"]
+    assert r["rows_trusted"] == 4
+
+
+def test_dephasing_contrast_step_at_the_first_gain():
+    """A loss of 40 % contrast at any non-zero gain (not a Gaussian law in gain: e.g. a tone that excites the qubit)
+    shows as ln C0 = ln 0.6 in the fit; the rule refuses k then."""
+    from fitting.readout_efficiency import assess_dephasing, fit_dephasing
+    d = dephasing_data(np.linspace(0, 48, 13))
+    ref = dephasing_data(np.linspace(0, 48, 13), amp=3.0)
+    mid = ref["avgi"].mean(axis=1, keepdims=True), ref["avgq"].mean(axis=1, keepdims=True)
+    d["avgi"][1:] = mid[0][1:] + 0.6 * (ref["avgi"][1:] - mid[0][1:])
+    d["avgq"][1:] = mid[1][1:] + 0.6 * (ref["avgq"][1:] - mid[1][1:])
+    r = assess_dephasing(d["gains"], fit_dephasing(d))
+    assert not r["ok"] and "ln C0" in r["reason"], r["reason"]

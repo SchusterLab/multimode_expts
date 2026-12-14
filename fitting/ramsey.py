@@ -29,6 +29,14 @@ second differences) and the floor ``min_snr`` is 3 (the M1 Kerr sets of 12-12/13
 pure noise gives about 1). The rule then says the fringe is there, periodic at the expected frequency, with a
 resolved frequency. Kerr and chi come from the gain sweep (``fitting.cavity_kerr``), not from one trace.
 
+``fit_phase_fringe(phase_deg, y)``: the phase sweep of the cavity-mode Ramsey (``sweep='phase'``: fixed wait, the
+phase of the second half stepped). ``fit_fringe`` fits y = B + A cos(phase - phase0) by linear least squares
+(errors from the residual variance); A is proportional to the coherence at that wait, phase0 is the phase the
+sequence adds. ok needs: at least ``min_points`` (6) phases (3 parameters, 3 left for the residual), the phases cover
+the circle with no gap above ``max_gap_deg`` (90: else C and S trade off), and A >= ``min_sig`` (5) x its error, so
+phase0 is known to about 1 / 5 rad (11 deg). A fringe below that is a measured loss of coherence, but its phase0
+is noise; the rule is about the fitted numbers, both of them.
+
 Never raises (ok False and a reason instead); no labdev import.
 """
 from __future__ import annotations
@@ -51,6 +59,61 @@ def _fail(reason, **extra):
     out = dict(ok=False, reason=reason, rule="Ramsey", envelope="", **{k: NAN for k in KEYS}, _p=None, _cov=None,
                _fit=None)
     out.update(extra)
+    return out
+
+
+def fringe(phase_deg, offset, amp, phase0_deg):
+    """offset + amp * cos(phase - phase0), phases in degrees."""
+    return offset + amp * np.cos(np.radians(np.asarray(phase_deg, float) - phase0_deg))
+
+
+def fit_fringe(phase_deg, y):
+    """Linear least squares of y = B + C cos(phase) + S sin(phase): amplitude A = hypot(C, S) and phase0 =
+    atan2(S, C), with errors from the residual variance. Returns the data keys of a sweep='phase' analysis."""
+    ph, y = np.radians(np.asarray(phase_deg, float)), np.asarray(y, float)
+    X = np.column_stack([np.ones_like(ph), np.cos(ph), np.sin(ph)])
+    beta, *_ = np.linalg.lstsq(X, y, rcond=None)
+    b, c, s = beta
+    resid = y - X @ beta
+    cov = np.sum(resid ** 2) / max(len(y) - 3, 1) * np.linalg.inv(X.T @ X)
+    amp = float(np.hypot(c, s))
+    amp_err = float(np.sqrt(c ** 2 * cov[1, 1] + s ** 2 * cov[2, 2] + 2 * c * s * cov[1, 2]) / amp) if amp > 0 else np.nan
+    phase_err = float(np.degrees(np.sqrt(s ** 2 * cov[1, 1] + c ** 2 * cov[2, 2] - 2 * c * s * cov[1, 2]) / amp ** 2)) if amp > 0 else np.nan
+    phase0 = float(np.degrees(np.arctan2(s, c)))
+    return dict(fit_avgi=np.array([b, amp, phase0]), fringe_amp=amp, fringe_amp_err=amp_err, fringe_phase_deg=phase0,
+                fringe_phase_err_deg=phase_err, fringe_offset=float(b))
+
+
+FRINGE_KEYS = ("fringe_amp", "fringe_amp_err", "fringe_phase_deg", "fringe_phase_err_deg", "fringe_offset", "significance",
+               "max_gap_deg", "n_phases")
+
+
+def fit_phase_fringe(phase_deg, y, *, min_points=6, max_gap_deg=90.0, min_sig=5.0):
+    """fit_fringe plus the trust rule of a phase sweep (module doc). Returns a flat dict: ok, reason, rule, the
+    fit_fringe values, significance (A / A error), max_gap_deg (largest gap between the phases on the circle),
+    n_phases."""
+    rule = "Ramsey phase fringe"
+    x, yy, why = finite_xy(phase_deg, y, min_points=3)
+    out = dict(ok=False, reason="", rule=rule, **{k: NAN for k in FRINGE_KEYS})
+    if why:
+        out["reason"] = why
+        return out
+    try:
+        d = fit_fringe(x, yy)
+    except Exception as e:     # noqa: BLE001
+        out["reason"] = f"fit failed: {type(e).__name__}: {e}"
+        return out
+    ph = np.sort(np.mod(x, 360.0))
+    gap = float(np.max(np.diff(np.append(ph, ph[0] + 360.0)))) if ph.size > 1 else 360.0
+    sig = d["fringe_amp"] / d["fringe_amp_err"] if d["fringe_amp_err"] > 0 else NAN
+    out.update({k: float(d[k]) for k in FRINGE_KEYS[:5]}, significance=float(sig), max_gap_deg=gap,
+               n_phases=float(x.size))
+    out["reason"] = first_failure([
+        (x.size >= min_points, f"{x.size} phases, need {min_points}"),
+        (gap <= max_gap_deg, f"the phases leave a gap of {gap:.0f} deg on the circle (> {max_gap_deg:.0f})"),
+        (np.isfinite(sig) and sig >= min_sig, f"no resolved fringe: amplitude / error = {sig:.1f} < {min_sig:g}"),
+    ])
+    out["ok"] = not out["reason"]
     return out
 
 

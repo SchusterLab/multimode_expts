@@ -10,6 +10,16 @@ Conventions (stated once, used everywhere here):
             (quantum limit 1/2). It includes every loss before the first amplifier, the resonator's internal loss
             (kappa_int / kappa) and the box filter's mismatch, unless those are divided out (eta_matched below).
   T_N       n_add * h f / k_B.
+
+Trust rules (labdev ok of MeasDephasingExperiment and ReadoutSNRExperiment; added 2026-12-14). eta needs k and s
+from the regime where beta ~ gain^2 and SNR ~ gain, so each rule asks whether its scan measured that coefficient:
+  assess_dephasing: the zero-gain fringe stands out (amplitude >= 10 x its error; it normalises C); the decay is
+    resolved: at least 3 non-zero gains with 0.1 < C < 0.9, and the scan reaches beta = k gain_max^2 >= 1; k > 0
+    with relative error <= 0.2; the Gaussian law holds down to gain 0 (|ln C0| <= 0.2, C0 the fitted intercept).
+    (12-12 run c3n6x, gains 0..800: C = 0.06 at the first non-zero gain 67, the fit of the noise rows gave k < 0.)
+  assess_snr: at least 3 gains with SNR >= 0.5, and SNR proportional to gain at all of them within 10 % of the
+    fitted s gain (else the readout compresses, or the chain is not linear, and s is biased low); s error <= 10 %.
+    (12-12 runs cmck9: SNR 2.7 -> 5.4 over gains 200 -> 1720; cy65r: SNR / gain 0.0155 up to gain 200, 0.011 at 400.)
 """
 from __future__ import annotations
 
@@ -130,12 +140,66 @@ def fit_snr(data: dict) -> dict:
         out["mu_g_i"][idx], out["mu_g_q"][idx] = mgz.real, mgz.imag
         out["mu_e_i"][idx], out["mu_e_q"][idx] = mez.real, mez.imag
     out.pop("_dir")
-    # SNR = s * gain, least squares through 0, error from the scatter
-    s_fit = float(np.sum(g * out["snr"]) / np.sum(g * g))
-    r = out["snr"] - s_fit * g
-    s_err = float(np.sqrt(np.sum(r ** 2) / max(g.size - 1, 1) / np.sum(g * g)))
-    out.update(snr_per_gain=s_fit, snr_per_gain_err=s_err)
+    out.update(snr_line(g, out["snr"]))
     return out
+
+
+def snr_line(gains, snr) -> dict:
+    """SNR = s * gain, least squares through 0 on all gains, error from the scatter: snr_per_gain, snr_per_gain_err."""
+    g, snr = np.asarray(gains, float), np.asarray(snr, float)
+    s_fit = float(np.sum(g * snr) / np.sum(g * g))
+    r = snr - s_fit * g
+    s_err = float(np.sqrt(np.sum(r ** 2) / max(g.size - 1, 1) / np.sum(g * g)))
+    return dict(snr_per_gain=s_fit, snr_per_gain_err=s_err)
+
+
+def _verdict(rule, checks, **values):
+    reason = next((why for good, why in checks if not good), "")
+    return dict(ok=not reason, reason=reason, rule=rule, **{k: float(v) for k, v in values.items()})
+
+
+def assess_dephasing(gains, fit: dict, *, min_zero_sig=10.0, min_rows=3, band=(0.1, 0.9), min_beta_max=1.0,
+                     max_rel_err=0.2, max_abs_lnc0=0.2) -> dict:
+    """Trust rule of fit_dephasing (module doc). fit: its output. Returns ok, reason, rule and the numbers it used."""
+    g = np.asarray(gains, float)
+    C = np.asarray(fit["coherence"], float)
+    amp, amp_err = np.asarray(fit["fringe_amp"], float), np.asarray(fit["fringe_amp_err"], float)
+    i0 = int(np.argmin(np.abs(g)))
+    zsig = amp[i0] / amp_err[i0] if amp_err[i0] > 0 else np.inf
+    k, k_err, lnc0 = float(fit["beta_per_gain2"]), float(fit["beta_per_gain2_err"]), float(fit["lnC0"])
+    rows = int(np.sum((g != 0) & (C > band[0]) & (C < band[1])))
+    beta_max = k * float(np.max(np.abs(g))) ** 2
+    rel = k_err / k if k > 0 else np.inf
+    return _verdict("measurement-induced dephasing", [
+        (np.all(np.isfinite([k, k_err, lnc0])), "fit did not converge"),
+        (zsig >= min_zero_sig, f"no zero-gain fringe to normalise: amplitude / error = {zsig:.1f} < {min_zero_sig:g}"),
+        (rows >= min_rows, f"decay not resolved: {rows} gains with {band[0]} < C < {band[1]}, need {min_rows} "
+                           f"(gain step too coarse or range too small)"),
+        (k > 0, f"dephasing rate k = {k:.3g} <= 0"),
+        (beta_max >= min_beta_max, f"the scan reaches beta = {beta_max:.2f} < {min_beta_max:g} at the highest gain"),
+        (rel <= max_rel_err, f"k error {rel:.0%} of k > {max_rel_err:.0%}"),
+        (abs(lnc0) <= max_abs_lnc0, f"C does not follow exp(-k gain^2) down to gain 0: ln C0 = {lnc0:.2f}"),
+    ], beta_per_gain2=k, beta_per_gain2_err=k_err, beta_max=beta_max, decay_rows=rows, lnC0=lnc0,
+        zero_gain_sig=zsig)
+
+
+def assess_snr(gains, fit: dict, *, min_snr=0.5, min_points=3, max_dev=0.1, max_rel_err=0.1) -> dict:
+    """Trust rule of fit_snr (module doc). fit: its output. Returns ok, reason, rule and the numbers it used."""
+    g = np.asarray(gains, float)
+    snr = np.asarray(fit["snr"], float)
+    s, s_err = float(fit["snr_per_gain"]), float(fit["snr_per_gain_err"])
+    use = snr >= min_snr
+    dev = (snr[use] - s * g[use]) / (s * g[use]) if s > 0 and use.any() else np.array([np.inf])
+    worst = int(np.argmax(np.abs(dev)))
+    rel = s_err / s if s > 0 else np.inf
+    return _verdict("single-shot SNR per gain", [
+        (np.isfinite(s) and np.isfinite(s_err), "fit did not converge"),
+        (int(use.sum()) >= min_points, f"{int(use.sum())} gains with SNR >= {min_snr}, need {min_points}"),
+        (float(np.max(np.abs(dev))) <= max_dev,
+         f"SNR not proportional to gain: {dev[worst]:+.0%} from s x gain at gain {g[use][worst]:.0f} "
+         f"(> {max_dev:.0%}; compression or a nonlinear chain)"),
+        (rel <= max_rel_err, f"s error {rel:.0%} of s > {max_rel_err:.0%}"),
+    ], snr_per_gain=s, snr_per_gain_err=s_err, max_dev=float(np.max(np.abs(dev))), n_resolved=int(use.sum()))
 
 
 # ---- readout traces -------------------------------------------------------------------------------------------------

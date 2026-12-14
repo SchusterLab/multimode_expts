@@ -25,6 +25,7 @@ from qick.asm_v2 import QickSweep1D
 
 from slab import AttrDict
 from slab.experiment import Experiment
+from experiments.trust import TrustRule
 from mmlab.base import MMProgramV2
 from mmlab.experiments.single_qubit.single_shot import HistogramProgram
 
@@ -74,7 +75,7 @@ class _Base(Experiment):
         return F.display(self, data if data is not None else self.data)
 
 
-class MeasDephasingExperiment(_Base):
+class MeasDephasingExperiment(TrustRule, _Base):
     """expt: gain_start, gain_stop, gain_expts, phase_expts, ring_us, reps, qubits=[0]."""
 
     def acquire(self, progress=False, debug=False):
@@ -91,11 +92,14 @@ class MeasDephasingExperiment(_Base):
 
     def analyze(self, data=None, **kw):
         from fitting import readout_efficiency as F
-        self.data.update(F.fit_dephasing(data if data is not None else self.data))
+        d = data if data is not None else self.data
+        fit = F.fit_dephasing(d)
+        self.data.update(fit)
+        self.trust_result = F.assess_dephasing(d["gains"], fit)       # labdev ok (fitting/readout_efficiency.py)
         return self.data
 
 
-class ReadoutSNRExperiment(_Base):
+class ReadoutSNRExperiment(TrustRule, _Base):
     """expt: gains (list, DAC units), reps (shots per state per gain), qubits=[0]."""
 
     def acquire(self, progress=False, debug=False):
@@ -117,7 +121,10 @@ class ReadoutSNRExperiment(_Base):
 
     def analyze(self, data=None, **kw):
         from fitting import readout_efficiency as F
-        self.data.update(F.fit_snr(data if data is not None else self.data))
+        d = data if data is not None else self.data
+        fit = F.fit_snr(d)
+        self.data.update(fit)
+        self.trust_result = F.assess_snr(d["gains"], fit)              # labdev ok (fitting/readout_efficiency.py)
         return self.data
 
 

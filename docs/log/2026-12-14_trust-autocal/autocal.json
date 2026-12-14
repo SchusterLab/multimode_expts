@@ -448,6 +448,34 @@
   "agree": true
  },
  {
+  "node": "autocal.ladder.f0-g1.lenrabi",
+  "group": "ladder.*.lenrabi",
+  "family": "LengthRabiGeneralF0g1",
+  "code": "c6azd.13",
+  "started": "2026-12-11 23:08",
+  "autocal_ok": true,
+  "new_ok": true,
+  "autocal_reason": "",
+  "new_reason": "",
+  "autocal_value": 0.4922131447368763,
+  "new_value": 0.4922131447368763,
+  "agree": true
+ },
+ {
+  "node": "autocal.ladder.f0-g1.lenrabi_final",
+  "group": "ladder.*.lenrabi_final",
+  "family": "LengthRabiGeneralF0g1",
+  "code": "c6azd.17",
+  "started": "2026-12-11 23:14",
+  "autocal_ok": true,
+  "new_ok": true,
+  "autocal_reason": "",
+  "new_reason": "",
+  "autocal_value": 0.4980831956103048,
+  "new_value": 0.4980831956103048,
+  "agree": true
+ },
+ {
   "node": "autocal.ladder.g1-e1.ramsey",
   "group": "ladder.*.ramsey",
   "family": "Ramsey",
@@ -518,6 +546,34 @@
   "agree": true
  },
  {
+  "node": "autocal.ladder.f1-g2.lenrabi",
+  "group": "ladder.*.lenrabi",
+  "family": "LengthRabiGeneralF0g1",
+  "code": "cf96b.12",
+  "started": "2026-12-11 23:23",
+  "autocal_ok": true,
+  "new_ok": true,
+  "autocal_reason": "",
+  "new_reason": "",
+  "autocal_value": 0.3414591528979471,
+  "new_value": 0.3414591528979471,
+  "agree": true
+ },
+ {
+  "node": "autocal.ladder.f1-g2.lenrabi_final",
+  "group": "ladder.*.lenrabi_final",
+  "family": "LengthRabiGeneralF0g1",
+  "code": "cf96b.17",
+  "started": "2026-12-11 23:31",
+  "autocal_ok": true,
+  "new_ok": true,
+  "autocal_reason": "",
+  "new_reason": "",
+  "autocal_value": 0.34709147207120145,
+  "new_value": 0.34709147207120145,
+  "agree": true
+ },
+ {
   "node": "autocal.ladder.g2-e2.ramsey",
   "group": "ladder.*.ramsey",
   "family": "Ramsey",
@@ -585,6 +641,34 @@
   "new_reason": "",
   "autocal_value": 1988.79025607755,
   "new_value": 1988.7902601489673,
+  "agree": true
+ },
+ {
+  "node": "autocal.ladder.f2-g3.lenrabi",
+  "group": "ladder.*.lenrabi",
+  "family": "LengthRabiGeneralF0g1",
+  "code": "crjr8.12",
+  "started": "2026-12-11 23:41",
+  "autocal_ok": true,
+  "new_ok": true,
+  "autocal_reason": "",
+  "new_reason": "",
+  "autocal_value": 0.2768644797462432,
+  "new_value": 0.2768644797462432,
+  "agree": true
+ },
+ {
+  "node": "autocal.ladder.f2-g3.lenrabi_final",
+  "group": "ladder.*.lenrabi_final",
+  "family": "LengthRabiGeneralF0g1",
+  "code": "crjr8.16",
+  "started": "2026-12-11 23:47",
+  "autocal_ok": true,
+  "new_ok": true,
+  "autocal_reason": "",
+  "new_reason": "",
+  "autocal_value": 0.2803249948535338,
+  "new_value": 0.2803249948535338,
   "agree": true
  },
  {
@@ -728,6 +812,34 @@
   "agree": true
  },
  {
+  "node": "autocal.ladder.f0-g1.lenrabi",
+  "group": "ladder.*.lenrabi",
+  "family": "LengthRabiGeneralF0g1",
+  "code": "c2mqj.2",
+  "started": "2026-12-12 09:33",
+  "autocal_ok": true,
+  "new_ok": true,
+  "autocal_reason": "",
+  "new_reason": "",
+  "autocal_value": 0.491354664116504,
+  "new_value": 0.491354664116504,
+  "agree": true
+ },
+ {
+  "node": "autocal.ladder.f0-g1.lenrabi_final",
+  "group": "ladder.*.lenrabi_final",
+  "family": "LengthRabiGeneralF0g1",
+  "code": "c2mqj.6",
+  "started": "2026-12-12 09:39",
+  "autocal_ok": true,
+  "new_ok": true,
+  "autocal_reason": "",
+  "new_reason": "",
+  "autocal_value": 0.4914333669447531,
+  "new_value": 0.4914333669447531,
+  "agree": true
+ },
+ {
   "node": "autocal.ladder.f1-g2.qspec",
   "group": "ladder.*.qspec",
   "family": "PulseProbeSpectroscopy",
@@ -739,6 +851,34 @@
   "new_reason": "",
   "autocal_value": 1989.3549857255018,
   "new_value": 1989.3550060187815,
+  "agree": true
+ },
+ {
+  "node": "autocal.ladder.f1-g2.lenrabi",
+  "group": "ladder.*.lenrabi",
+  "family": "LengthRabiGeneralF0g1",
+  "code": "c95a2.10",
+  "started": "2026-12-12 09:51",
+  "autocal_ok": true,
+  "new_ok": true,
+  "autocal_reason": "",
+  "new_reason": "",
+  "autocal_value": 0.3422863870485399,
+  "new_value": 0.3422863870485399,
+  "agree": true
+ },
+ {
+  "node": "autocal.ladder.f1-g2.lenrabi_final",
+  "group": "ladder.*.lenrabi_final",
+  "family": "LengthRabiGeneralF0g1",
+  "code": "c95a2.14",
+  "started": "2026-12-12 09:57",
+  "autocal_ok": true,
+  "new_ok": true,
+  "autocal_reason": "",
+  "new_reason": "",
+  "autocal_value": 0.34366621514029555,
+  "new_value": 0.34366621514029555,
   "agree": true
  },
  {
@@ -1260,6 +1400,34 @@
   "agree": true
  },
  {
+  "node": "autocal.ladder.f0-g1.lenrabi",
+  "group": "ladder.*.lenrabi",
+  "family": "LengthRabiGeneralF0g1",
+  "code": "cyc74.13",
+  "started": "2026-12-12 14:18",
+  "autocal_ok": true,
+  "new_ok": true,
+  "autocal_reason": "",
+  "new_reason": "",
+  "autocal_value": 0.533190263621487,
+  "new_value": 0.533190263621487,
+  "agree": true
+ },
+ {
+  "node": "autocal.ladder.f0-g1.lenrabi_final",
+  "group": "ladder.*.lenrabi_final",
+  "family": "LengthRabiGeneralF0g1",
+  "code": "cyc74.16",
+  "started": "2026-12-12 14:22",
+  "autocal_ok": true,
+  "new_ok": true,
+  "autocal_reason": "",
+  "new_reason": "",
+  "autocal_value": 0.5363752693376299,
+  "new_value": 0.5363752693376299,
+  "agree": true
+ },
+ {
   "node": "autocal.ladder.g1-e1.ramsey",
   "group": "ladder.*.ramsey",
   "family": "Ramsey",
@@ -1341,6 +1509,20 @@
   "new_reason": "low signal-to-noise: 2.8 < 5.0",
   "autocal_value": 2002.1142650109282,
   "new_value": 2002.1143020172003,
+  "agree": true
+ },
+ {
+  "node": "autocal.ladder.f1-g2.lenrabi",
+  "group": "ladder.*.lenrabi",
+  "family": "LengthRabiGeneralF0g1",
+  "code": "c6vc4.2",
+  "started": "2026-12-12 14:44",
+  "autocal_ok": true,
+  "new_ok": true,
+  "autocal_reason": "",
+  "new_reason": "",
+  "autocal_value": 0.3673484001565188,
+  "new_value": 0.3673484001565188,
   "agree": true
  },
  {
@@ -1636,6 +1818,34 @@
   "autocal_value": 1236.4176647878794,
   "new_value": 1236.4176978224934,
   "agree": false
+ },
+ {
+  "node": "autocal.ladder.f1-g2.lenrabi",
+  "group": "ladder.*.lenrabi",
+  "family": "LengthRabiGeneralF0g1",
+  "code": "ct9s4",
+  "started": "2026-12-12 15:15",
+  "autocal_ok": true,
+  "new_ok": true,
+  "autocal_reason": "",
+  "new_reason": "",
+  "autocal_value": 0.37703596744240925,
+  "new_value": 0.37703596744240925,
+  "agree": true
+ },
+ {
+  "node": "autocal.ladder.f1-g2.lenrabi_final",
+  "group": "ladder.*.lenrabi_final",
+  "family": "LengthRabiGeneralF0g1",
+  "code": "cw4h2.2",
+  "started": "2026-12-12 15:35",
+  "autocal_ok": true,
+  "new_ok": true,
+  "autocal_reason": "",
+  "new_reason": "",
+  "autocal_value": 0.37794820119412303,
+  "new_value": 0.37794820119412303,
+  "agree": true
  },
  {
   "node": "autocal.readout.single_shot",
@@ -2338,6 +2548,34 @@
   "agree": true
  },
  {
+  "node": "autocal.ladder.f0-g1.lenrabi",
+  "group": "ladder.*.lenrabi",
+  "family": "LengthRabiGeneralF0g1",
+  "code": "cq29e.13",
+  "started": "2026-12-13 11:45",
+  "autocal_ok": true,
+  "new_ok": true,
+  "autocal_reason": "",
+  "new_reason": "",
+  "autocal_value": 0.5189260422264567,
+  "new_value": 0.5189260422264567,
+  "agree": true
+ },
+ {
+  "node": "autocal.ladder.f0-g1.lenrabi_final",
+  "group": "ladder.*.lenrabi_final",
+  "family": "LengthRabiGeneralF0g1",
+  "code": "c54mm.3",
+  "started": "2026-12-13 12:00",
+  "autocal_ok": true,
+  "new_ok": true,
+  "autocal_reason": "",
+  "new_reason": "",
+  "autocal_value": 0.5373341836363348,
+  "new_value": 0.5373341836363348,
+  "agree": true
+ },
+ {
   "node": "autocal.ladder.g1-e1.ramsey",
   "group": "ladder.*.ramsey",
   "family": "Ramsey",
@@ -2391,6 +2629,34 @@
   "new_reason": "",
   "autocal_value": 5671.0,
   "new_value": 5671.404851830388,
+  "agree": true
+ },
+ {
+  "node": "autocal.ladder.f1-g2.lenrabi",
+  "group": "ladder.*.lenrabi",
+  "family": "LengthRabiGeneralF0g1",
+  "code": "c3tf8.2",
+  "started": "2026-12-13 12:08",
+  "autocal_ok": true,
+  "new_ok": true,
+  "autocal_reason": "",
+  "new_reason": "",
+  "autocal_value": 0.3472352236248888,
+  "new_value": 0.3472352236248888,
+  "agree": true
+ },
+ {
+  "node": "autocal.ladder.f1-g2.lenrabi_final",
+  "group": "ladder.*.lenrabi_final",
+  "family": "LengthRabiGeneralF0g1",
+  "code": "c3tf8.8",
+  "started": "2026-12-13 12:31",
+  "autocal_ok": true,
+  "new_ok": true,
+  "autocal_reason": "",
+  "new_reason": "",
+  "autocal_value": 0.3730886737896426,
+  "new_value": 0.3730886737896426,
   "agree": true
  },
  {
@@ -2560,5 +2826,19 @@
   "autocal_value": 878.7889104020924,
   "new_value": 878.6689381552667,
   "agree": false
+ },
+ {
+  "node": "autocal.storage.M1-S4.spec",
+  "group": "storage.*.spec",
+  "family": "PulseProbeSpectroscopy",
+  "code": "c4894.2",
+  "started": "2026-12-13 22:48",
+  "autocal_ok": true,
+  "new_ok": true,
+  "autocal_reason": "",
+  "new_reason": "",
+  "autocal_value": 878.6604279519455,
+  "new_value": 878.6604257434699,
+  "agree": true
  }
 ]

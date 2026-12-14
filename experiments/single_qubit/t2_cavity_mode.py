@@ -39,29 +39,8 @@ from experiments.MM_base import MM_base, MMAveragerProgram, MMRAveragerProgram, 
 from experiments.trust import TrustRule
 from fitting.fit_display_classes import RamseyFitting
 from fitting.quality import result_scalars
+from fitting.ramsey import fit_fringe, fit_phase_fringe, fringe
 from fitting.decaysin_analysis import h5_safe_data
-
-
-def fringe(phase_deg, offset, amp, phase0_deg):
-    """offset + amp * cos(phase - phase0), phases in degrees."""
-    return offset + amp * np.cos(np.radians(np.asarray(phase_deg, float) - phase0_deg))
-
-
-def fit_fringe(phase_deg, y):
-    """Linear least squares of y = B + C cos(phase) + S sin(phase): amplitude A = hypot(C, S) and phase0 =
-    atan2(S, C), with errors from the residual variance. Returns the data keys of a sweep='phase' analysis."""
-    ph, y = np.radians(np.asarray(phase_deg, float)), np.asarray(y, float)
-    X = np.column_stack([np.ones_like(ph), np.cos(ph), np.sin(ph)])
-    beta, *_ = np.linalg.lstsq(X, y, rcond=None)
-    b, c, s = beta
-    resid = y - X @ beta
-    cov = np.sum(resid ** 2) / max(len(y) - 3, 1) * np.linalg.inv(X.T @ X)
-    amp = float(np.hypot(c, s))
-    amp_err = float(np.sqrt(c ** 2 * cov[1, 1] + s ** 2 * cov[2, 2] + 2 * c * s * cov[1, 2]) / amp) if amp > 0 else np.nan
-    phase_err = float(np.degrees(np.sqrt(s ** 2 * cov[1, 1] + c ** 2 * cov[2, 2] - 2 * c * s * cov[1, 2]) / amp ** 2)) if amp > 0 else np.nan
-    phase0 = float(np.degrees(np.arctan2(s, c)))
-    return dict(fit_avgi=np.array([b, amp, phase0]), fringe_amp=amp, fringe_amp_err=amp_err, fringe_phase_deg=phase0,
-                fringe_phase_err_deg=phase_err, fringe_offset=float(b))
 
 
 class CavityModeRamseyProgram(MMRAveragerProgram):
@@ -525,7 +504,9 @@ class CavityModeRamseyExperiment(TrustRule, Experiment):
             return data
         if self.cfg.expt.get('sweep', 'wait') == 'phase':
             data.update(fit_fringe(data['xpts'], data['avgi']))
-            self.trust_result = dict(ok=False, reason="sweep='phase': no trust rule for the phase fringe yet")
+            # trust (labdev ok): the rule of fitting.ramsey.fit_phase_fringe on the I channel
+            self.trust_result = fit_phase_fringe(data['xpts'], data['avgi'])
+            data.update(result_scalars(self.trust_result, 'ramsey_'))
             return data
         analysis = RamseyFitting(data, config=self._fitting_cfg())
         analysis.analyze(fitparams=fitparams)
