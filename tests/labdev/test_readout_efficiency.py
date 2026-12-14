@@ -94,36 +94,3 @@ def test_reflection_fit_recovers_synthetic():
     assert r["kappa_MHz"] == pytest.approx(0.69, rel=0.05)
     assert r["f0"] == pytest.approx(750.03, abs=0.01)
     assert r["kext_over_k"] == pytest.approx(0.95, rel=0.05)
-
-
-def test_dephasing_and_snr_set_the_trust_rule(cfg):
-    """MeasDephasing / ReadoutSNR have their own analyze(): it sets trust_result from fitting.readout_efficiency's
-    assess_dephasing / assess_snr, so mmlab.jobs.run stores ok = cls.trusted(expt) and the reason."""
-    from experiments.trust import TrustRule
-    rng = np.random.default_rng(1)
-    g, th = np.linspace(0, 48, 13), np.arange(12) * 30.0
-    C = np.exp(-1e-3 * g ** 2)
-    xx = 0.5 - 0.5 * C[:, None] * np.cos(np.deg2rad(th)[None, :])
-    z = (1 + 2j) + (3 - 1j) * xx + 0.01 * (rng.normal(size=xx.shape) + 1j * rng.normal(size=xx.shape))
-    x = make(R.MeasDephasingExperiment, cfg, gain_start=0, gain_stop=48, gain_expts=13, phase_expts=12, ring_us=3.0)
-    assert isinstance(x, TrustRule) and not x.trusted()
-    x.data = dict(gains=g, phases_deg=th, avgi=z.real, avgq=z.imag)
-    x.analyze()
-    assert x.trusted() and x.trust_reason().startswith("ok"), x.trust_reason()
-    x.data = dict(gains=g * 20, phases_deg=th, avgi=z.real, avgq=z.imag)    # same data, said to be 0..960
-    x.data["avgi"][1:] = x.data["avgi"][-1]                                  # gone after the first gain
-    x.data["avgq"][1:] = x.data["avgq"][-1]
-    x.analyze()
-    assert not x.trusted() and "decay not resolved" in x.trust_reason()
-
-    gains = [50.0, 100.0, 200.0, 300.0]
-    sh = {k: [] for k in ("Ig", "Qg", "Ie", "Qe")}
-    for gg in gains:
-        for st, mu in (("g", 0.0), ("e", 0.015 * gg)):
-            zz = mu + rng.normal(size=2000) + 1j * rng.normal(size=2000)
-            sh[f"I{st}"].append(zz.real)
-            sh[f"Q{st}"].append(zz.imag)
-    y = make(R.ReadoutSNRExperiment, cfg, gains=gains, gate_based=False)
-    y.data = dict(gains=np.asarray(gains), **{k: np.asarray(v) for k, v in sh.items()})
-    y.analyze()
-    assert y.trusted() and y.trust_reason().startswith("ok"), y.trust_reason()

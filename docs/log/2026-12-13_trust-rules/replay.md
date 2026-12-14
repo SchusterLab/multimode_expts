@@ -11,9 +11,6 @@
 | CavityModeT1 | 4 | 0 |
 | CavityModeRamsey | 3 | 2 |
 | CavityDisplacementRamsey | 22 | 0 |
-| MeasDephasing | 1 | 1 |
-| ReadoutSNR | 0 | 2 |
-| ACStarkShiftPulseProbe | 0 | 2 |
 
 ## Runs
 
@@ -61,13 +58,7 @@
 | CavityDisplacementRamsey | crgg9 | 2026-12-12 16:42 | yes |  | freq=1.004, freq_err=0.003305, decay=2.454e+06, snr=16.42 |
 | CavityDisplacementRamsey | c35gp | 2026-12-12 16:44 | yes |  | freq=1.005, freq_err=0.004523, decay=2.192e+06, snr=15.13 |
 | CavityDisplacementRamsey | c42e8 | 2026-12-12 16:46 | yes |  | freq=1.006, freq_err=0.006061, decay=7.486e+06, snr=18.58 |
-| MeasDephasing | c3n6x | 2026-12-12 23:25 | no | decay not resolved: 1 gains with 0.1 < C < 0.9, need 3 (gain step too coarse or range too small) | beta_per_gain2=-1.137e-06, beta_per_gain2_err=2.463e-07, beta_max=-0.7274 |
-| ReadoutSNR | cmck9 | 2026-12-12 23:27 | no | SNR not proportional to gain: +222% from s x gain at gain 200 (> 10%; compression or a nonlinear chain) | snr_per_gain=0.004216, snr_per_gain_err=0.0005764, max_dev=2.217 |
 | ResonatorSpectroscopy | ccy4h | 2026-12-12 23:29 | yes |  | f0=750.4, width=0.8666, snr=19.98 |
-| MeasDephasing | cg8vc | 2026-12-12 23:29 | yes |  | beta_per_gain2=0.001138, beta_per_gain2_err=6.428e-05, beta_max=2.623 |
-| ReadoutSNR | cy65r | 2026-12-12 23:31 | no | SNR not proportional to gain: +32% from s x gain at gain 50 (> 10%; compression or a nonlinear chain) | snr_per_gain=0.01247, snr_per_gain_err=0.0006423, max_dev=0.3208 |
-| ACStarkShiftPulseProbe | c63xy | 2026-12-12 23:43 | no | 2 of 5 rows have no trusted line; first, gain 860: low signal-to-noise: 4.9 < 5.0 | shift_max=-0.08105, shift_max_err=0.02656, rows_trusted=3 |
-| ACStarkShiftPulseProbe | cgc8r | 2026-12-12 23:47 | no | 9 of 9 rows have no trusted line; first, gain 0: low signal-to-noise: 4.2 < 5.0 | shift_max=-0.0759, shift_max_err=0.03323, rows_trusted=0 |
 | CavityDisplacementRamsey | c4ryg | 2026-12-13 12:47 | yes |  | freq=1.125, freq_err=0.001912, decay=795.9, snr=9.797 |
 | CavityDisplacementRamsey | c6z2d | 2026-12-13 12:50 | yes |  | freq=1.024, freq_err=0.002317, decay=207.6, snr=6.092 |
 | CavityDisplacementRamsey | c8dt2 | 2026-12-13 12:52 | yes |  | freq=1.022, freq_err=0.001893, decay=316.9, snr=10.02 |

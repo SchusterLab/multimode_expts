@@ -228,28 +228,3 @@ def fit_resonator(f, amps, *, fitparams=None, drop_ends=True, min_snr=5.0, margi
         out["reason"] = first_failure(feats[1:])
     out["ok"] = not out["reason"]
     return out
-
-
-def fit_stark_rows(f, gains, rows, **kw):
-    """AC Stark shift map (``ACStarkShiftPulseProbeExperiment``: qubit spectroscopy rows at each pump gain): the
-    Lorentzian rule of ``fit_lorentzian`` on every row (kw go to it). ok needs every row ok: the map is then a set of
-    resolved line centres. No model of the shift against gain is assumed (a dispersive pump gives shift ~ gain^2 only
-    while the drive is linear; the 12-12 runs c63xy / cgc8r level off above gain 860). Returns a flat dict: ok,
-    reason, rule, f0_gain0 (the row at the lowest |gain|), shift_max (f0 at the highest |gain| - f0_gain0) and
-    shift_max_err, rows_trusted, n_rows, and the per-row arrays f0, f0_err, width (key _rows: the row results)."""
-    rule = "AC Stark rows (Lorentzian each)"
-    g = np.asarray(gains, float)
-    z = np.asarray(rows, float)
-    if z.ndim != 2 or z.shape[0] != g.size or g.size < 2:
-        return dict(ok=False, reason=f"rows {z.shape} do not match {g.size} gains", rule=rule, f0_gain0=NAN,
-                    shift_max=NAN, shift_max_err=NAN, rows_trusted=0.0, n_rows=float(g.size))
-    res = [fit_lorentzian(f, row, **kw) for row in z]
-    f0 = np.array([r["f0"] for r in res])
-    f0e = np.array([r["f0_err"] for r in res])
-    i0, i1 = int(np.argmin(np.abs(g))), int(np.argmax(np.abs(g)))
-    bad = [(gg, r["reason"]) for gg, r in zip(g, res) if not r["ok"]]
-    reason = (f"{len(bad)} of {g.size} rows have no trusted line; first, gain {bad[0][0]:g}: {bad[0][1]}"
-              if bad else "")
-    return dict(ok=not bad, reason=reason, rule=rule, f0_gain0=float(f0[i0]), shift_max=float(f0[i1] - f0[i0]),
-                shift_max_err=float(np.hypot(f0e[i0], f0e[i1])), rows_trusted=float(g.size - len(bad)),
-                n_rows=float(g.size), f0=f0, f0_err=f0e, width=np.array([r["width"] for r in res]), _rows=res)

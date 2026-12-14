@@ -23,8 +23,7 @@ import numpy as np
 
 EXPERIMENTS = ("Histogram", "AmplitudeRabi", "Ramsey", "CavityModeRamsey", "T1", "CavityModeT1",
                "ResonatorSpectroscopy", "PulseProbeSpectroscopy", "PulseProbeF0g1Spectroscopy",
-               "CavityDisplacementRamsey", "LengthRabiGeneralF0g1", "MeasDephasing", "ReadoutSNR",
-               "ACStarkShiftPulseProbe", "ReadoutLinearity")
+               "CavityDisplacementRamsey", "LengthRabiGeneralF0g1")
 DEFAULT = Path(__file__).resolve().parent.parent / ".trust_cache"
 
 

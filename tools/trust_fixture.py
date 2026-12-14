@@ -30,10 +30,8 @@ AUTOCAL_FIXTURE = ROOT / "tests" / "data" / "trust_rules" / "autocal_runs.json"
 AUTOCAL_CODES = ("cy5qj.4", "c7xwr", "c7xwr.2", "c4894", "c4cxy", "cmfj3", "cv4th", "ch9vv.2", "cty3y.2", "cgr6j",
                  "c9ced", "c6azd.2", "c6azd.13", "c3tf8.8")
 HISTOGRAMS = ("c9nqv", "cw4cb")
-# 2D families: the arrays their estimator reads (ReadoutSNR: the per-gain SNR the run stored, not the shots, which are
-# 100 000 numbers; the test applies fitting.readout_efficiency.snr_line + assess_snr to it)
-ARRAYS = {"MeasDephasing": ("gains", "phases_deg", "avgi", "avgq"), "ReadoutSNR": ("gains", "snr"),
-          "ACStarkShiftPulseProbe": ("freqpts", "gainpts", "avgi")}          # the lowest and the highest fidelity of the clean histograms
+RULED = ("Histogram", "AmplitudeRabi", "Ramsey", "CavityModeRamsey", "T1", "CavityModeT1", "ResonatorSpectroscopy",
+         "PulseProbeSpectroscopy", "PulseProbeF0g1Spectroscopy", "CavityDisplacementRamsey", "LengthRabiGeneralF0g1")          # the lowest and the highest fidelity of the clean histograms
 EXPT_KEYS = ("ramsey_freq", "echoes", "readout", "fock", "sweep", "mode", "storage_mode_idx", "disp_gain")
 
 
@@ -50,18 +48,15 @@ def build(cache=CACHE, path=FIXTURE, codes=None):
         if m.get("data_mismatch"):
             continue
         ex = m["experiment"]
-        if codes is not None and m["code"] not in codes:
+        if ex not in RULED:      # a family in an older cache that has no rule now
             continue
-        if ex in ("ReadoutLinearity", "ReadoutTrace"):      # diagnostics: no rule, nothing to pin
+        if codes is not None and m["code"] not in codes:
             continue
         if codes is None and ex == "Histogram" and m["code"] not in HISTOGRAMS:
             continue
         with np.load(cache / f"{m['code']}.npz") as z:
             if ex == "Histogram":
                 arrays = {k: _round(z[k]) for k in ("Ig_rot", "Qg_rot", "Ie_rot", "Qe_rot")}
-            elif ex in ARRAYS:
-                arrays = {k: _round(z[k]) for k in ARRAYS[ex]}
-                arrays["_shape"] = {k: list(np.shape(z[k])) for k in ARRAYS[ex]}
             else:
                 keys = ("xpts", "amps") if ex == "ResonatorSpectroscopy" else ("xpts", "avgi")
                 arrays = {k: _round(z[k]) for k in keys}

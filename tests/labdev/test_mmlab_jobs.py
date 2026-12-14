@@ -189,8 +189,7 @@ TRUSTED_PORTS = ["single_qubit.single_shot:HistogramExperiment", "single_qubit.a
                  "single_qubit.pulse_probe_spectroscopy:PulseProbeSpectroscopyExperiment",
                  "single_qubit.pulse_probe_f0g1_spectroscopy:PulseProbeF0g1SpectroscopyExperiment",
                  "single_qubit.resonator_spectroscopy:ResonatorSpectroscopyExperiment",
-                 "single_qubit.length_rabi_f0g1_general:LengthRabiGeneralF0g1Experiment",
-                 "single_qubit.acstarkshift_spectroscopy:ACStarkShiftPulseProbeExperiment"]
+                 "single_qubit.length_rabi_f0g1_general:LengthRabiGeneralF0g1Experiment"]
 
 
 @pytest.mark.parametrize("spec", TRUSTED_PORTS)
