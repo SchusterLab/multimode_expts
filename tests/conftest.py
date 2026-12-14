@@ -115,6 +115,19 @@ def station():
     st.cleanup()
 
 
+def _qick_has_tproc_v2() -> bool:
+    """tests/labdev ports run on qick 0.2.450 (tProc v2). The repo env usually has ../qick at v1 (0.2.291)."""
+    try:
+        from qick.asm_v2 import WriteLabel  # noqa: F401  (first v2 name that mmlab needs and v1 lacks)
+    except ImportError:
+        return False
+    return True
+
+
+# In the repo env, skip tests/labdev; run it with `uv run tools/test_labdev.py` (the engine's env).
+collect_ignore = [] if _qick_has_tproc_v2() else ["labdev"]
+
+
 def _needs_absent_data(excinfo) -> bool:
     """The test stopped on a data file (DataPathError, also when a subprocess printed it) and no data root is mounted."""
     error = excinfo.value
