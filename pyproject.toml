@@ -124,3 +124,6 @@ executionEnvironments = [
 
 [tool.pytest.ini_options]
 markers = ["slow: over about 5 s (the full 140-file N=3 sector, or a slow fit); skip with -m \"not slow\""]
+# measurement notebooks are scripts, not tests: a name like *_test.py made pytest import one, and it called the job
+# server at import (20261210_pulse_sigma_test.py). pytest's defaults, plus that folder.
+norecursedirs = ["*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}", "measurement_notebooks"]
