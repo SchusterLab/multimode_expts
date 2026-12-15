@@ -113,3 +113,54 @@ def station():
     st = MockStation()
     yield st
     st.cleanup()
+
+
+def _qick_has_tproc_v2() -> bool:
+    """tests/labdev ports run on qick 0.2.450 (tProc v2). The repo env usually has ../qick at v1 (0.2.291)."""
+    try:
+        # WriteLabel: the first v2 name that mmlab needs and v1 lacks.
+        from qick.asm_v2 import WriteLabel  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+# In the repo env, skip tests/labdev; run it with `uv run tools/test_labdev.py` (the engine's env).
+collect_ignore = [] if _qick_has_tproc_v2() else ["labdev"]
+
+
+def _needs_absent_data(excinfo) -> bool:
+    """The test stopped on a data file (DataPathError, also when a subprocess printed it) and no data root is mounted."""
+    error = excinfo.value
+    if type(error).__name__ != "DataPathError" and "DataPathError: " not in str(error):
+        return False
+    from experiments.data_paths import mounted_roots
+    # A root that holds only mock_data is not data: tests made C:/experiments/mock_data on other Windows machines.
+    return not [root for root in mounted_roots() if {p.name for p in root.iterdir()} - {"mock_data"}]
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    """Tests on real data files skip on a machine with none of the data roots (MULTIMODE_DATA_ROOTS in .env, else
+    C:/experiments) mounted. Where a root is mounted, a missing file stays a failure."""
+    report = yield
+    if report.failed and call.excinfo is not None and _needs_absent_data(call.excinfo):
+        report.outcome = "skipped"
+        report.longrepr = (str(item.path), item.location[1] or 0,
+                           "Skipped: needs data files, and no data root is mounted (MULTIMODE_DATA_ROOTS in .env)")
+    return report
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _mock_data_per_xdist_worker():
+    """Under pytest-xdist (`-n 8`), one mock-data folder per worker: mock jobs are numbered per process, so workers
+    sharing .tmp/mock_data/<date>_experiment/data would open the same HDF5 file."""
+    worker = os.environ.get("PYTEST_XDIST_WORKER")
+    if not worker:
+        yield
+        return
+    from experiments import station
+    default = station.MOCK_DATA_ROOT
+    station.MOCK_DATA_ROOT = default / worker
+    yield
+    station.MOCK_DATA_ROOT = default

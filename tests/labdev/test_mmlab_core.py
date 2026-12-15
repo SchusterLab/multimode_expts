@@ -1,5 +1,5 @@
 """mmlab core: the v1 -> v2 translation, the v2 base program and the first port, offline (qick 0.2.450, the BF5 v2
-image description, MockQickSocV2). `uv run pytest tests/labdev`."""
+image description, MockQickSocV2). `uv run tools/test_labdev.py` (not the repo env: it has qick v1)."""
 from __future__ import annotations
 
 import json

@@ -28,3 +28,12 @@ not belong in the suite.
 - **Pre/post-processor hooks stay in the notebook** and stay short. Test them where
   they are (the mock dry run), not as copies in a test file. Put guards where they
   write, not in each hook.
+
+## Running (2026-12-13)
+
+Commands: `AGENTS.md`, "Commands". The rules that keep "the suite is green" meaningful:
+
+- **Green is the baseline.** A test that fails on a clean checkout is fixed, deleted (it tests dead code), or marked `xfail(strict=True, reason=...)` naming the decision it waits for. Strict, so it fails when the code catches up and the mark must go.
+- **Data files.** Tests on real data (`locate`, `resolve_job_paths`) skip when no data root is mounted; `tests/conftest.py` turns their `DataPathError` into a skip. Where a root is mounted, a missing file is a failure.
+- **Two envs.** `tests/labdev` runs in the engine's env (`uv run tools/test_labdev.py`, qick 0.2.450); the repo env (qick v1) skips it.
+- **Parallel.** `-n 8` (pytest-xdist) gives each worker its own `.tmp/mock_data/<worker>`. A test that writes elsewhere must use `tmp_path`.

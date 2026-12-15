@@ -18,6 +18,20 @@ the start of every session.
   replaced, say so on that line and name the successor. Keep specs to the design; put
   progress and handoff notes in the log.
 
+## Commands (Windows and macOS; times on the Alienware)
+
+| What | Command |
+| --- | --- |
+| New worktree | `uv run tools/new_worktree.py <owner> <topic>`: `../mm-labdev-<owner>-<topic>` on a new branch `labdev-<owner>/<topic>` from `origin/labdev`, then `uv sync` (20 s with a warm uv cache). It must sit beside `../qick`. |
+| Sync | `uv sync` (15 s warm; a cold cache takes minutes: run it in the background) |
+| All tests | `uv run pytest -n 8` (80 s; one process: 4 to 5 min). One area: `uv run pytest tests/test_x.py` |
+| labdev tests | `uv run tools/test_labdev.py` (70 s): `tests/labdev` in the engine's env (qick 0.2.450 + labdev from `../qubit-measurement`). The repo env skips that folder, since it has qick v1. |
+| Type check | `uv run basedpyright <files>` (whole repo 60 s, baseline 11080 errors: check the files you changed) |
+| Lint | `uv run ruff check <files>` (whole repo: about 6500 old findings, mostly notebooks: check the files you changed) |
+| labdev client | Not in this env. `labdev <cmd>` where the machine has a wrapper, else `PYTHONPATH=<qubit-measurement> <its venv's python> -P -m labdev.cli <cmd>`. `labdev` with no command prints the help; `--help` does not work over HTTP. |
+
+Tests on real data files skip when no data root is mounted (`MULTIMODE_DATA_ROOTS` in `.env`). A red test is a real failure: fix it, or mark it `xfail(strict=True, reason=...)` with the decision it waits for. Agents' shell commands stop after 2 minutes: run longer ones in the background.
+
 ## Python setup
 
 - **Always `uv run python`, not bare `python`/`python3`.** The repo has its own uv venv

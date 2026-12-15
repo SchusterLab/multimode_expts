@@ -9,6 +9,7 @@ env that has the repo on disk + numpy.
 """
 
 import inspect
+import os
 from pathlib import Path
 
 import numpy as np
@@ -353,11 +354,17 @@ def test_mock_root_off_prod_is_repo_tmp(tmp_path, monkeypatch):
 def test_mock_root_default_is_git_ignored_repo_tmp():
     import experiments.station as s
     repo = Path(s.__file__).resolve().parent.parent
-    assert s.MOCK_DATA_ROOT == repo / ".tmp" / "mock_data"
+    worker = os.environ.get("PYTEST_XDIST_WORKER")  # tests/conftest.py gives each xdist worker its own folder
+    assert s.MOCK_DATA_ROOT == repo / ".tmp" / "mock_data" / (worker or "")
     assert s.MOCK_DATA_ROOT.is_absolute()
 
 
 def test_mock_root_on_prod_is_experiments_mock_data(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)  # off Windows, C:/... is created in here
+    monkeypatch.chdir(tmp_path)
+    # Record the folders instead of making them: a real C:/experiments on another Windows machine looks like a
+    # mounted data root (experiments/data_paths.py), and tests on real data then fail instead of skipping.
+    made = []
+    monkeypatch.setattr(Path, "mkdir", lambda self, *args, **kwargs: made.append(self))
     station = _mock_output_paths(monkeypatch, prod=True)
     assert station.output_root == Path("C:/experiments/mock_data")
+    assert Path("C:/experiments/mock_data/260101_mock/data") in made
