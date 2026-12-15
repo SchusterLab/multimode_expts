@@ -8,9 +8,7 @@ import lmfit
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy.fft import rfft, rfftfreq
-from scipy.ndimage import gaussian_filter1d
-from scipy.optimize import curve_fit, least_squares
-from scipy.signal import find_peaks
+from scipy.optimize import least_squares
 
 import fitting.fitting as fitter
 from fitting.decaysin_analysis import (
@@ -18,6 +16,8 @@ from fitting.decaysin_analysis import (
     plot_envelope_overlay,
 )
 from fitting.fit_utils import guess_sinusoidal_params, guess_decaysin_params
+from fitting.rabi import fit_amplitude_rabi
+from fitting.ramsey import fit_ramsey
 
 # Note: experiments.MM_base is imported function-locally in bin_ss_data and
 # filter_shots_per_point — a top-level import would be circular because
@@ -508,7 +508,7 @@ class RamseyFitting(GeneralFitting):
         self.results = {}
 
     def analyze(self, data=None, fit=True, fitparams=None,
-                use_x0=False, gauss_ssr_margin=0.05, **kwargs):
+                use_x0=False, gauss_ssr_margin=0.05, estimator_kw=None, **kwargs):
         '''
         Fits both exp- and Gaussian-envelope decaying sinusoids and picks
         the lower-SSR model with a ``gauss_ssr_margin`` safety threshold.
@@ -527,7 +527,7 @@ class RamseyFitting(GeneralFitting):
                 print(data['xpts'][:5])
             else:
                 print('No echoes in the data')
-        except KeyError:
+        except (KeyError, AttributeError):      # AttrDict raises AttributeError for a missing key
             print('No echoes in the data')
 
         start_idx = None
@@ -541,28 +541,29 @@ class RamseyFitting(GeneralFitting):
         if not fit:
             return data
 
+        # one fit per channel and its trust rule: fitting.ramsey.fit_ramsey (exp and Gaussian envelopes, the
+        # winner by SSR); self.estimates[ch] keeps its result dict. estimator_kw: trust-rule options of fit_ramsey
+        # (snr_noise, min_snr, band, ...); they do not change the fit.
+        self.estimates = {}
         for ch in ('avgi', 'avgq'):
-            if fitparams is None:
-                amp, freq, phase, decay, offset = guess_decaysin_params(
-                    xpts, data[ch])
-                fp = [amp, freq, phase, decay, offset]
-                if use_x0:
-                    fp.append(None)  # let the fitter pick x0 from xdata[0]
-            else:
-                fp = fitparams
-            r = fit_decaysin_with_envelope_selection(
-                xpts, data[ch], fitparams=fp, use_x0=use_x0,
-                gauss_ssr_margin=gauss_ssr_margin)
-            data[f'fit_{ch}']           = r['p']
-            data[f'fit_err_{ch}']       = r['cov']
-            data[f'fit_{ch}_exp']       = r['p_exp']
-            data[f'fit_{ch}_gauss']     = r['p_gauss']
-            data[f'fit_err_{ch}_exp']   = r['cov_exp']
-            data[f'fit_err_{ch}_gauss'] = r['cov_gauss']
-            data[f'fit_ssr_{ch}_exp']   = r['ssr_exp']
-            data[f'fit_ssr_{ch}_gauss'] = r['ssr_gauss']
-            data[f'fit_envelope_{ch}']  = r['envelope']
-            p = r['p']
+            r = fit_ramsey(xpts, data[ch], self.cfg.expt.ramsey_freq, fitparams=fitparams, use_x0=use_x0,
+                           gauss_ssr_margin=gauss_ssr_margin, **(estimator_kw or {}))
+            self.estimates[ch] = r
+            f = r['_fit']
+            if f is None:       # no fit at all (bad input): NaN parameters, no crash
+                f = dict(p=np.full(6, np.nan), cov=np.full((6, 6), np.nan), p_exp=np.full(6, np.nan),
+                         p_gauss=np.full(6, np.nan), cov_exp=np.full((6, 6), np.nan),
+                         cov_gauss=np.full((6, 6), np.nan), ssr_exp=np.inf, ssr_gauss=np.inf, envelope='exp')
+            data[f'fit_{ch}']           = f['p']
+            data[f'fit_err_{ch}']       = f['cov']
+            data[f'fit_{ch}_exp']       = f['p_exp']
+            data[f'fit_{ch}_gauss']     = f['p_gauss']
+            data[f'fit_err_{ch}_exp']   = f['cov_exp']
+            data[f'fit_err_{ch}_gauss'] = f['cov_gauss']
+            data[f'fit_ssr_{ch}_exp']   = f['ssr_exp']
+            data[f'fit_ssr_{ch}_gauss'] = f['ssr_gauss']
+            data[f'fit_envelope_{ch}']  = f['envelope']
+            p = f['p']
             if isinstance(p, (list, np.ndarray)):
                 data[f'f_adjust_ramsey_{ch}'] = sorted(
                     (self.cfg.expt.ramsey_freq - p[1],
@@ -667,438 +668,13 @@ class RamseyFitting(GeneralFitting):
         plt.show()
 
         # Save only when explicitly requested (save_fig=True), matching
-        # Histogram/AmplitudeRabiFitting/CavityRamseyGainSweepFitting. save_plot
+        # Histogram/AmplitudeRabiFitting. save_plot
         # raises a clear error if save_fig=True but no station was provided.
         if save_fig:
             filename = title_str.replace(' ', '_').replace(':', '') + '.png'
             self.save_plot(fig, filename=filename)
 
         
-
-
-class CavityRamseyGainSweepFitting(RamseyFitting):
-
-    def __init__(self, data, readout_per_round=None, threshold=None, config=None, fitparams=None):
-        super().__init__(data, readout_per_round, threshold, config)
-        self.fitparams = fitparams
-        self.results = {}
-
-    def analyze(self, data=None, fit=True, fitparams=None, **kwargs):
-                # --- Model
-        # def small_angle_approx_P0(t, args): 
-        #     return np.exp(-2 * np.abs(args['alpha'])**2 * (1 - np.cos(args['omega'] * (t + args['t0']))))
-
-        # # --- Residual function
-        # def residual(params, t, ydata, alpha):
-        #     omega, t0 = params
-        #     args = {'alpha': alpha, 'omega': omega, 't0': t0}
-        #     return small_angle_approx_P0(t, args) - ydata
-
-        def linear_model(n, T, t0):
-            return T * n + t0  
-
-        if data is None:
-            data = self.data
-
-        if not fit: return
-
-        # Controls for robustness and debugging
-        debug = kwargs.get('debug', False)
-        track_peaks = kwargs.get('track_peaks', True)
-        guide_window_frac = kwargs.get('guide_window_frac', 0.35)  # fraction of previous spacing
-        release_constraint = kwargs.get('release_constraint', False)
-        
-        if debug:
-            print(f"[analyze] debug=True, track_peaks={track_peaks}, guide_window_frac={guide_window_frac}")
-
-        gain_to_alpha = self.cfg.get('expt', {}).get('gain_to_alpha', self.cfg.device.manipulate.gain_to_alpha[0])
-        x = data['xpts'][0]
-        y = data['gain_list']
-        print('gain_to_alpha', gain_to_alpha)
-        alpha_list = gain_to_alpha * y
-
-        g_z = data['g_avgi']
-        e_z = data['e_avgi']
-        g_norm = np.zeros_like(g_z)
-        e_norm = np.zeros_like(e_z)
-        pop_norms = [g_norm, e_norm]
-        omega_vec = np.zeros((len(g_z), 2))
-        t0_vec = np.zeros((len(g_z), 2))
-        gain_to_plot_e = np.array([])
-        gain_to_plot_g = np.array([])
-        gain_to_plot = [gain_to_plot_e, gain_to_plot_g]
-
-        # Fit omega_e and omega_g versus alpha_list**2
-        x_fit = alpha_list**2
-
-        time_peak_g = []
-        time_peak_e = []
-        time_peaks = [time_peak_g, time_peak_e]
-
-        # Maintain per-pop tracking state across gain slices
-        last_peaks_idx = [None, None]  # [g, e] last detected peak indices
-        last_peak_distance_idx = [None, None]  # mean peak spacing in index units
-        last_T_fit = [np.nan, np.nan]
-        last_t0_fit = [np.nan, np.nan]
-
-        # plot the slices and threshold to debug 
-
-        for i_gain in range(len(y)):
-            for i_pop, data_set in enumerate([g_z, e_z]):
-                ax = None
-                if debug:
-                    fig, ax = plt.subplots(1, 1)
-
-                # distinguish e and g here and play with the peak distance parameter
-                _pop = data_set[i_gain]
-                if i_pop == 0:
-                    _pop_norm = (_pop - np.min(_pop)) / (np.max(_pop) - np.min(_pop))
-                else: 
-                    _pop_norm = (_pop - np.max(_pop)) / (np.min(_pop) - np.max(_pop))
-                pop_norm = pop_norms[i_pop]
-                pop_norm[i_gain] = _pop_norm
-
-                signal_smooth = gaussian_filter1d(pop_norm[i_gain], sigma=1.5)
-                if debug:
-                    ax.plot(x, signal_smooth, label='smoothed')
-                    ax.plot(x, pop_norm[i_gain], label='raw')
-                # Calculate adaptive thresholds
-                peak_height = (np.max(signal_smooth) - np.min(signal_smooth)) * 0.4 + np.min(signal_smooth)
-                peak_prominence = (np.max(signal_smooth) - np.min(signal_smooth)) * 0.2
-                if debug:
-                    ax.axhline(peak_height, color='r', linestyle='--', label='height thr')
-                    ax.axhline(peak_prominence, color='g', linestyle='--', label='prom thr')
-
-                # Use previous spacing as a guide for minimum distance in index units
-                if i_gain == 0 or last_peak_distance_idx[i_pop] is None:
-                    peak_distance = None
-                else:
-                    if release_constraint:
-                        peak_distance = None
-                    else:
-                    # be a bit permissive to allow slow drift
-                        peak_distance = max(1, int(np.round(0.8 * last_peak_distance_idx[i_pop])))
-
-                # Find peaks (unguided)
-                peaks, props = find_peaks(
-                    signal_smooth,
-                    height=peak_height,
-                    prominence=peak_prominence,
-                    distance=peak_distance
-                )
-                # Estimate spacing for next iteration
-                if len(peaks) >= 2:
-                    last_peak_distance_candidate = np.mean(np.diff(peaks))
-                else:
-                    last_peak_distance_candidate = last_peak_distance_idx[i_pop]
-
-                if debug and ax is not None:
-                    ax.plot(x[peaks], signal_smooth[peaks], "x", label='detected')
-
-                # If requested, use previous peaks to guide detection for this slice
-                guided_peaks = None
-                if track_peaks and last_peaks_idx[i_pop] is not None and last_peak_distance_idx[i_pop] is not None:
-                    w = int(max(2, np.round(guide_window_frac * last_peak_distance_idx[i_pop])))
-                    candidates = []
-                    for pidx in last_peaks_idx[i_pop]:
-                        lo = max(0, pidx - w)
-                        hi = min(signal_smooth.size, pidx + w + 1)
-                        if hi > lo:
-                            local = signal_smooth[lo:hi]
-                            off = int(np.argmax(local))
-                            candidates.append(lo + off)
-                    if len(candidates) >= 2:
-                        guided_peaks = np.array(sorted(np.unique(candidates)))
-                        if debug and ax is not None:
-                            ax.plot(x[guided_peaks], signal_smooth[guided_peaks], 'o', mfc='none', label='guided')
-                if debug and ax is not None:
-                    ax.set_title(f"Slice {i_gain} - {'g' if i_pop==0 else 'e'}")
-                    ax.legend(loc='best')
-                    plt.show()
-
-                # Choose peaks to use
-                use_peaks = peaks
-                if len(use_peaks) < 2 and guided_peaks is not None and len(guided_peaks) >= 2:
-                    use_peaks = guided_peaks
-
-                # Update tracking state for next slice
-                if len(use_peaks) >= 2:
-                    last_peaks_idx[i_pop] = use_peaks
-                    last_peak_distance_idx[i_pop] = last_peak_distance_candidate if last_peak_distance_candidate is not None else np.mean(np.diff(use_peaks))
-                # If still no peaks found, keep previous tracking as-is
-
-                if len(use_peaks) >= 2:
-                    n = np.arange(len(use_peaks))
-                    popt, _ = curve_fit(linear_model, n, x[use_peaks])
-                    T_fit, t0_fit = popt
-                    omega_fit = 2 * np.pi / T_fit
-                    last_T_fit[i_pop] = T_fit
-                    last_t0_fit[i_pop] = t0_fit
-                    time_peaks[i_pop].append(x[use_peaks])
-                else:
-                    # Not enough peaks to perform a fit
-                    popt = [np.nan, np.nan]  # or some default/fallback behavior
-                    omega_fit = np.nan
-                    t0_fit = np.nan
-
-                omega_vec[i_gain, i_pop] = omega_fit
-                t0_vec[i_gain, i_pop] = t0_fit
-
-                if not np.isnan(omega_fit):
-                    gain_to_plot[i_pop] = np.append(gain_to_plot[i_pop], y[i_gain])
-
-
-        # Now get the fitted kerr and chi values
-
-        deltaf_e = omega_vec[:, 1] / (2 * np.pi) - self.cfg.expt.ramsey_freq
-        deltaf_g = omega_vec[:, 0] / (2 * np.pi) - self.cfg.expt.ramsey_freq
-
-        # Mask out invalid (NaN/inf) data
-        valid_g = np.isfinite(deltaf_g) & np.isfinite(x_fit)
-        valid_e = np.isfinite(deltaf_e) & np.isfinite(x_fit)
-
-    # Optional per-curve selection of points to fit
-        N = x_fit.size
-        sel_mask_g = np.ones(N, dtype=bool)
-        sel_mask_e = np.ones(N, dtype=bool)
-
-        # Accept boolean masks directly
-        if 'fit_mask_g' in kwargs and kwargs['fit_mask_g'] is not None:
-            m = np.asarray(kwargs['fit_mask_g'])
-            if m.dtype == bool and m.size == N:
-                sel_mask_g = m.copy()
-        if 'fit_mask_e' in kwargs and kwargs['fit_mask_e'] is not None:
-            m = np.asarray(kwargs['fit_mask_e'])
-            if m.dtype == bool and m.size == N:
-                sel_mask_e = m.copy()
-
-        print('kwargs', kwargs)
-
-        # Or accept indices
-        if 'fit_indices_g' in kwargs and kwargs['fit_indices_g'] is not None:
-            idx = np.asarray(kwargs['fit_indices_g'], dtype=int)
-            if idx.size > 0:
-                mask = np.zeros(N, dtype=bool)
-                mask[np.clip(idx, 0, N-1)] = True
-                sel_mask_g = mask
-        if 'fit_indices_e' in kwargs and kwargs['fit_indices_e'] is not None:
-            idx = np.asarray(kwargs['fit_indices_e'], dtype=int)
-            if idx.size > 0:
-                mask = np.zeros(N, dtype=bool)
-                mask[np.clip(idx, 0, N-1)] = True
-                sel_mask_e = mask
-
-        # Or accept ranges in alpha^2 units
-        if 'fit_alpha2_range_g' in kwargs and kwargs['fit_alpha2_range_g'] is not None:
-            lo, hi = kwargs['fit_alpha2_range_g']
-            sel_mask_g &= (x_fit >= lo) & (x_fit <= hi)
-        if 'fit_alpha2_range_e' in kwargs and kwargs['fit_alpha2_range_e'] is not None:
-            lo, hi = kwargs['fit_alpha2_range_e']
-            sel_mask_e &= (x_fit >= lo) & (x_fit <= hi)
-
-        # Initialize fit variables
-        popt_g = [np.nan, np.nan]
-        popt_e = [np.nan, np.nan]
-        Kerr = chi = chi2 = detuning_g = np.nan
-        Kerr_err = chi_err = chi2_err = detuning_g_err = np.nan
-
-        # Fit ground state
-        mask_g = valid_g & sel_mask_g
-        # Warn if excited fit selection is requested but not enabled
-        if (kwargs.get('fit_mask_e') is not None or kwargs.get('fit_indices_e') is not None or kwargs.get('fit_alpha2_range_e') is not None) and not self.cfg.expt.do_g_and_e:
-            print('[analyze] Note: do_g_and_e is False; ignoring excited-state fit selectors.')
-
-        # Report selection summary when debugging
-        if debug:
-            print(f"[analyze] Ground fit candidates: total={N}, valid={np.sum(valid_g)}, selected={np.sum(sel_mask_g)}")
-            if self.cfg.expt.do_g_and_e:
-                print(f"[analyze] Excited fit candidates: total={N}, valid={np.sum(valid_e)}, selected={np.sum(sel_mask_e)}")
-
-        if np.sum(mask_g) >= 2:
-            popt_g, pcov_g = curve_fit(lambda n, T, t0: linear_model(n, T, t0), x_fit[mask_g], deltaf_g[mask_g])
-            detuning_g = popt_g[1]
-            Kerr = -popt_g[0] 
-            perr_g = np.sqrt(np.diag(pcov_g))
-            Kerr_err = perr_g[0] 
-            detuning_g_err = perr_g[1]
-
-            # Fit excited state
-            if self.cfg.expt.do_g_and_e:
-                mask_e = valid_e & sel_mask_e
-                if np.sum(mask_e) >= 2:
-                    popt_e, pcov_e = curve_fit(lambda n, T, t0: linear_model(n, T, t0), x_fit[mask_e], deltaf_e[mask_e])
-                else:
-                    popt_e = [np.nan, np.nan]
-                    pcov_e = np.array([[np.nan, np.nan],[np.nan, np.nan]])
-                perr_e = np.sqrt(np.diag(pcov_e))
-                chi = -(popt_e[1] - detuning_g)
-                chi2 = -0.5 * (popt_e[0] + Kerr)
-                chi_err = np.sqrt(perr_e[1]**2 + detuning_g_err**2)
-                chi2_err = 0.5 * np.sqrt(perr_e[0]**2 + perr_g[0]**2)
-
-        # Store results
-        self.results['omega'] = omega_vec
-        self.results['t0'] = t0_vec
-
-        data['g_omega'] = omega_vec[:, 0]
-        data['g_t0'] = t0_vec[:, 0]
-        data['e_omega'] = omega_vec[:, 1]
-        data['e_t0'] = t0_vec[:, 1]
-        data['g_norm'] = g_norm
-        data['e_norm'] = e_norm
-        data['alpha_list'] = alpha_list
-        data['time_peak_g'] = time_peaks[0]
-        data['time_peak_e'] = time_peaks[1]
-        data['detuning_g'] = detuning_g
-        data['detuning_g_err'] = detuning_g_err
-        data['Kerr'] = Kerr
-        data['Kerr_err'] = Kerr_err
-        if self.cfg.expt.do_g_and_e:
-            data['chi'] = chi
-            data['chi2'] = chi2
-            data['chi_err'] = chi_err
-            data['chi2_err'] = chi2_err
-        data['gain_to_plot_g'] = gain_to_plot[0]
-        data['gain_to_plot_e'] = gain_to_plot[1]
-        # Store masks for optional display/debug
-        data['fit_mask_g'] = (valid_g & sel_mask_g)
-        data['fit_mask_e'] = (valid_e & sel_mask_e)
-        data['fit_used_indices_g'] = np.where(valid_g & sel_mask_g)[0]
-        if self.cfg.expt.do_g_and_e:
-            data['fit_used_indices_e'] = np.where(valid_e & sel_mask_e)[0]
-        else:
-            data['fit_used_indices_e'] = np.array([], dtype=int)
-
-
-    def display(self, data=None, fit=True, vline=None, save_fig=False, title_str='CavityRamseyGainSweep', **kwargs):
-        if data is None: 
-            data = self.data
-
-        x = data['xpts'][0]
-        y = data['gain_list']
-        
-        _legend_loc = kwargs.get('legend_loc', 'center')
-
-        if not self.cfg.expt.do_g_and_e:
-            z = data['g_avgi']
-            fig, ax = plt.subplots(figsize=(8, 6))
-            c = ax.pcolormesh(x, y, z, shading='auto', cmap='viridis')
-            ax.set_title('Cavity Ramsey Gain Sweep')
-            ax.set_xlabel('Wait Time [us]')
-            ax.set_ylabel('Gain')
-            fig.colorbar(c, ax=ax, label='I [a.u.]')
-
-        else:
-            fig, ax = plt.subplots(2, 1, figsize=(8, 8))
-
-            c = ax[0].pcolormesh(x, y, data['g_avgi'], shading='auto', cmap='viridis')
-            ax[0].set_xlabel('Wait Time [us]')
-            ax[0].set_ylabel('Gain for Ground State')
-            fig.colorbar(c, ax=ax[0], label='I [a.u.]')
-            c2 = ax[1].pcolormesh(x, y, data['e_avgi'], shading='auto', cmap='viridis')
-            ax[1].set_xlabel('Wait Time [us]')
-            ax[1].set_ylabel('Gain for Excited State')
-            fig.colorbar(c2, ax=ax[1], label='I [a.u.]')
-
-        if fit:
-            g_omega = data['g_omega']
-            g_t0 = data['g_t0']
-            e_omega = data['e_omega']
-            e_t0 = data['e_t0']
-            g_norm = data['g_norm']
-            e_norm = data['e_norm']
-            alpha_list = data['alpha_list']
-            y_plot_g = data['gain_to_plot_g']
-            y_plot_e = data['gain_to_plot_e']
-            time_peak_g = data['time_peak_g']
-            if self.cfg.expt.do_g_and_e:
-                time_peak_e = data['time_peak_e']
-
-            # add the peaks dots to the plots
-            for i in range(len(y)):
-                if self.cfg.expt.do_g_and_e:
-                    [ax[0].plot(time_peak_g[i][j], y_plot_g[i], 'ro', markerfacecolor='white',
-                        markeredgecolor='black', alpha=0.7) for j in range(len(time_peak_g[i]))]
-                    [ax[1].plot(time_peak_e[i][j], y_plot_e[i], 'ro', markerfacecolor='white',
-                        markeredgecolor='black', alpha=0.7) for j in range(len(time_peak_e[i]))]
-                else:
-                    for peaks_g, yval_g in zip(time_peak_g, y_plot_g):
-                        for t in peaks_g:
-                            ax.plot(t, yval_g, 'ro',
-                                    markerfacecolor='white',
-                                    markeredgecolor='black', 
-                                    alpha=0.7)
-                    # [ax.plot(time_peak_g[i][j], y_plot_g[i], 'ro', markerfacecolor='white',
-                    #     markeredgecolor='black', alpha=0.7) for j in range(len(time_peak_g[i]))]
-            
-            fig4, ax4 = plt.subplots(1, 1, figsize=(5, 5))
-            if self.cfg.expt.do_g_and_e:
-                e_omega = data['e_omega']
-                g_omega = data['g_omega']
-                alpha_list = data['alpha_list']
-                detuning_g = data['detuning_g']
-                Kerr = data['Kerr']
-                chi = data['chi']
-                chi2 = data['chi2']
-                Kerr_err = data['Kerr_err']
-                chi_err = data['chi_err']
-                chi2_err = data['chi2_err']
-                detuning_g_err = data['detuning_g_err']
-                deltaf_e = e_omega/2/np.pi - self.cfg.expt.ramsey_freq
-                deltaf_g = g_omega/2/np.pi - self.cfg.expt.ramsey_freq
-
-                deltaf_g_th = detuning_g - Kerr * alpha_list**2
-                deltaf_e_th = (detuning_g - chi) - 2*alpha_list**2*(chi2 + Kerr/2)
-
-                ax4.plot(alpha_list**2, deltaf_g, 'o', label='|g>')
-                ax4.plot(alpha_list**2, deltaf_e, 'o', label='|e>')
-                ax4.plot(alpha_list**2, deltaf_g_th, '-', color='black')
-                ax4.plot(alpha_list**2, deltaf_e_th, '-', color='black')
-
-
-                print(f'Kerr : {Kerr*1e3:.3f} +/- {Kerr_err*1e3:.3f} kHz')
-                print(f'detuning Ground State: {detuning_g*1e3:.3f} +/- {detuning_g_err*1e3:.3f} kHz')
-                print(f'Chi: {chi*1e3:.3f} +/- {chi_err*1e3:.3f} kHz')
-                print(f'Chi2: {chi2*1e3:.3f} +/- {chi2_err*1e3:.3f} kHz')
-                text = f'$K_c$: {Kerr*1e3:.3f} +/- {Kerr_err*1e3:.3f} kHz\n' \
-                       f'$\\Delta$: {detuning_g*1e3:.3f} +/- {detuning_g_err*1e3:.3f} kHz\n' \
-                       f'$\\chi$: {chi*1e3:.3f} +/- {chi_err*1e3:.3f} kHz\n' \
-                       f'$\\chi_2$: {chi2*1e3:.3f} +/- {chi2_err*1e3:.3f} kHz'
-                ax4.text(0.05, 0.95, text, transform=ax4.transAxes, fontsize=12,
-                         verticalalignment='top', bbox=dict(facecolor='white', alpha=0.5))
-
-            else:
-                omega_vec = data['g_omega']
-                alpha_list = data['alpha_list']
-                Kerr = data['Kerr']
-                detuning_g = data['detuning_g']
-                Kerr_err = data['Kerr_err']
-                detuning_g_err = data['detuning_g_err']
-                deltaf_g = omega_vec/2/np.pi - self.cfg.expt.ramsey_freq
-                ax4.plot(alpha_list**2, deltaf_g, 'o', label='Ground State')
-                # deltaf_g_th = detuning_g - 2*Kerr * alpha_list**2
-                deltaf_g_th = detuning_g - Kerr * alpha_list**2
-                ax4.plot(alpha_list**2, deltaf_g_th, '-', label='Ground State Theory')
-                text = f'$K_c$: {Kerr*1e3:.3f} +/- {Kerr_err*1e3:.3f} kHz\n' \
-                        f'$\\Delta$: {detuning_g*1e3:.3f} +/- {detuning_g_err*1e3:.3f} kHz'
-                print(f'Kerr : {Kerr*1e3:.3f} +/- {Kerr_err*1e3:.3f} kHz')
-                print(f'detuning Ground State: {detuning_g*1e3:.3f} +/- {detuning_g_err*1e3:.3f} kHz')   
-            ax4.text(0.05, 0.95, text, transform=ax4.transAxes, fontsize=12,
-                     verticalalignment='top', bbox=dict(facecolor='white', alpha=0.5))
-
-            ax4.set_xlabel(f'$|\\alpha|^2$')
-            ax4.set_ylabel('frequency [MHz]')
-            ax4.legend(loc=_legend_loc)
-
-            if save_fig:
-                filename = title_str.replace(' ', '_').replace(':', '') + '.png'
-                self.save_plot(fig, filename=filename)
-                filename4 = title_str.replace(' ', '_').replace(':', '') + '_detuning.png'
-                self.save_plot(fig4, filename=filename4)
-
-
-
-
 
 
 class AmplitudeRabiFitting(GeneralFitting):
@@ -1131,7 +707,8 @@ class AmplitudeRabiFitting(GeneralFitting):
 
             Notes
             -----
-            - Fits decaying sine functions to 'avgi', 'avgq', and 'amps' using `fitter.fitdecaysin`.
+            - Fits decaying sine functions to 'avgi', 'avgq', and 'amps' with `fitting.rabi.fit_amplitude_rabi`
+              (fitter.fitdecaysin, plus the trust rule; the result dict of each channel is in self.estimates).
             - Stores fit parameters and their covariance in the data dictionary.
             - Calculates and stores π and π/2 gain values for 'avgi' and 'avgq' using the fit results.
             - Updates `self.results` with all fit and gain results if fitting is performed.
@@ -1140,47 +717,31 @@ class AmplitudeRabiFitting(GeneralFitting):
         if data is None:
             data = self.data
 
-        def get_pi_hpi_gain_from_fit(p):
-            #yscale, freq, phase_deg, decay, y0, x0 = p
-            if p[2] > 180:
-                p[2] = p[2] - 360
-            elif p[2] < -180:
-                p[2] = p[2] + 360
-            if np.abs(p[2] - 90) > np.abs(p[2] + 90):# y intercept is the min
-                pi_gain = (1 / 4 - p[2] / 360) / p[1]
-                hpi_gain = (0 - p[2] / 360) / p[1]
-            else: # y intercept is the max
-                pi_gain = (3 / 4 - p[2] / 360) / p[1]
-                hpi_gain = (1 / 2 - p[2] / 360) / p[1]
-            return int(pi_gain), int(hpi_gain)
-
-
         if fit:
-            xdata = data['xpts']
             if fitparams is None:
                 freq, amp, offset = guess_sinusoidal_params(data['xpts'], data['avgi'])
                 # [amplitude, frequency, phase, decay_time, offset, decay_offset]
-                fitparams=[amp, freq, np.pi, 100000, offset, None]
-            p_avgi, pCov_avgi = fitter.fitdecaysin(data['xpts'][:-1], data["avgi"][:-1], fitparams=fitparams)
-            p_avgq, pCov_avgq = fitter.fitdecaysin(data['xpts'][:-1], data["avgq"][:-1], fitparams=fitparams)
-            p_amps, pCov_amps = fitter.fitdecaysin(data['xpts'][:-1], data["amps"][:-1], fitparams=fitparams)
-            data['fit_avgi'] = p_avgi
-            data['fit_avgq'] = p_avgq
-            data['fit_amps'] = p_amps
-            data['fit_err_avgi'] = pCov_avgi
-            data['fit_err_avgq'] = pCov_avgq
-            data['fit_err_amps'] = pCov_amps
-
-            data['pi_gain_avgi'], data['hpi_gain_avgi'] = get_pi_hpi_gain_from_fit(p_avgi)
-            data['pi_gain_avgq'], data['hpi_gain_avgq'] = get_pi_hpi_gain_from_fit(p_avgq)
+                fitparams = [amp, freq, np.pi, 100000, offset, None]
+            # one fit per channel (last point left out), the pi / pi-2 gains and the trust rule of each:
+            # fitting.rabi.fit_amplitude_rabi; self.estimates[ch] keeps its result dict
+            self.estimates = {ch: fit_amplitude_rabi(data['xpts'], data[ch], fitparams=list(fitparams))
+                              for ch in ('avgi', 'avgq', 'amps')}
+            for ch, r in self.estimates.items():
+                p, cov = r['_p'], r['_cov']
+                data[f'fit_{ch}'] = np.full(6, np.nan) if p is None else p
+                data[f'fit_err_{ch}'] = np.full((6, 6), np.nan) if cov is None else cov
+                if ch != 'amps':
+                    pi, hpi = r['pi_gain'], r['hpi_gain']
+                    data[f'pi_gain_{ch}'] = int(pi) if np.isfinite(pi) else 0
+                    data[f'hpi_gain_{ch}'] = int(hpi) if np.isfinite(hpi) else 0
 
             self.results = {
-                'fit_avgi': p_avgi,
-                'fit_avgq': p_avgq,
-                'fit_amps': p_amps,
-                'fit_err_avgi': pCov_avgi,
-                'fit_err_avgq': pCov_avgq,
-                'fit_err_amps': pCov_amps,
+                'fit_avgi': data['fit_avgi'],
+                'fit_avgq': data['fit_avgq'],
+                'fit_amps': data['fit_amps'],
+                'fit_err_avgi': data['fit_err_avgi'],
+                'fit_err_avgq': data['fit_err_avgq'],
+                'fit_err_amps': data['fit_err_amps'],
                 'pi_gain_avgi': data['pi_gain_avgi'],
                 'hpi_gain_avgi': data['hpi_gain_avgi'],
                 'pi_gain_avgq': data['pi_gain_avgq'],
@@ -1487,7 +1048,7 @@ class Histogram(GeneralFitting):
             plt.subplots_adjust(hspace=0.25, wspace=0.15)
             plt.show()
             # Only save when explicitly asked (save_fig=True), matching
-            # AmplitudeRabiFitting/CavityRamseyGainSweepFitting. The runner's
+            # AmplitudeRabiFitting. The runner's
             # automatic logging (station.log_measurement) already persists the
             # figure to the vault, so a bare display() shouldn't also write a
             # hardcoded file -- and needn't have a station at all.

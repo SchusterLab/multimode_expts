@@ -8,6 +8,9 @@ from slab import Experiment, dsfit, AttrDict
 
 import fitting.fitting as fitter
 from experiments.MM_base import *
+from experiments.trust import TrustRule
+from fitting.quality import result_scalars
+from fitting.rabi import fit_length_rabi
 
 """
 Measures Rabi oscillations by sweeping over the duration of the qubit drive pulse.
@@ -101,7 +104,7 @@ class LengthRabiF0g1GeneralProgram(MMAveragerProgram):
         return shots_i0, shots_q0
 
 
-class LengthRabiGeneralF0g1Experiment(Experiment):
+class LengthRabiGeneralF0g1Experiment(TrustRule, Experiment):
     """
     Length Rabi Experiment
     Experimental Config
@@ -212,6 +215,7 @@ class LengthRabiGeneralF0g1Experiment(Experiment):
             )
             analysis.analyze()
             self._chevron_analysis = analysis
+            self.trust_result = dict(ok=False, reason="2D chevron: no trust rule (a diagnostic map)")
             return data
 
         # Original 1D case - delegate to LengthRabiFitting
@@ -222,21 +226,24 @@ class LengthRabiGeneralF0g1Experiment(Experiment):
         # Store results in self for access by postprocessor
         self._length_rabi_analysis = analysis
 
-        # add the pi and pi/2 lengths to the experiment config for easy access
-        p_fit = analysis.results.get('fit_avgi', None)
-        if p_fit is not None:
-            if p_fit[2] > 180:
-                p_fit[2] = p_fit[2] - 360
-            elif p_fit[2] < -180:
-                p_fit[2] = p_fit[2] + 360
-            if p_fit[2] < 0:
-                pi_length = (1/2 - p_fit[2]/180)/2/p_fit[1]
-            else:
-                pi_length = (3/2 - p_fit[2]/180)/2/p_fit[1]
-            pi2_length = pi_length/2
+        # trust (labdev ok) and the pi and pi/2 lengths: fitting.rabi.fit_length_rabi on the I channel (the same
+        # fitdecaysin call as LengthRabiFitting; pi = the first extremum opposite to the start, pi/2 = pi / 2)
+        if not fit:
+            self.trust_result = None
+            return data
+        # depth check against the run's single-shot g and e readout levels, when the config has them
+        ro = self.cfg.device.readout
+        q = self.cfg.expt.qubits[0] if 'qubits' in self.cfg.expt else 0
+        try:
+            levels = (float(np.ravel(ro.Ig)[q]), float(np.ravel(ro.Ie)[q]))
+        except (AttributeError, KeyError, IndexError, TypeError, ValueError):
+            levels = None
+        self.trust_result = fit_length_rabi(data['xpts'], data['avgi'], fitparams=fitparams, levels=levels)
+        data.update(result_scalars(self.trust_result, 'lenrabi_'))
+        pi_length = self.trust_result['pi_length']
+        if np.isfinite(pi_length):
             self._length_rabi_analysis.results['pi_length'] = pi_length
-            self._length_rabi_analysis.results['pi2_length'] = pi2_length
-
+            self._length_rabi_analysis.results['pi2_length'] = pi_length / 2
         return data
 
     def display(self, data=None, fit=True, title_str='Length Rabi General F0g1', **kwargs):

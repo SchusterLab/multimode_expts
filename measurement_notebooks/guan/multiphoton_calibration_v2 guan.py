@@ -1747,17 +1747,15 @@ station.update_all_station_snapshots()
 
 # %%
 # cavity_ramsey_sweep.analyze(debug=True)
-cavity_ramsey_sweep.analyze(track_peaks=True, fit_indices_g=[0,1,2,3,4,5,6],
-                            fit_indices_e=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],
-                             debug=False)
+cavity_ramsey_sweep.analyze()
 cavity_ramsey_sweep.display(save_fig=False)
 
 # %%
-delta_g = cavity_ramsey_sweep.data['detuning_g']
-print(f"Fitted delta_g: {delta_g} MHz")
+f_mode = cavity_ramsey_sweep.data['f_mode_mhz']
+print(f"Fitted f_mode: {f_mode} MHz (fit ok: {cavity_ramsey_sweep.data['kerr_fit_ok']})")
 old_f_ge = station.hardware_cfg.device.manipulate.f_ge[0]
 print(f"Old f_ge frequency: {old_f_ge} MHz")
-station.hardware_cfg.device.manipulate.f_ge[0] -= delta_g
+station.hardware_cfg.device.manipulate.f_ge[0] = f_mode
 print(f"Updated f_ge frequency: {station.hardware_cfg.device.manipulate.f_ge[0]} MHz")
 
 # expts_base_inst.hardware_cfg.device.manipulate.f_ge[0] -= delta_g

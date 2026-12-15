@@ -31,7 +31,12 @@ from slab import AttrDict, Experiment
 from tqdm import tqdm_notebook as tqdm
 
 from experiments.MM_base import MM_base, MMAveragerProgram, MMRAveragerProgram, warn_step_subcycle
-from fitting.fit_display_classes import CavityRamseyGainSweepFitting, RamseyFitting
+from experiments.cavity_kerr_analysis import CavityKerrRamseyAnalysis
+from fitting.cavity_kerr import gain_sweep_traces
+from experiments.trust import TrustRule
+from fitting.fit_display_classes import RamseyFitting
+from fitting.quality import result_scalars
+from fitting.ramsey import DISPLACEMENT_RAMSEY_TRUST
 
 # Channel name → (channel attribute, channel type attribute)
 CHANNEL_MAP = {
@@ -213,7 +218,7 @@ class CavityDisplacementRamseyProgram(MMRAveragerProgram):
         self.sync_all(self.us2cycles(0.01))
 
 
-class CavityDisplacementRamseyExperiment(Experiment):
+class CavityDisplacementRamseyExperiment(TrustRule, Experiment):
     """
     Cavity Displacement Ramsey Experiment
 
@@ -241,6 +246,10 @@ class CavityDisplacementRamseyExperiment(Experiment):
         post_sweep_pulse: pulse sequence
         gate_based: True for gate-based format
     )
+
+    analyze: RamseyFitting (one gain, one trace). Trust (labdev ok): fitting.ramsey.fit_ramsey with the white-noise
+    signal-to-noise (snr_noise='white', min_snr 3): at large |alpha| the fringe is not a sine, so the sine residual
+    is not noise. The Kerr fit needs a gain sweep (CavityDisplacementGainSweepExperiment).
     """
 
     def __init__(self, soccfg=None, path='', prefix='CavityDispRamsey',
@@ -298,8 +307,11 @@ class CavityDisplacementRamseyExperiment(Experiment):
             data = self.data
         if fit:
             analysis = RamseyFitting(data, config=self.cfg)
-            analysis.analyze(fitparams=fitparams)
+            analysis.analyze(fitparams=fitparams, estimator_kw=DISPLACEMENT_RAMSEY_TRUST)
+            self.trust_result = analysis.estimates['avgi']
+            analysis.data.update(result_scalars(self.trust_result, 'ramsey_'))
             return analysis.data
+        self.trust_result = None
         return data
 
     def display(self, data=None, fit=True, **kwargs):
@@ -314,7 +326,7 @@ class CavityDisplacementRamseyExperiment(Experiment):
         return self.fname
 
 
-class CavityDisplacementGainSweepExperiment(Experiment):
+class CavityDisplacementGainSweepExperiment(CavityKerrRamseyAnalysis, Experiment):
     """
     Sweeps displacement gain as outer loop, running a cavity displacement
     Ramsey at each gain value.
@@ -326,6 +338,7 @@ class CavityDisplacementGainSweepExperiment(Experiment):
         gain_expts: number of gain values
         do_g_and_e: if True, also measure with qubit prepared in |e>
     )
+    analyze/display: one global fit of K (and chi, chi' with e traces) to all gains, experiments/cavity_kerr_analysis.py.
     """
 
     def __init__(self, soccfg=None, path='', prefix='CavityDispGainSweep',
@@ -413,23 +426,14 @@ class CavityDisplacementGainSweepExperiment(Experiment):
         self.data = data
         return data
 
-    def analyze(self, data=None, fit=True, **kwargs):
-        if data is None:
-            data = self.data
-        if fit:
-            analysis = CavityRamseyGainSweepFitting(
-                data, config=self.cfg)
-            analysis.analyze(fit=fit, **kwargs)
-            return analysis.data
-        return data
-
-    def display(self, data=None, **kwargs):
-        if data is None:
-            data = self.data
-        analysis = CavityRamseyGainSweepFitting(
-            data, config=self.cfg)
-        save_fig = kwargs.pop('save_fig', False)
-        analysis.display(save_fig=save_fig, **kwargs)
+    def kerr_ramsey_inputs(self, data):
+        """One trace per gain (g_avgi rows; e_avgi rows with the qubit in e when do_g_and_e), drive at disp_freq."""
+        cfg = self.kerr_cfg(data)
+        e = cfg.expt
+        traces = gain_sweep_traces(data['xpts'], data['g_avgi'], data['gain_list'], e.disp_freq, 'g')
+        if e.get('do_g_and_e', False):
+            traces += gain_sweep_traces(data['xpts'], data['e_avgi'], data['gain_list'], e.disp_freq, 'e')
+        return traces, float(e.ramsey_freq), self.kerr_gain_to_alpha(cfg)
 
     def save_data(self, data=None):
         print(f'Saving {self.fname}')

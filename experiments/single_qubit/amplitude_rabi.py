@@ -9,7 +9,9 @@ from tqdm import tqdm_notebook as tqdm
 from copy import deepcopy
 
 import fitting.fitting as fitter
+from experiments.trust import TrustRule
 from fitting.fit_display_classes import AmplitudeRabiFitting
+from fitting.quality import result_scalars
 from experiments.MM_base import MMRAveragerProgram
 
 class AmplitudeRabiProgram(MMRAveragerProgram):
@@ -160,7 +162,7 @@ class AmplitudeRabiProgram(MMRAveragerProgram):
 
 # ====================================================== #
 
-class AmplitudeRabiExperiment(Experiment):
+class AmplitudeRabiExperiment(TrustRule, Experiment):
     """
     Amplitude Rabi Experiment
     Experimental Config:
@@ -371,6 +373,11 @@ class AmplitudeRabiExperiment(Experiment):
 
         # Run analysis - this modifies data in place and returns it
         data = fitter_instance.analyze(data=data, fit=fit, fitparams=fitparams, **kwargs)
+
+        # trust (labdev ok): the rule of fitting.rabi.fit_amplitude_rabi on the I channel
+        self.trust_result = getattr(fitter_instance, 'estimates', {}).get('avgi') if fit else None
+        if self.trust_result is not None:
+            data.update(result_scalars(self.trust_result, 'rabi_'))
 
         return data
 

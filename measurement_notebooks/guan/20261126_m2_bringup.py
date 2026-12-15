@@ -1627,10 +1627,10 @@ m2_kerr = m2_kerr_runner.execute(
     gain_to_alpha=float(manip.gain_to_alpha[1]), gain_start=KERR_GAINS[0], gain_step=KERR_GAINS[2],
     gain_expts=(KERR_GAINS[1] - KERR_GAINS[0]) // KERR_GAINS[2] + 1, reset_dump_mode=2, man_reset_modes=[2],
     go_kwargs=dict(analyze=False, display=False), show=False, log=True)
-m2_kerr.data = m2_kerr.analyze(track_peaks=True)
+m2_kerr.data = m2_kerr.analyze()
 m2_kerr.display(save_fig=False)
 if not station.is_mock:
-    print(f"M2 bare self-Kerr: {m2_kerr.data['Kerr'] * 1e3:.2f} +/- {float(m2_kerr.data.get('Kerr_err', float('nan'))) * 1e3:.2f} kHz "
+    print(f"M2 bare self-Kerr: {m2_kerr.data['kerr_khz']:.2f} +/- {m2_kerr.data['kerr_khz_err']:.2f} kHz "
           f"(config {manip.kerr[1] * 1e3:.2f} kHz)")
 
 
@@ -1750,7 +1750,7 @@ rms_noU = np.sqrt(np.mean(two_photon_residual([0.0, best2.x[1], best2.x[2]]) ** 
 print(f"dressed Kerr U (two-photon walk) = {U_fit:+.1f} +/- {U_err:.1f} kHz; rms {rms_free:.3f} of the range "
       f"(U = 0 with the same r2 and scale: rms {rms_noU:.3f}); r2 = {best2.x[1]:.0f}, coupling scale x {best2.x[2]:.3f}")
 try:
-    print(f"bare Kerr from the cavity Ramsey: {m2_kerr.data['Kerr'] * 1e3:+.2f} kHz; config {station.hardware_cfg.device.manipulate.kerr[1] * 1e3:+.2f} kHz")
+    print(f"bare Kerr from the cavity Ramsey: {m2_kerr.data['kerr_khz']:+.2f} kHz; config {station.hardware_cfg.device.manipulate.kerr[1] * 1e3:+.2f} kHz")
 except NameError:
     print("bare Kerr: run section 8 first; config value", station.hardware_cfg.device.manipulate.kerr[1] * 1e3, "kHz")
 fig, ax = plt.subplots(2, 1, figsize=(9, 6), sharex=True)

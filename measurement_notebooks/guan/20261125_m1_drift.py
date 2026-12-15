@@ -289,9 +289,10 @@ m1_kerr = m1_kerr_runner.execute(
     reset_dump_mode=2, man_reset_modes=[1],
     go_kwargs=dict(analyze=False, display=False), show=False, log=True,
 )
-m1_kerr.data = m1_kerr.analyze(track_peaks=True)
+m1_kerr.data = m1_kerr.analyze()
 m1_kerr.display(save_fig=False)
-print(f"M1 self-Kerr: {m1_kerr.data['Kerr'] * 1e3:.2f} kHz (config {manip.kerr[0] * 1e3:.2f} kHz)")
+print(f"M1 self-Kerr: {m1_kerr.data['kerr_khz']:.2f} +/- {m1_kerr.data['kerr_khz_err']:.2f} kHz "
+      f"(fit ok: {m1_kerr.data['kerr_fit_ok']}; config {manip.kerr[0] * 1e3:.2f} kHz)")
 
 # %% [markdown]
 # ## Single-mode quantum walk: M1 + S4 (guan, 2026-11-25)

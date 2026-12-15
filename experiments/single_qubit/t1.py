@@ -9,6 +9,9 @@ from tqdm import tqdm_notebook as tqdm
 
 import fitting.fitting as fitter
 from experiments.MM_base import warn_step_subcycle
+from experiments.trust import TrustRule
+from fitting.decay import fit_t1
+from fitting.quality import result_scalars
 
 class T1Program(RAveragerProgram):
     def __init__(self, soccfg, cfg):
@@ -129,7 +132,7 @@ class T1Program(RAveragerProgram):
         return shots_i0[:5000], shots_q0[:5000]
 
 
-class T1Experiment(Experiment):
+class T1Experiment(TrustRule, Experiment):
     """
     T1 Experiment
     Experimental Config:
@@ -184,11 +187,23 @@ class T1Experiment(Experiment):
         if data is None:
             data=self.data
             
-        # fitparams=[y-offset, amp, x-offset, decay rate]
-        # Remove the last point from fit in case weird edge measurements
-        data['fit_amps'], data['fit_err_amps'] = fitter.fitexp(data['xpts'][:-1], data['amps'][:-1], fitparams=None)
-        data['fit_avgi'], data['fit_err_avgi'] = fitter.fitexp(data['xpts'][:-1], data['avgi'][:-1], fitparams=None)
-        data['fit_avgq'], data['fit_err_avgq'] = fitter.fitexp(data['xpts'][:-1], data['avgq'][:-1], fitparams=None)
+        # fitting.decay.fit_t1 per channel: offset + amp exp(-t / T1), the last point left out (weird edge
+        # measurements). Stored as fitter.expfunc parameters [y-offset, amp, x-offset = 0, T1] and their 4 x 4
+        # covariance (the x-offset row is 0: fixed), as the old fitexp fit (whose free x-offset only rescaled amp).
+        # Trust (labdev ok): the rule of fit_t1 on the I channel.
+        estimates = {}
+        for ch in ('amps', 'avgi', 'avgq'):
+            r = fit_t1(data['xpts'], data[ch], drop_last=True)
+            estimates[ch] = r
+            p4, c4 = np.full(4, np.nan), np.full((4, 4), np.nan)
+            if r['_p'] is not None:
+                idx = [0, 1, 3]
+                p4[idx], p4[2] = r['_p'], 0.0
+                c4[:] = 0.0
+                c4[np.ix_(idx, idx)] = r['_cov']
+            data[f'fit_{ch}'], data[f'fit_err_{ch}'] = p4, c4
+        self.trust_result = estimates['avgi']
+        data.update(result_scalars(self.trust_result, 't1_'))
         return data
 
     def display(self, data=None, fit=True, **kwargs):

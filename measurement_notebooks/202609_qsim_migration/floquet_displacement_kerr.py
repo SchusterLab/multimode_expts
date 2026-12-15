@@ -140,12 +140,12 @@ floquet_kerr_expt = floquet_kerr_runner.execute(
 
 # %%
 
-floquet_kerr_expt.analyze(debug=False)
+floquet_kerr_expt.analyze()
 floquet_kerr_expt.display(save_fig=False)
 plt.show()
 
-print('Floquet Kerr:', floquet_kerr_expt.data.Kerr * 1e3, '+/-', floquet_kerr_expt.data.Kerr_err * 1e3, 'kHz')
-print('linear detuning:', floquet_kerr_expt.data.detuning_g * 1e3, '+/-', floquet_kerr_expt.data.detuning_g_err * 1e3, 'kHz')
+print('Floquet Kerr (effective):', floquet_kerr_expt.data['kerr_khz'], '+/-', floquet_kerr_expt.data['kerr_khz_err'], 'kHz')
+print('detuning f_mode - f_drive:', floquet_kerr_expt.data['detuning_khz'], '+/-', floquet_kerr_expt.data['detuning_khz_err'], 'kHz')
 
 # %%
 plt.plot(floquet_kerr_expt.data['avgi'][1])

@@ -364,6 +364,15 @@ def _residual_ss(model, xdata, ydata, params):
     return np.sum((model(xdata, *params) - ydata) ** 2)
 
 
+def _max_freq(xdata, xrange):
+    """Upper bound of the fitted frequency: 50 periods in the scan, or the Nyquist frequency of the step when that
+    is higher (a scan of more than ~100 points; e.g. the storage Ramsey of 376 points at 8 us has 60 fringes)."""
+    steps = np.diff(np.sort(np.asarray(xdata, float)))
+    steps = steps[steps > 0]
+    nyquist = 0.5 / float(np.min(steps)) if steps.size else 0.0
+    return max(50 / xrange, nyquist)
+
+
 def fitdecaysin(xdata, ydata, fitparams=None, use_x0=True):
     """Fit decaying sinusoid with multi-start for robustness.
 
@@ -396,6 +405,7 @@ def fitdecaysin(xdata, ydata, fitparams=None, use_x0=True):
             fitparams[5] = xdata[0]
 
     xrange = max(xdata) - min(xdata)
+    f_hi = _max_freq(xdata, xrange)
     ymin, ymax = np.min(ydata), np.max(ydata)
     yptp = ymax - ymin
     if yptp == 0:
@@ -405,13 +415,13 @@ def fitdecaysin(xdata, ydata, fitparams=None, use_x0=True):
         bounds = (
             [0, 0.1/xrange, -360, 0.1*xrange, ymin - 0.1*yptp,
              xdata[0] - xrange],
-            [1.5*yptp, 50/xrange, 360, np.inf, ymax + 0.1*yptp,
+            [1.5*yptp, f_hi, 360, np.inf, ymax + 0.1*yptp,
              xdata[-1] + xrange]
         )
     else:
         bounds = (
             [0, 0.1/xrange, -360, 0.1*xrange, ymin - 0.1*yptp],
-            [1.5*yptp, 50/xrange, 360, np.inf, ymax + 0.1*yptp]
+            [1.5*yptp, f_hi, 360, np.inf, ymax + 0.1*yptp]
         )
 
     fitparams = list(fitparams)
@@ -517,6 +527,7 @@ def fitgaussdecaysin(xdata, ydata, fitparams=None, use_x0=True):
             fitparams[5] = xdata[0]
 
     xrange = max(xdata) - min(xdata)
+    f_hi = _max_freq(xdata, xrange)
     ymin, ymax = np.min(ydata), np.max(ydata)
     yptp = ymax - ymin
     if yptp == 0:
@@ -526,13 +537,13 @@ def fitgaussdecaysin(xdata, ydata, fitparams=None, use_x0=True):
         bounds = (
             [0, 0.1/xrange, -360, 0.1*xrange, ymin - 0.1*yptp,
              xdata[0] - xrange],
-            [1.5*yptp, 50/xrange, 360, np.inf, ymax + 0.1*yptp,
+            [1.5*yptp, f_hi, 360, np.inf, ymax + 0.1*yptp,
              xdata[-1] + xrange]
         )
     else:
         bounds = (
             [0, 0.1/xrange, -360, 0.1*xrange, ymin - 0.1*yptp],
-            [1.5*yptp, 50/xrange, 360, np.inf, ymax + 0.1*yptp]
+            [1.5*yptp, f_hi, 360, np.inf, ymax + 0.1*yptp]
         )
 
     fitparams = list(fitparams)

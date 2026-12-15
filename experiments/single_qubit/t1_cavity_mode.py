@@ -31,21 +31,13 @@ data['fit_avgi'].
 import matplotlib.pyplot as plt
 import numpy as np
 from qick import *
-from scipy.optimize import curve_fit
 from slab import AttrDict, Experiment
 
 from experiments.MM_base import MM_base, MMAveragerProgram, MMRAveragerProgram, warn_step_subcycle
+from experiments.trust import TrustRule
+from fitting.decay import exp_decay, fit_t1, parity_decay
 from fitting.decaysin_analysis import h5_safe_data
-
-
-def exp_decay(t, offset, amp, t1):
-    """offset + amp * exp(-t/t1) (three parameters, no degenerate time shift)."""
-    return offset + amp * np.exp(-np.asarray(t, float) / t1)
-
-
-def parity_decay(t, offset, amp, t1, fock=1):
-    """Parity signal of |fock> after a wait t for pure decay: offset + amp * (1 - 2 exp(-t/t1)) ** fock."""
-    return offset + amp * (1 - 2 * np.exp(-np.asarray(t, float) / t1)) ** fock
+from fitting.quality import result_scalars
 
 
 class CavityModeT1Program(MMRAveragerProgram):
@@ -118,7 +110,7 @@ class CavityModeT1Program(MMRAveragerProgram):
         self.sync_all(self.us2cycles(0.01))
 
 
-class CavityModeT1Experiment(Experiment):
+class CavityModeT1Experiment(TrustRule, Experiment):
     """
     Cavity Mode T1 Experiment
 
@@ -173,25 +165,14 @@ class CavityModeT1Experiment(Experiment):
             data = self.data
         if not fit:
             return data
-        t, y = np.asarray(data['xpts'], float), np.asarray(data['avgi'], float)
         fock, readout = int(self.cfg.expt.get('fock', 1)), self.cfg.expt.get('readout', 'map')
-        span = max(float(t[-1] - t[0]), 1e-9)
-        y_end = float(np.mean(y[-max(1, len(y) // 10):]))
-        if readout == 'map':
-            model, p0 = exp_decay, [y_end, float(y[0]) - y_end, span / 3]
-        else:
-            # start values from the shape: fock 1 goes from offset - amp to offset + amp; fock 2 starts and
-            # ends at offset + amp, with the extreme (offset) at t = T1 ln 2
-            if fock == 1:
-                p0 = [(float(y[0]) + y_end) / 2, (y_end - float(y[0])) / 2, span / 3]
-            else:
-                k = int(np.argmax(np.abs(y - y_end)))
-                p0 = [float(y[k]), y_end - float(y[k]), max(float(t[k]), span / 50) / np.log(2)]
-            model = lambda tt, offset, amp, t1: parity_decay(tt, offset, amp, t1, fock)
-        p, pcov = curve_fit(model, t, y, p0=p0, bounds=([-np.inf, -np.inf, span / 1e3], [np.inf, np.inf, span * 1e2]),
-                            maxfev=20000)
-        data['fit_avgi'], data['fit_err_avgi'] = np.asarray(p, float), np.asarray(pcov, float)
-        data['T1'], data['T1_err'] = float(p[2]), float(np.sqrt(pcov[2, 2]))
+        # fit and trust rule (labdev ok): fitting.decay.fit_t1 ('exp' for the map readout, 'parity' otherwise)
+        r = fit_t1(data['xpts'], data['avgi'], model='exp' if readout == 'map' else 'parity', fock=fock)
+        self.trust_result = r
+        if r['_p'] is not None:
+            data['fit_avgi'], data['fit_err_avgi'] = np.asarray(r['_p'], float), np.asarray(r['_cov'], float)
+        data['T1'], data['T1_err'] = float(r['T1']), float(r['T1_err'])
+        data.update(result_scalars(r, 't1_'))
         return data
 
     def display(self, data=None, fit=True, **kwargs):

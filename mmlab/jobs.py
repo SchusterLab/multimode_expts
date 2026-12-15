@@ -124,8 +124,10 @@ def run(ctx, experiment: str, expt: dict | str | None = None, analyze: bool = Tr
         ctx.set_param(f"mm.hardware.{key}", value, target="")
     arrays, scalars = split_data(e.data)
     trusted = getattr(cls, "trusted", None)
+    reason = getattr(e, "trust_reason", None)          # experiments/trust.py: why the run is (not) trusted
     result = dict(scalars, ok=bool(trusted(e)) if callable(trusted) else False,
-                  trust="experiment rule" if callable(trusted) else "no trust rule for this experiment yet",
+                  trust=(str(reason()) if callable(reason) else "experiment rule") if callable(trusted)
+                  else "no trust rule for this experiment yet",
                   updated=[k for k, _ in updates])
     name = cls.__name__.removesuffix("Experiment")
     ctx.save(name, arrays, result, cfg=dict(expt=e.cfg.expt, v2_wiring=station.hardware_cfg.get("_v2_report")),

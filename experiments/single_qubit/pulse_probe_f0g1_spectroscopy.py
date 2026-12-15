@@ -9,6 +9,9 @@ from tqdm import tqdm_notebook as tqdm
 import fitting.fitting as fitter
 from experiments.MM_base import MM_base, MMAveragerProgram, MMRAveragerProgram
 from experiments.single_qubit.pulse_probe_ef_spectroscopy import PulseProbeEFSpectroscopyProgram
+from experiments.trust import TrustRule
+from fitting.quality import result_scalars
+from fitting.spectroscopy import fit_lorentzian
 
 class PulseProbeF0g1SpectroscopyProgram(MMRAveragerProgram):
     def __init__(self, soccfg, cfg):
@@ -79,7 +82,7 @@ class PulseProbeF0g1SpectroscopyProgram(MMRAveragerProgram):
         self.mathi(self.q_rp, self.r_freq2, self.r_freq2, '+', self.f_step) # update frequency list index
         
 
-class PulseProbeF0g1SpectroscopyExperiment(Experiment):
+class PulseProbeF0g1SpectroscopyExperiment(TrustRule, Experiment):
     """
     PulseProbe EF Spectroscopy Experiment
     Experimental Config:
@@ -136,6 +139,10 @@ class PulseProbeF0g1SpectroscopyExperiment(Experiment):
         from fitting.fit_display_classes import Spectroscopy
         spec_analysis = Spectroscopy(data, signs=signs, config=self.cfg, station=None)
         spec_analysis.analyze(fit=fit)
+        # trust (labdev ok): the rule of fitting.spectroscopy.fit_lorentzian on the I channel
+        self.trust_result = fit_lorentzian(data['xpts'], data['avgi']) if fit else None
+        if self.trust_result is not None:
+            data.update(result_scalars(self.trust_result, 'spec_'))
 
         return data
 

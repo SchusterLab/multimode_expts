@@ -11,7 +11,8 @@ from slab import AttrDict
 
 from experiments.MM_base import MM_base
 from experiments.MM_dual_rail_base import MM_dual_rail_base
-from experiments.single_qubit.t1_cavity_mode import CavityModeT1Experiment, exp_decay, parity_decay
+from experiments.single_qubit.t1_cavity_mode import CavityModeT1Experiment
+from fitting.decay import exp_decay, parity_decay
 from experiments.transduction.decoder import build_encoder_seq
 
 
@@ -146,7 +147,7 @@ def test_cavity_ramsey_storage_rejects_fock_2(mock_station):
 # --- sweep='phase' and mid_pulse (10-21: swap round trips on |0>+|2>) -------------------------------------
 
 def test_fit_fringe_recovers_amplitude_and_phase():
-    from experiments.single_qubit.t2_cavity_mode import fit_fringe, fringe
+    from fitting.ramsey import fit_fringe, fringe
     rng = np.random.default_rng(3)
     phase = np.arange(12) * 30.0
     y = fringe(phase, -4.0, 9.0, 72.0) + rng.normal(0, 0.5, phase.size)

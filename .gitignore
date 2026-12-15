@@ -113,3 +113,6 @@ dmypy.json
 
 # Personal scratch files (not tracked)
 scratch/
+
+# local cache of labdev runs (tools/trust_fetch.py)
+.trust_cache/

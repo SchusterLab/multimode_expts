@@ -9,6 +9,9 @@ import time
 
 import fitting.fitting as fitter
 from experiments.MM_base import MMRAveragerProgram
+from experiments.trust import TrustRule
+from fitting.quality import result_scalars
+from fitting.spectroscopy import fit_lorentzian
 
 class PulseProbeSpectroscopyProgram(MMRAveragerProgram):
     def __init__(self, soccfg, cfg):
@@ -71,7 +74,7 @@ class PulseProbeSpectroscopyProgram(MMRAveragerProgram):
  
 # ====================================================== #
 
-class PulseProbeSpectroscopyExperiment(Experiment):
+class PulseProbeSpectroscopyExperiment(TrustRule, Experiment):
     """
     PulseProbe Spectroscopy Experiment
     Experimental Config:
@@ -113,10 +116,18 @@ class PulseProbeSpectroscopyExperiment(Experiment):
         if data is None:
             data=self.data
         if fit:
-            xdata = data['xpts'][1:-1]
-            data['fit_amps'], data['fit_err_amps'] = fitter.fitlor(xdata, signs[0]*data['amps'][1:-1])
-            data['fit_avgi'], data['fit_err_avgi'] = fitter.fitlor(xdata, signs[1]*data['avgi'][1:-1])
-            data['fit_avgq'], data['fit_err_avgq'] = fitter.fitlor(xdata, signs[2]*data['avgq'][1:-1])
+            # fitting.spectroscopy.fit_lorentzian per channel (first and last points left out, as before; signed
+            # start values, so a dip needs no sign flip). Trust (labdev ok): its rule on the I channel.
+            estimates = {}
+            for ch, sign in zip(('amps', 'avgi', 'avgq'), signs):
+                r = fit_lorentzian(data['xpts'], sign * np.asarray(data[ch], float))
+                estimates[ch] = r
+                data[f'fit_{ch}'] = np.full(4, np.nan) if r['_p'] is None else r['_p']
+                data[f'fit_err_{ch}'] = np.full((4, 4), np.nan) if r['_cov'] is None else r['_cov']
+            self.trust_result = estimates['avgi']
+            data.update(result_scalars(self.trust_result, 'spec_'))
+        else:
+            self.trust_result = None
         return data
 
     def display(self, data=None, fit=True, signs=[1,1,1], **kwargs):

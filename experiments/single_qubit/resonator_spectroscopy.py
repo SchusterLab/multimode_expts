@@ -8,6 +8,9 @@ from qick.helpers import gauss
 from slab import Experiment, dsfit, AttrDict
 
 import fitting.fitting as fitter
+from experiments.trust import TrustRule
+from fitting.quality import result_scalars
+from fitting.spectroscopy import fit_resonator
 
 """
 Measures the resonant frequency of the readout resonator when the qubit is in its ground state: sweep readout pulse frequency and look for the frequency with the maximum measured amplitude.
@@ -115,7 +118,7 @@ class ResonatorSpectroscopyProgram(AveragerProgram):
 
 # ====================================================== #
 
-class ResonatorSpectroscopyExperiment(Experiment):
+class ResonatorSpectroscopyExperiment(TrustRule, Experiment):
     """
     Resonator Spectroscopy Experiment
     Experimental Config
@@ -178,8 +181,13 @@ class ResonatorSpectroscopyExperiment(Experiment):
             xdata = data["xpts"][1:-1]
             # ydata = data["avgi"][1:-1] + 1j*data["avgq"][1:-1]
             ydata = data['amps'][1:-1]
-            fitparams=fitparams
-            data['fit'], data['fit_err'] = fitter.fithanger(xdata, ydata, fitparams=fitparams)
+            # the hanger fit from several starts (fitparams: one more) and its trust rule (labdev ok):
+            # fitting.spectroscopy.fit_resonator
+            r = fit_resonator(data['xpts'], data['amps'], fitparams=fitparams)
+            self.trust_result = r
+            data['fit'] = np.full(7, np.nan) if r['_p'] is None else r['_p']
+            data['fit_err'] = np.full((7, 7), np.nan) if r['_cov'] is None else r['_cov']
+            data.update(result_scalars(r, 'spec_'))
             if isinstance(data['fit'], (list, np.ndarray)):
                 f0, Qi, Qe, phi, scale, a0, slope = data['fit']
                 if verbose:

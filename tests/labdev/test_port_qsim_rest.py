@@ -290,7 +290,7 @@ def test_cavity_flux_excursion_ramsey(cfg):
              swept_params=["displace_gain", "kerr_length"], displace_gains=[100, 200], kerr_lengths=[0.1, 0.2, 0.3])
     d = quiet(x.acquire)
     assert d["avgi"].shape == (2, 3) and isinstance(x.prog, CavityFluxExcursionRamseyProgram)
-    for m in ("fitter_compatibility", "analyze_peak", "display_peak"):
+    for m in ("analyze", "display", "kerr_ramsey_inputs"):
         assert getattr(CavityFluxExcursionRamseyExperiment, m) is getattr(v1.CavityFluxExcursionRamseyExperiment, m)
 
 
