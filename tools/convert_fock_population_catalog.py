@@ -266,7 +266,7 @@ class Converter:
         walk = FockPopulationSetExperiment.from_children(jobs, job_ids=entry["job_ids"],
                                                          notes=f"{name}: {entry['label']}")
         walk.analyze()
-        return walk.save(directory=self.assembled_dir(jobs[0]))
+        return self.save(walk, name, self.assembled_dir(jobs[0]))
 
     def agp_scan(self, name, entry):
         parts = []
@@ -281,13 +281,20 @@ class Converter:
                 raise ValueError(f"{name}: W = {strength} kHz, but the detuning RMS is "
                                  f"{rms_khz(agp.detunings):.3f} kHz")
             agp.analyze()
-            agp.save(directory=self.assembled_dir(jobs[0]))
+            self.save(agp, f"{name}_W{strength:g}".replace(".", "p"), self.assembled_dir(jobs[0]))
             parts.append(agp)
         if self.check:
             return None
         scan = CentralBosonAGPDisorderScan.from_children(parts, notes=f"{name}: {entry['label']}")
         scan.analyze()
-        return scan.save(directory=self.assembled_dir(parts[0].children[0]))
+        return self.save(scan, name, self.assembled_dir(parts[0].children[0]))
+
+    def save(self, dataset, name, directory):
+        """``dataset.save(name)``; with --reuse, an existing data set of that name is kept as it is."""
+        manifest = Path(directory) / f"{type(dataset).__name__}_{name}.yaml"
+        if self.reuse and manifest.exists():
+            return manifest
+        return dataset.save(name, directory=directory)
 
     @staticmethod
     def assembled_dir(job):

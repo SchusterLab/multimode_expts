@@ -119,6 +119,9 @@ def test_mismatched_table_is_not_silently_averaged(tmp_path):
         part.analyze(theory=False)
 
 
+@pytest.mark.xfail(strict=True, reason=(
+    "measurement_notebooks/jonginn/agp_ensemble_measurement.py has no `agp_plan` cell (several directions, one "
+    "pattern table) in any commit; this test (d7e7be6, 2026-11-16) expects one. Ask jonginn: add the cell or drop the test."))
 def test_notebook_plans_multiple_directions_with_the_same_patterns():
     source = Path("measurement_notebooks/jonginn/agp_ensemble_measurement.py").read_text(
         encoding="utf-8")
