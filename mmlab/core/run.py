@@ -133,7 +133,7 @@ def acquire(scan: Scan, soc, soccfg, wiring: dict, progress: Callable | None = N
             raise ValueError(f"outer point {k}: reads {report['reads']} differ from the first point's {reads}")
         layout = ShotLayout(tuple(reads), tuple(tuple(x) for x in report["loops"]))
         if isinstance(soc, MockQickSocV2):          # the mock board's simulator (mmlab.core.sim); never a Pyro proxy
-            soc.load_timeline(tl)
+            soc.load_timeline(tl, wiring)
         avg = prog.acquire(soc, rounds=scan.rounds, progress=False)
         for r, v in layout.averages(avg[0]).items():
             z.setdefault(r, []).append(v)

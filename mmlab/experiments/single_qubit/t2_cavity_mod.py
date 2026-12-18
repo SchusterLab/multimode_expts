@@ -1,7 +1,7 @@
 """Cavity Ramsey, older variant, on tProc v2. v1: experiments/single_qubit/t2_cavity_mod.py (analyze and display
 inherited). Same class names as v1 t2_cavity.py: CavityRamseyProgram, CavityRamseyExperiment. v1's bare
 `experiments.CavityRamseyExperiment` is this module's class (experiments/__init__.py imports it after t2_cavity.py,
-on Linux here and in Windows' alphabetical listing), so mmlab.autocal.port_class('CavityRamseyExperiment') now gives
+on Linux here and in Windows' alphabetical listing), so mmlab.jobs.port_class('CavityRamseyExperiment') now gives
 this port; autocal names 'single_qubit.t2_cavity.CavityRamseyExperiment' in full.
 
 Differences from t2_cavity (as in v1): the storage swap is M{man_idx}-S{storage_ramsey[1]} and the flux line is

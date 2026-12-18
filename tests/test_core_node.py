@@ -278,6 +278,47 @@ def test_not_converged_restarts_at_the_named_node_once():
     assert calls == ["fine", "fine"] and rep["ok"]
 
 
+def test_not_converged_writes_its_values_and_restarts_once_per_restart_node():
+    """A NOT_CONVERGED step moved the value: it is written before the run goes back to the restart node (the storage
+    convergence of mmlab/calib/storage.py). Two nodes that restart at the same node share one extra round."""
+    calls = []
+
+    def fine(dev):
+        calls.append("fine")
+        return {}
+    g = scripted([dict(ok=False, reason="not converged", reason_code="not_converged", gain=0.31),
+                  dict(ok=False, reason="not converged", reason_code="not_converged", gain=0.32)])
+    f = scripted([dict(ok=False, reason="not converged", reason_code="not_converged", freq=878.9)])
+    n1 = N.Node("fine", fine, (), ())
+    n2 = N.Node("gain", lambda dev: Measure(scan(g), propose=lambda r: {"M1-S4:swap.gain": r["gain"]}),
+                ("M1-S4:swap.gain",), ("M1-S4:swap.gain",), restart_at="fine")
+    n3 = N.Node("freq", lambda dev: Measure(scan(f), propose=lambda r: {"M1-S4:swap.freq": r["freq"]}),
+                ("M1-S4:swap.freq",), ("M1-S4:swap.freq",), restart_at="fine")
+    be = Fake(V0)
+    rep = N.Runner([n1, n2, n3], be, log=lambda s: None).run()
+    assert calls == ["fine", "fine"]                     # one extra round, shared by both nodes
+    assert ("M1-S4", "swap.gain", 0.31) in be.writes and ("M1-S4", "swap.gain", 0.32) in be.writes
+    assert not rep["ok"] and rep["stopped"] == "gain"     # still not converged after the extra round: stop
+
+
+def test_values_written_by_not_converged_are_put_back_by_a_skip():
+    """A skippable group whose convergence still fails after the extra round: the skip puts back every value of the
+    group, also those that the NOT_CONVERGED steps wrote before their restart."""
+    def fine(dev):
+        return {"M1-S4:swap.freq": 878.85}
+    g = scripted([dict(ok=False, reason="not converged", reason_code="not_converged", gain=0.31),
+                  dict(ok=False, reason="not converged", reason_code="not_converged", gain=0.32)])
+    grp = dict(group="M1-S4", skippable=True)
+    n1 = N.Node("fine", fine, (), ("M1-S4:swap.freq",), **grp)
+    n2 = N.Node("gain", lambda dev: Measure(scan(g), propose=lambda r: {"M1-S4:swap.gain": r["gain"]}),
+                ("M1-S4:swap.gain",), ("M1-S4:swap.gain",), restart_at="fine", **grp)
+    be = Fake(V0)
+    rep = N.Runner([n1, n2], be, log=lambda s: None).run()
+    assert rep["ok"] and rep["skipped_groups"] == ["M1-S4"]
+    assert ("M1-S4", "swap.gain", 0.31) in be.writes and ("M1-S4", "swap.gain", 0.32) in be.writes
+    assert be.values["M1-S4"] == V0["M1-S4"]               # none of the mode's writes remain
+
+
 def test_a_job_error_is_retried_once():
     def boom(d):
         raise RuntimeError("board gone")

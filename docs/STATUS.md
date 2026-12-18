@@ -17,7 +17,7 @@ exist: `git worktree list` and `git branch -vv` show that, and a written copy go
 | Measurement code (`experiments/`, `measurement_notebooks/`, calibration) | `docs/status/measurement.md` |
 | Analysis, numerics, fitting (`fitting/`, `analysis_notebooks/`, offline tools) | `docs/status/qsim_numerics.md` |
 | Transduction (`experiments/transduction/`, `measurement_notebooks/QEC/transduction_sandbox.ipynb`) | `docs/status/transduction.md` |
-| Automated calibration (`experiments/autocal/`) | `docs/status/autocal.md` |
+| Automated calibration (`mmlab/calib/`, `mmlab/autocal.py`) | `docs/status/autocal.md` |
 
 Rules:
 - For work that is not ready for `main`, make a short-lived branch and worktree, and merge it

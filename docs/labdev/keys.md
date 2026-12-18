@@ -158,6 +158,8 @@ The job converts, checks that the ports would get exactly the same cfg (it refus
 | `readout.confusion.plain` | 1 | list | confusion matrix [P(g|g), P(e|g), P(g|e), P(e|e)], no reset |
 | `readout.confusion.reset` | 1 | list | confusion matrix with reset |
 | `readout.confusion.active_reset` | 1 | list | confusion matrix with active reset |
+| `readout.confusion.sequential` | 1 | list | confusion matrices of the sequential multiparity readout, C[prepared n][measured n][read step] (n mod 4; acceptance node readout_calibration, mmlab/calib/acceptance.py) |
+| `readout.confusion.sequential_modes` | 1 | list | the read modes of readout.confusion.sequential in step order (0: M1, k: S<k>) |
 | `readout.man1_drive_list` | v1 | list | v1 readout.man1_drive_list; **v1 pass-through** |
 | `readout.man2_drive_list` | v1 | list | v1 readout.man2_drive_list; **v1 pass-through** |
 | `active_reset.settle` | us | number | wait from the end of a readout to the feedback decision (MMProgramV2 FEEDBACK_SETTLE_US); range [0.0, ]; default 0.2 |
@@ -218,6 +220,8 @@ The job converts, checks that the ports would get exactly the same cfg (it refus
 | `swap.hpi` | us | number | half-swap length (flat part); v1 `h_pi (mus)` |
 | `swap.gain` | fs | number | swap gain; v1 `gain (DAC units)`; range [-1.0, 1.0] |
 | `swap.ramp_sigma` | us | number | ramp sigma of the swap's flat_top; not set: "":storage.ramp_sigma (what v1 used for every row; no v1 column); range [0.0, ] |
+| `swap.line_freq` | MHz | number | the weak-drive line of this swap (storage spectroscopy node, mmlab/calib/storage.py): with swap.line_gain one point of the shift model f(g) = f0 + a g^2 that seeds the swap at another gain and the Floquet frequency (no v1 column) |
+| `swap.line_gain` | fs | number | the drive gain of swap.line_freq (no v1 column); range [-1.0, 1.0] |
 | `swap.rate_poly_g` | MHz | list | beam-splitter rate vs gain, qubit in g: polynomial in the gain fraction (np.polyval order: highest power first); the v1 column held it in DAC units, coefficient of power p x 32766**p here (v1 `bs_rate_coeffs_g`) |
 | `swap.rate_poly_e` | MHz | list | the same, qubit in e (v1 `bs_rate_coeffs_e`) |
 | `swap.freq_poly_g` | MHz | list | swap frequency vs gain, qubit in g: polynomial in the gain fraction (np.polyval order: highest power first); the v1 column held it in DAC units, coefficient of power p x 32766**p here (v1 `freq_coeffs_g`) |

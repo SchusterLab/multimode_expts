@@ -35,6 +35,73 @@ def experiment_class(spec: str):
     return getattr(importlib.import_module(mod if mod.startswith("mmlab.") else f"{PKG}.{mod}"), cls)
 
 
+# v1 bare names that more than one v1 module defines: the module of the port
+BARE_NAMES = {"PulseProbeSpectroscopyExperiment": "single_qubit.pulse_probe_spectroscopy"}
+
+
+class UnportedExperiment(RuntimeError):
+    """An experiment class has no tProc v2 port in mmlab.experiments yet."""
+
+
+def _scan(name: str) -> tuple[list, list]:
+    """Classes called `name` defined in a module under mmlab.experiments; and the modules that failed to import."""
+    import pkgutil
+    pkg = importlib.import_module(PKG)
+    found, broken = [], []
+    for m in pkgutil.walk_packages(pkg.__path__, PKG + "."):
+        if m.ispkg:
+            continue
+        try:
+            mod = importlib.import_module(m.name)
+        except Exception as err:      # noqa: BLE001  (a module being ported must not hide the others)
+            broken.append(f"{m.name} ({type(err).__name__}: {err})")
+            continue
+        c = getattr(mod, name, None)
+        if isinstance(c, type) and c.__module__ == m.name:
+            found.append(c)
+    return found, broken
+
+
+def port_class(spec: str):
+    """The mmlab port of a v1 experiment class: `Name` (as the notebooks' meas.<Name>) or `pkg.module.Name`.
+
+    1. the module of the same path under mmlab.experiments (`single_qubit.t2_cavity.CavityRamseyExperiment` ->
+       mmlab.experiments.single_qubit.t2_cavity; a bare name: the module v1's `experiments.<Name>` comes from, or the
+       module BARE_NAMES gives for names more than one v1 module defines);
+    2. else the one class of that name defined anywhere under mmlab.experiments.
+    Raises UnportedExperiment naming the class when there is none (or more than one)."""
+    *path, name = spec.split(".")
+    if path:
+        candidates = [".".join(path)]
+    elif name in BARE_NAMES:
+        candidates = [BARE_NAMES[name]]
+    else:
+        try:
+            v1 = getattr(importlib.import_module("experiments"), name)
+            candidates = [v1.__module__.removeprefix("experiments.")]
+        except Exception:      # noqa: BLE001
+            candidates = []
+    for mod in candidates:
+        try:
+            c = getattr(importlib.import_module(f"{PKG}.{mod}"), name, None)
+        except ModuleNotFoundError as err:
+            if not str(err.name or "").startswith(f"{PKG}.{mod.split('.')[0]}"):
+                raise
+            c = None
+        if isinstance(c, type):
+            return c
+    found, broken = _scan(name)
+    if len(found) == 1:
+        return found[0]
+    if len(found) > 1:
+        raise UnportedExperiment(f"{spec}: more than one port named {name}: "
+                                 f"{', '.join(c.__module__ for c in found)}; name the module")
+    msg = f"{spec}: no tProc v2 port of {name} in {PKG} yet (docs/labdev/port.md)"
+    if broken:
+        msg += f"; modules that did not import: {'; '.join(broken)}"
+    raise UnportedExperiment(msg)
+
+
 def _callable(spec: str):
     mod, fn = spec.split(":")
     return getattr(importlib.import_module(mod), fn)
@@ -140,7 +207,7 @@ def run_grid(ctx, experiment: str, expt: dict | str, key: str, values: list | st
     the result is a 2D map avgi/avgq[len(values), len(xpts)], shown live row by row. Example, a storage chevron:
     experiment=single_qubit.sideband_general:SidebandGeneralExperiment key=flux_drive.1 values=[868.2, 868.3, ...]
     with the expt sweeping the swap length. `gates` {expt key: gate sequence} compiles gate sequences with the current
-    configuration into pulse tables (experiments.autocal._util.pulses), e.g. {"pre_sweep_pulse": "photon:1"} for the
+    configuration into pulse tables (MM_dual_rail_base.get_prepulse_creator), e.g. {"pre_sweep_pulse": "photon:1"} for the
     M1 |1> preparation and {"post_sweep_pulse": "photon:1:last2"} for the e-f and f0-g1 pulses back (as autocal's
     storage spectroscopy); any other value is used as the gate list itself. xlabel / ylabel: the axis labels of the
     map, with units (ylabel defaults to `key`)."""
@@ -150,13 +217,15 @@ def run_grid(ctx, experiment: str, expt: dict | str, key: str, values: list | st
     station = LabdevStation.from_ctx(ctx)
     gates = json.loads(gates) if isinstance(gates, str) else dict(gates or {})
     if gates:
-        from experiments.autocal._util import prep_photon, pulses
+        from .dual_rail_base import MM_dual_rail_base
+        mm = MM_dual_rail_base(station.hardware_cfg, station.soccfg)
         for k, g in gates.items():
             if isinstance(g, str) and g.startswith("photon:"):
                 parts = g.split(":")
-                seq = prep_photon(station, int(parts[1]), 1)
+                n = int(parts[1])
+                seq = list(mm.prep_man_photon(man_no=1, photon_no=n)) if n > 0 else []
                 g = seq[-1:-3:-1] if len(parts) > 2 and parts[2] == "last2" else seq
-            expt[k] = pulses(station, g)
+            expt[k] = mm.get_prepulse_creator(g, station.hardware_cfg).pulse.tolist() if g else []
     name = cls.__name__.removesuffix("Experiment")
     rows_i, rows_q, xpts, stream = [], [], None, None
     for k, v in enumerate(values):

@@ -1,8 +1,8 @@
-"""Ports of the experiments the autocal ladder (experiments/autocal) ran that had no v2 port: ParityFreq, CavityRamsey,
+"""Ports of the experiments the old autocal ladder ran that had no v2 port: ParityFreq, CavityRamsey,
 FluxSpectroscopyF0g1 (ParityGain, PulseProbeEFSpectroscopy and ErrorAmplification2D were deleted by stream G, 12-18,
 with the old ladder and manipulate phases; their schedules: tests/data/m1_port_frozen.json). Each compiles on the pinned
 config and acquires on MockQickSocV2; the tests check the swept pulse parameters against v1's intent and the data
-shapes v1's analysis reads. Expt settings as in experiments/autocal (reps and points cut down)."""
+shapes v1's analysis reads. Expt settings as in the old autocal steps (reps and points cut down)."""
 from __future__ import annotations
 
 import numpy as np
@@ -214,17 +214,3 @@ def test_flux_spectroscopy_int_line_and_reset(cfg):
     assert x.prog.get_pulse_param("rf", "length") == pytest.approx(5, abs=0.003)
     reads = 1 + MM_base.active_reset_read_num()                # v1: active_reset() with its defaults
     assert d["idata"].shape == (2, REPS * reads)
-
-
-def n1map(cfg, sb="f0-g1", **kw):
-    from experiments.autocal._ladder import N1_HALF, N1_LEN
-    mp = cfg.device.multiphoton["pi"]["fn-gn+1"]
-    n = int(sb[1])
-    f, L = float(mp["frequency"][n]), float(mp["length"][n])
-    e = dict(reps=REPS, rounds=1, qubit=0, qubits=[0], active_reset=False, man_reset=True, storage_reset=True,
-             relax_delay=2500, man_no=MAN, pulse_name="pi", n_pulses=[1], phase_step_deg=0.0, y_param="length",
-             transition=sb, pulse_type=["multiphoton", sb, "pi", 0], start=f - N1_HALF, step=2 * N1_HALF / 8, expts=9,
-             y_values=[round(r * L, 4) for r in N1_LEN[:3]])
-    e.update(kw)
-    return e
-

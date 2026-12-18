@@ -59,13 +59,14 @@ def guess_decaysin_params(x, y) -> dict:
 
 
 def max_freq(x) -> float:
-    """Upper bound of the fitted frequency: 50 periods in the scan, or the Nyquist frequency of the step when that
-    is higher (a scan of more than ~100 points; the storage Ramsey of 376 points at 8 us has 60 fringes)."""
+    """Upper bound of the fitted frequency: the Nyquist frequency of the smallest step (the storage Ramsey of 376
+    points at 8 us has 60 fringes). Above it a sampled sine is an alias of one below it, with the same residual: the
+    bound was 50 periods in the scan when that was higher (scans of fewer than ~100 points), and a 24-point Floquet
+    chevron row fitted its 3.85 MHz alias instead of 0.26 MHz (stream J, 12-18)."""
     x = np.asarray(x, float)
     steps = np.diff(np.sort(x))
     steps = steps[steps > 0]
-    nyquist = 0.5 / float(np.min(steps)) if steps.size else 0.0
-    return max(50 / float(np.ptp(x)), nyquist)
+    return 0.5 / float(np.min(steps)) if steps.size else 0.0
 
 
 def bounds(x, y) -> dict:

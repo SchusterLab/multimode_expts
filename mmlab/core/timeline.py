@@ -533,6 +533,25 @@ def _snap(lin: Lin, axes: dict, quantum: float | None) -> Lin:
     return Lin(lin.c, tuple(spans))
 
 
+def snap_pulse_steps(lin: Lin, f_fabric: float, loops: dict) -> Lin:
+    """A swept pulse length with its start and step rounded to whole cycles of the generator's fabric clock (MHz): qick
+    truncates the step (0.02 us on a 399.36 MHz generator is 7.99 cycles -> 7, 12 % short), rounding keeps it within
+    half a cycle of the request; qick rounds the start to whole cycles itself (so the rounding here changes nothing
+    it plays). The compiler plays these values and reports them; the simulator plays the same ones."""
+    if not lin.spans:
+        return lin
+    f = float(f_fabric)
+    spans = []
+    for a, s in lin.spans:
+        n = loops[a]
+        k = int(round(s / (n - 1) * f))
+        if k == 0:
+            raise ValueError(f"pulse length step {s / (n - 1) * 1e3:.3f} ns on axis {a!r} is below half a generator "
+                             f"cycle ({1e3 / f:.3f} ns)")
+        spans.append((a, k * (n - 1) / f))
+    return Lin(round(float(lin.c) * f) / f, tuple(spans))
+
+
 def lower(tl: Timeline, time_quantum: float | None = None) -> Lowered:
     """Flatten repeats, resolve frames and sweeps. `time_quantum` (us, the tProc clock period): swept delays get steps
     that the hardware can play exactly, and frames advance with those steps."""

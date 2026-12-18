@@ -455,6 +455,9 @@ class LabdevBackend:
         self.ctx.set_param(key, value, target=target)
 
     def measure(self, nd: Node, scan: Scan, extra: dict) -> dict:
+        own = getattr(scan, "run_in", None)
+        if callable(own):           # a scan that acquires itself (a port Experiment: mmlab/calib/acceptance.py)
+            return own(self.ctx, extra)
         from .run import run
         return run(self.ctx, scan, wiring=self.ctx.device().get("mm_hw"), sim=self.sim, extra=extra)
 
@@ -526,7 +529,8 @@ class Runner:
             r = analyze(replace(m.scan, fit=fit), d)
             try:
                 ver = m.check(r)
-                prop = dict(m.propose(r)) if ver.ok else {}
+                # NOT_CONVERGED: the newest values are still the best estimate; they are written before the restart
+                prop = dict(m.propose(r)) if ver.ok or ver.reason == Reason.NOT_CONVERGED else {}
             except UndeclaredRead as e:
                 box["undeclared"] = e           # re-raised below (run.analyze would turn it into a failed fit)
                 raise
@@ -630,6 +634,7 @@ class Runner:
             elif r.action == "retry":
                 pass
             elif r.action == "restart":
+                self._apply(nd, att.proposal, rec)          # the iteration moved the values: keep them, go round again
                 rec.status = "failed"
                 return rec, nd.restart_at
 
@@ -654,8 +659,8 @@ class Runner:
                 i += 1
                 continue
             rec, restart = self.run_node(nd, (params or {}).get(nd.name))
-            if restart is not None and restarts[(nd.name, restart)] < 1 and restart in todo:
-                restarts[(nd.name, restart)] += 1
+            if restart is not None and restarts[restart] < 1 and restart in todo:
+                restarts[restart] += 1                       # one more round from each restart node per run
                 self.log(f"[node] {nd.name}: not converged -> restart at {restart}")
                 i = todo.index(restart)
                 continue

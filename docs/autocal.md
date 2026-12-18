@@ -1,4 +1,4 @@
-Status: current (2026-10-20; first device run 2026-10-19 after the cooldown, see docs/log/2026-10-20_cooldown-recal-night.md).
+Status: historical (2026-12-18). `experiments/autocal/` is deleted; `mmlab.autocal` now runs the node graphs of `mmlab/calib` (`docs/labdev/nodes.md`). This page keeps the v1 design (2026-10-20; first device run 2026-10-19, docs/log/2026-10-20_cooldown-recal-night.md); check out labdev 1517fcb for its code.
 
 # Automated calibration (`experiments/autocal/`)
 

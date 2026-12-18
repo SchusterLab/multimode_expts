@@ -4,7 +4,7 @@ A sequential experiment runs one Experiment many times while it steps something 
 and pump power, the coupler current, an RB depth. v1 built its instruments itself (`YokogawaGS200(address=...148)`
 for the coupler, `...149` for the JPA flux, `SignalCore(address="10001E48")` for the JPA pump). Here every instrument
 comes from the LabdevStation (`yoko_coupler`, `yoko_jpa`, `jpa_pump`: labdev's drivers, so the setup's limits and
-ramp rates apply to every write), and every Experiment is the mmlab tProc v2 port (`mmlab.autocal.port_class`, built
+ramp rates apply to every write), and every Experiment is the mmlab tProc v2 port (`mmlab.jobs.port_class`, built
 with `mmlab.jobs.make` on the station's configuration).
 
 What the notebooks use (grep of measurement_notebooks/ and experiments/autocal, 2026-12-11): only two v1 classes of
@@ -180,8 +180,8 @@ def load_params(exp_param_file=None) -> dict:
 
 
 def port(experiment_class: str, experiment_name: str):
-    """The mmlab port of v1's `meas.<experiment_class>.<experiment_name>` (as mmlab.autocal resolves step classes)."""
-    from .autocal import port_class
+    """The mmlab port of v1's `meas.<experiment_class>.<experiment_name>` (mmlab.jobs.port_class)."""
+    from .jobs import port_class
     return port_class(f"{experiment_class}.{experiment_name}")
 
 

@@ -31,7 +31,7 @@ labdev submit bf5 mmlab.calib:run phase=qubit rerun=q:qubit.pi_ef_gain          
 | `Verdict(ok, reason, info, text)` | `reason` is a `Reason`: EDGE, NOISE, OUT_OF_BAND, UNRESOLVED, SCAN_TOO_SHORT, SHAPE, LIMIT, READOUT, NO_FIT, CHANGE_TOO_LARGE, NOT_CONVERGED, JOB_ERROR. `Verdict.of(result)` reads the code of the fitting check (below); `within(...)` is the change limit; `first(...)` combines. |
 | `Graph(nodes)` | In list order, an edge goes from a node that writes a key to each later node that reads it. `below(name)`, `readers(keys)`, `rerun(names or keys)`. |
 | `Runner(graph, backend)` | Runs the nodes in order. For each node: build through the view, acquire, check, propose; write the accepted values. On a failure, a rule by reason (below). A node with no rule left stops the run, or, if it is `skippable`, puts back every value its `group` wrote in this run and skips the rest of the group. |
-| `LabdevBackend(ctx)` | Values from `ctx.device()` (labdev's job context shows the values set so far in the job), writes with `ctx.set_param`, one labdev run per node attempt (`mmlab.core.run.run`; experiment `node.<name>`; the run's result holds the fit, `ok` = the node's verdict, `reason`, `reason_code`, `proposed`, the check numbers; its cfg holds the node, its parameters and the rule). |
+| `LabdevBackend(ctx)` | A scan with a `run_in(ctx, extra)` method acquires itself (the acceptance port nodes). Values from `ctx.device()` (labdev's job context shows the values set so far in the job), writes with `ctx.set_param`, one labdev run per node attempt (`mmlab.core.run.run`; experiment `node.<name>`; the run's result holds the fit, `ok` = the node's verdict, `reason`, `reason_code`, `proposed`, the check numbers; its cfg holds the node, its parameters and the rule). |
 
 ### Reason codes, not phrases
 
@@ -47,7 +47,7 @@ The old autocal chose its recovery by matching phrases of the check messages (`e
 | narrow | UNRESOLVED | 1 | `span` / 3 |
 | more_reps | NOISE, NO_FIT | 1 | `reps` x3 |
 | retry | JOB_ERROR | 1 | the same again |
-| restart | NOT_CONVERGED | 1 | restart the run at `restart_at` |
+| restart | NOT_CONVERGED | 1 | write the step's newest values, then restart the run at `restart_at` (one extra round per restart node in a run; a later skip of the group puts these values back too) |
 
 CHANGE_TOO_LARGE, SHAPE, LIMIT and READOUT have no rule: they need a person or a seed rule. A node has at most 3 recoveries (`max_tries`, as autocal since 12-13). The old autocal's `locate` rule (take the centre of a widened scan whose fit is poor) is not carried over; recentre covers its use on the qubit.
 
@@ -142,12 +142,12 @@ labdev submit bf5 mmlab.calib:run phase=ladder rerun=M1:chi_ef        # only the
 | ladder | `<tr>.ea_pi_gain` | +- 500 DAC, 25 gains, N = 1 .. 10 | `pi.gain` |
 | ladder | `g0-e0.ea_hpi_gain` | +- 2000 DAC, 25 gains, N = 1 .. 10 | `hpi.gain` |
 | ladder | `f<n>-g<n+1>.seed` (n >= 1, no scan) | energy conservation (below) | `pi.freq` |
-| ladder | `<sb>.qspec` | 1965 .. 2010 MHz, 1500 points, 20 us probe at 1000 DAC, relax 200 us; width <= 5 %, snr >= 5 (n = 0) or 3.5 | `pi.freq` |
+| ladder | `f0-g1.qspec` | 1965 .. 2010 MHz, 1500 points, 20 us probe at 1000 DAC, relax 200 us; width <= 5 %, snr >= 5 (n >= 1: no spectroscopy since 12-18, see "Phase 2 follow-ups") | `pi.freq` |
 | ladder | `<sb>.chevron` | f - 5 .. f MHz (11) x plateau 2.0 .. 4.4 us (25), 100 reps; f0 of the rate fit (AUTOCAL_LADDER) | `pi.freq` (+ `M1:swap.freq` for f0-g1) |
 | ladder | `<sb>.lenrabi` | plateau 0.0075 + 0.045 k us (50) | `pi.length` (+ `M1:swap.pi`) |
 | ladder | `<sb>.ea_freq` | +- 0.2 MHz (50), N = 1, 4, .. 22, final state e | `pi.freq` (+ `M1:swap.freq`) |
 | ladder | `<sb>.n1_map` | +- 0.6 MHz (49) x 0.85 .. 1.15 pi (5), 250 reps; change <= 0.3 MHz | `pi.freq` (+ `M1:swap.freq`) |
-| ladder | `<sb>.lenrabi_final` | 100 points over 1.5 pi | `pi.length` (+ `M1:swap.pi`) |
+| ladder | `<sb>.lenrabi_final` | 100 points over 3 pi (1.5 pi until 12-18) | `pi.length` (+ `M1:swap.pi`) |
 | manipulate | `revival_time` | one photon, wait 0.01 + 0.02 k us (200), 200 reps; change <= 30 % | `M1:revival_time` |
 | manipulate | `parity_freq` | M1:freq +- 30 MHz in 0.6 MHz steps (100), 0.1 us Gaussian at 1000 DAC, 500 reps; change <= 10 MHz | `M1:freq` |
 | manipulate | `cavity_ramsey` | alpha 0.38, 3 MHz, 100 x 0.01 us, 500 reps, slow qubit pi | `M1:freq` |
@@ -221,9 +221,79 @@ Findings on the device:
 
 ### Findings (sim)
 
-- The final length Rabi at the old setting (100 points over 1.5 pi, 0.75 of a period) reads the pi length 3-5 % short in `fitting.rabi.fit_length_rabi`, with errors 5-10x too small; on 3 pi it is unbiased. Pinned as a strict xfail (`tests/labdev/test_calib_m1_sim.py`). The node keeps the old 1.5 pi. On the device the graph's final length is 1.5 % longer than the old one (above), not shorter, so the sim bias does not explain that gap. `span_pi=3` is still the recommended change (a separate step, with its own device check).
+- The final length Rabi at the old setting (100 points over 1.5 pi, 0.75 of a period) reads the pi length 3-5 % short in `fitting.rabi.fit_length_rabi`, with errors 5-10x too small; on 3 pi it is unbiased. Pinned as a strict xfail (`tests/labdev/test_calib_m1_sim.py`). The node keeps the old 1.5 pi. On the device the graph's final length is 1.5 % longer than the old one (above), not shorter, so the sim bias does not explain that gap. `span_pi=3` is still the recommended change (a separate step, with its own device check). **Correction (12-18, stream J):** the cause was the simulator (unsnapped length steps), not the estimator; see "Fix in passing" in the storage section.
 
 ### Tests
 
 - `tests/test_calib_m1.py` (pure): every ladder (to |3>) and manipulate node reads exactly what it declares on the bf5 configuration; a stale declaration and an undeclared read are found (mutations); the ladder order; edges within and across phases (`calib.full_graph`, `calib.rerun_by_phase`); the seed rules on known values, on the stored bf5 table and on the CavityModel's lines; the error-amplification recentre only for a clean edge peak; the N = 1 change limit; the confusion correction and the gain-to-alpha fit on synthetic shots; real-data pins (the chevron c2e3v.11, the four 12-17 ef T1 runs through the new t1_ef estimator).
 - `tests/labdev/test_calib_m1_sim.py` (labdev env, CavityModel, known truth): the ladder graph from a spoiled configuration ends with the model's rung frequencies and gains, sideband frequencies and lengths, the g0-e0 pi/2 gain, and the M1 swap row; the manipulate graph ends with the revival time, M1 frequency, gain_to_alpha and the active-reset confusion matrix; a forced failure (an N = 1 change limit nobody can meet) stops at `f0-g1.n1_map` and keeps the values written before; the rerun sets across phases.
+
+## The storage, Floquet and acceptance phases (stream J, phase 3)
+
+Status: 2026-12-18. Branch `labdev-guan/storage-nodes`. Nodes in `mmlab/calib/storage.py`, `floquet.py`, `acceptance.py`; timelines of `mmlab/storage.py` (stream H) plus the Floquet chevron (`mmlab/calib/floquet.py: floquet_chevron`); estimators and seed rules of stream I (`fitting/chevron.py`, `fitting/storage.py`, `fitting/walk.py`, `theory/storage_seeds.py`). One `stors` parameter selects the modes of all three phases (default 4,5,6,7).
+
+```
+labdev submit bf5 mmlab.calib:run phase=storage stors=1,2,3,4,5 --config rebuild-graph-st-0.40mA
+labdev submit bf5 mmlab.calib:run phase=storage stors=6 params='{"M1-S6.gain_seed": {"gain": 0.183}}'   # a new working gain
+labdev submit bf5 mmlab.calib:run phase=floquet stors=4,5,6,7
+labdev submit bf5 mmlab.calib:run phase=acceptance stors=4,5,6,7 walk_n=3
+```
+
+### Storage (per mode; group `M1-S<k>`, skippable)
+
+| Node | Scan (old settings, v2 units) | Writes | Rule |
+|---|---|---|---|
+| `M1-S<k>.seed` | none: M2-S<k> + median(M1-Sj - M2-Sj) over the other modes (finding 5) | `swap.freq`, only when the stored value is unset or more than 2 MHz away | |
+| `M1-S<k>.spec` | weak line: 400 x 0.08 MHz around swap.freq, 5 us at 1000 DAC, 250 reps, relax 500 us; change limit 6 MHz | `swap.line_freq`, `swap.line_gain`; `swap.freq` only when the line is >= 1 MHz away (cold start) | |
+| `M1-S<k>.gain_seed` | none; acts only with the parameter `gain` (a new working gain): shift model through the weak line and the stored swap, pi from the rate linear in gain (finding 15) | `swap.gain`, `swap.freq`, `swap.pi`, `swap.hpi` | |
+| `M1-S<k>.chevron` | 11 rows over 6 on-resonance rates around swap.freq (finding 16), 50 lengths to 1.5 periods from the stored pi, 200 reps; STORAGE_FIT + AUTOCAL_STORAGE on P(e) | `swap.freq` = f0, `swap.pi` = 1/(2 rabi), `swap.hpi` | recentre on f0 of a good rate fit (finding 4, once); widen `scale`; narrow when rows are too coarse |
+| `M1-S<k>.lenrabi` | 60 points over 3 pi of the chevron pi (finding 12), 300 reps; SWAP_AUTOCAL | `swap.pi`, `swap.hpi` | widen `span_pi` |
+| `M1-S<k>.ea_freq_coarse` | 0.3 MHz, 75 points, N = 0..12 step 2, 50 reps; mirror fallback needs mirror quality >= 0.75 (finding 17) | `swap.freq` | recentre (sharp peak, edge) |
+| `M1-S<k>.ea_gain` | gain +-15 %, N = 0..6; product baseline < 0.5 | `swap.gain` | recentre (window end) |
+| `M1-S<k>.ea_freq_fine` | 0.1 MHz; product fit and mirror centre agree | `swap.freq` | |
+| `M1-S<k>.ea_gain_fine` | gain +-5 %, N = 0..12 step 2 (24 pulses); change < 1 % else NOT_CONVERGED | `swap.gain` | restart at `ea_freq_fine` |
+| `M1-S<k>.ea_freq_fine2` | 0.1 MHz; change < 1.5 kHz else NOT_CONVERGED | `swap.freq` | restart at `ea_freq_fine` |
+
+Differences from the old phase, on purpose:
+- The estimators read P(e) from the calibrated levels (q:readout.Ig/Ie): the start-level checks need the photon-in-M1 level to be high, whatever the readout phase. The spectroscopy reads the principal IQ axis.
+- The seed rules that set a value are seed nodes (5, 15); the rules that set a window (16, 12) are part of the scan node.
+- The chevron centres on swap.freq (the swap at the working gain), not on the weak line (offset from it by up to 0.4 MHz, finding 10).
+- Convergence is the check of `ea_gain_fine` and `ea_freq_fine2` (the old separate `converged` step had no scan). A gain step of >= 1 % restarts at `ea_freq_fine` at once (the old phase first ran `ea_freq_fine2`).
+- The on-request phase `storage_rabi` is gone: `only=M1-S<k>.lenrabi` runs the same scan.
+
+### Floquet
+
+| Node | Scan | Writes |
+|---|---|---|
+| `M1-S<k>.fl_seed` | none: `floquet_gain` (rate linear in gain, L_eff = length + 3 ramp_sigma) and `floquet_freq` (shift model through the weak line at <= 1000 DAC and the swap; else the swap frequency) | `floquet.gain`, `floquet.freq` |
+| `M1-S<k>.fl_locate` | Floquet chevron: +-0.4 MHz in 21 rows x 30 plateaus from 20 ns to 1.5 periods (one program per plateau: a preload_flattop plateau cannot be swept), pi_frac pulses, 100 reps, relax 200 us, active reset with dumps. Rows' rates against the drive time pi_frac x plateau (STORAGE_FIT, AUTOCAL_STORAGE). Level test first: start P(e) >= 0.6 and darkest P(e) <= 0.35, else READOUT (stop) | `floquet.freq` (f0, moved by the shift model with the gain change), `floquet.gain` (x target / fitted rate) |
+| `M1-S<k>.fl_ea_freq_coarse`, `fl_ea_gain_coarse`, `fl_ea_freq_fine`, `fl_ea_gain_fine` | old 11-07 settings (0.1 / 0.05 MHz in 50, 25 % / 15 % in 60; N = 0..7 / 0..8; 100 reps); `check_floquet_ea` | `floquet.freq` / `floquet.gain` |
+| `phase_<coarse,fine>.S<A><-S<B>` | `stark_amplification`, 51 phases over +-10 / +-3 deg, n = 0..20 in 4 / 0..40 in 8, 100 reps; `check_stark_phase` (STARK_AUTOCAL) | `M1-S<A>:floquet.phase_from.M1-S<B>` |
+
+Groups: the four EA nodes of a mode (`floquet.M1-S<k>`, skippable); each phase-matrix entry (skippable: the old entry stays). `fl_locate` is not skippable.
+
+### Acceptance
+
+`readout_calibration` (writes `q:readout.confusion.sequential` and `..._modes`) and `walk_n<n>` (writes nothing) run the ported Experiments through a `PortScan` (interim, see "Open design items"). Checks: `CONFUSION_AUTOCAL`, `WALK_AUTOCAL`.
+
+### Phase 2 follow-ups (in `mmlab/calib/m1.py`)
+
+- **f<n>-g<n+1> spectroscopy for n >= 1 removed.** The energy-conservation seed centres the chevron (offset 0, the same 5 MHz window). Reason: at the old settings the line has SNR 2.0-3.0 on bf5 in both codes, it reads 3.5-3.8 MHz above the resonance, and the seed is within 35 kHz of the N = 1 map result. 3x reps would cost 3 x 15 min for a number that only places a 5 MHz window. Sim: `tests/labdev/test_calib_m1_sim.py` (f1-g2 spoiled by 0.7 MHz: the seed and the chevron find it).
+- **`lenrabi_final` over 3 pi** (was 1.5 pi). 1.5 periods fix the frequency better than 0.75. The 3-5 % short pi on 1.5 pi in the sim was a simulator defect (next section), not the estimator; with the fix both spans are unbiased. The strict xfail is now a passing test (3 pi and 1.5 pi).
+- **Kerr node** `kerr` (manipulate, with `kerr=true`): `mmlab.m1.cavity_kerr` at 5 displacements 0.5-1.7, 161 waits over 8 us, 1 MHz virtual detuning, 300 reps; `assess_kerr_ramsey` (TRUST); UNRESOLVED widens the window; |K| > 0.1 MHz is CHANGE_TOO_LARGE. Writes `M1:kerr`.
+
+### Autocal on the graphs (12-18)
+
+`mmlab.autocal:autocal` runs the phases of `mmlab.calib` in ladder order (readout, qubit, ladder, manipulate, storage, floquet, acceptance) through `mmlab.calib.run`, and stops at the first phase that stops. It needs a native configuration. Deleted: `experiments/autocal/` (`_storage.py`, `_floquet.py`, `_walk.py`, `_core.py`, `_checks.py`, `_util.py`, `__init__.py`), `tests/test_autocal.py`, `tests/test_autocal_floquet_walk.py`, `tests/labdev/test_storage_chevron.py`. Moved: `port_class` (v1 class name -> port) to `mmlab.jobs`; the gate-to-pulse-table helper of `run_grid` now calls `MM_dual_rail_base` directly. The fit tests call the `fitting/` check functions with their `AUTOCAL` limits instead of `_checks.py`. Notebooks that import the deleted names have a header line (guan's three 12-10 notebooks; two cells of each of jonginn's `Autocalibrate.py` and `single_qubit_manualcalibrate.py`).
+
+Ports that the old autocal named and that no job code uses now: `ErrorAmplificationExperiment` and `SidebandStarkAmplificationExperiment` / `...Program` (the nodes use the storage timelines). They stay: the notebooks use them through `meas.<Name>`, and `tests/labdev/test_port_*.py`, `test_storage_equivalence.py` and `test_storage_fits.py` use them as references. `SidebandGeneralExperiment` stays in use (`mmlab.jobs.run_grid`); the two sequential readout ports are the acceptance nodes' `PortScan`.
+
+### Fix in passing
+
+**The simulator played unsnapped swept pulse lengths (49ebc25).** The compiler plays a swept pulse length with its start and step rounded to whole generator fabric cycles, and reports those values as the data's x. The simulator played the requested steps. On the f0-g1 sideband (399.36 MHz fabric clock) the requested / played step ratio is 1.052, 1.052 and 0.956 for the three length Rabi spans: exactly the fitted / true Rabi frequency of the old strict xfail (0.4999 / 0.5016 / 0.548 against 0.5268). Now `timeline.snap_pulse_steps` is the one rule; `compile._gen_snap` and `Responder.load` both call it (`tests/labdev/test_sim_played_lengths.py`). The storage and Floquet sim tolerances that the defect forced wider are tightened (full swap abs 0.01, Floquet swap fraction rel 0.01, locate gain rel 0.03).
+
+`fitting.oscillation.max_freq` capped the fitted frequency at 50 periods of the scan when that was above the Nyquist frequency (scans under ~100 points). A sampled sine above the Nyquist frequency has the same residual as its alias below it: a 24-point Floquet chevron row fitted 3.85 MHz instead of 0.26 MHz in the sim. The bound is now the Nyquist frequency of the smallest step. Effect on the pinned runs: one stored swap Rabi (cbj9d) moves by 3e-9 relative.
+
+## Open design items
+
+- **A phase that depends on an earlier measurement.** The sequential multiparity readout (acceptance) plays the second pi/2 of bit 1 at a phase chosen by the bit-0 read. The timeline IR has `branch` (play pulses when a read is excited) but no frame or phase that depends on a read, by design. So the acceptance nodes run the port Experiments (interim). Two options: (a) extend the IR: a conditional virtual Z, `branch(readout, vz(frame, deg))`, which the compiler lowers to a phase register written on the read (v1 did this); the simulator then needs per-shot frame phases. (b) Keep the IR and use a non-adaptive readout: bit 0 (parity), bit 1 at phase 180 (0 vs 2), bit 2 at phase 90 (1 vs 3), and choose with bit 0 in the analysis. This costs one more readout per mode, and the confusion calibration absorbs the extra decay. Recommendation: (a). It keeps the device sequence of the calibrated walks of 12-01, and active reset with a phase correction needs the same thing later.

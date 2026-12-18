@@ -14,6 +14,9 @@
 # ---
 
 # %% [markdown]
+# Note (12-18): the cells that import experiments/autocal (_checks, _util.fit_line) no longer run: the package was deleted by stream J when mmlab.autocal moved to the mmlab.calib graphs (branch labdev-guan/storage-nodes); the fit checks are now in fitting/ (check_rabi, check_line, ... with their AUTOCAL limits); check out labdev 1517fcb to run those cells again.
+
+# %% [markdown]
 # # Prepare
 
 # %%

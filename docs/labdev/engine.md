@@ -40,16 +40,13 @@ JPA pump, and `job_repos: [SchusterLab/multimode_expts]`.
   stops the worker).
 - Submit: `labdev submit bf5 mmlab.jobs:run experiment=single_qubit.amplitude_rabi:AmplitudeRabiExperiment expt=...`
   from a checkout of branch `labdev`.
-- Autocal ladder (`mmlab/autocal.py`, the steps of `experiments/autocal` on the v2 ports): one job, one labdev run per
-  step (`autocal.<step>`), values written back after each step's run. By default it runs through
-  `experiments.autocal.supervise` (recovery rules; a storage / Floquet mode with no rule left is skipped, values kept;
-  `recover=false` for a plain stop at the first failed check). When it stops, the job is done, not ok, `error` names
-  the step. Phases: readout, qubit, ladder, manipulate, storage, floquet, acceptance; `storage_mode=4,5,6,7` sets the
-  modes of storage, floquet and acceptance. The 12-10 v1 night plan (124 steps, about 3.2 h by the v1 estimate) is
-  `ladder=all ladder_top=3 storage_mode=4,5,6,7`; submit it one phase (or one mode / rung) per job:
-  `labdev submit bf5 mmlab.autocal:autocal --wait ladder=readout,qubit`,
-  `... steps=qubit.ge_spec,qubit.ge_ramsey`, `... ladder=qubit start_at=qubit.ge_amprabi stop_at=qubit.t1_ge`,
-  `... overrides='{"*": {"reps": 50}}'` (merged over the steps' arguments). Same function: `mmlab.jobs:autocal`.
+- Autocal (`mmlab/autocal.py`): the node graphs of `mmlab/calib` (`docs/labdev/nodes.md`) in ladder order, in one
+  job: readout, qubit, ladder, manipulate, storage, floquet, acceptance, each through `mmlab.calib.run` (one labdev
+  run per node attempt, `node.<name>`; recoveries and skips are the Runner's rules). It stops at the first phase that
+  stops: the job is done, not ok, `error` names the phase, node and reason. Needs a native configuration.
+  `labdev submit bf5 mmlab.autocal:autocal --wait ladder=readout,qubit`, `... ladder=storage storage_mode=4,5`,
+  `... ladder=qubit start_at=ge_amprabi stop_at=t1_ge`, `... params='{"M1-S4.spec": {"reps": 500}}'`. For one
+  configuration version per phase, chain phase jobs (`mmlab.calib.chain`). Same function: `mmlab.jobs:autocal`.
 
 ## Engine qick 0.2.450 against the board's v2 qick 0.2.418
 

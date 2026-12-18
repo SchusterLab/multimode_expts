@@ -49,7 +49,6 @@ FAST = {
     **{f"{tr}.ea_pi_gain": {"reps": 120, "n": 21, "n_max": 5} for tr in ("g0-e0", "e0-f0", "g1-e1", "e1-f1")},
     "g0-e0.ea_hpi_gain": {"reps": 120, "n": 21, "n_max": 5},
     "f0-g1.qspec": {"center": F_SB0 + 0.4, "span": 4.0, "npts": 81, "gain": 0.02, "length": 3.0, "reps": 120},
-    "f1-g2.qspec": {"center": F_SB1 - 0.3, "span": 4.0, "npts": 81, "gain": 0.02, "length": 3.0, "reps": 150},
     **{f"{sb}.chevron": {"offset": 0.0, "width": 3.0, "nf": 13, "start": 0.0075, "step": 0.0625, "nl": 49, "reps": 200}
        for sb in ("f0-g1", "f1-g2")},
     **{f"{sb}.lenrabi": {"reps": 150} for sb in ("f0-g1", "f1-g2")},
@@ -200,22 +199,32 @@ def test_rerun_after_a_qubit_change_reaches_the_ladder_and_manipulate():
     assert r["ok"] and r["nodes"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="known defect of the old final length Rabi setting: a 1.5 pi scan (0.75 of a "
-                                       "period) reads the pi length 3-5 % short in fit_length_rabi")
-def test_final_length_rabi_on_1_5_pi_is_unbiased():
-    """Known truth: the ideal device, the f0-g1 final length Rabi at the old setting (100 points over 1.5 pi) must give
-    the model's pi length within 1.5 %. It does not (0.499-0.506 against 0.527, errors ~0.002); on 3 pi it does."""
+def test_final_length_rabi_is_unbiased_at_the_node_default():
+    """Known truth: the ideal device, the f0-g1 final length Rabi at the node's default (100 points over 3 pi) and at
+    the old 1.5 pi gives the model's pi length within 1.5 %. Until 12-18 this was a strict xfail (0.4999 / 0.5016 / 0.548 on 1.5 / 3 / 5 pi
+    against 0.5268): the simulator played the requested length steps while the data's x were the compiler's
+    generator-snapped steps (tests/labdev/test_sim_played_lengths.py); the estimator was right."""
     from mmlab.calib import m1 as C
     from mmlab.core.node import view
     from tests.labdev.test_m1_sim import device
     from tests.labdev.test_m1_sim import go as go_scan
     nd = calib.graphs()["ladder"]["f0-g1.lenrabi_final"]
+    assert nd.defaults()["span_pi"] == 3.0
     dev = device()
-    for span_pi, must in ((3.0, True), (1.5, None)):
-        m = nd(view(dev, nd), reps=300, span_pi=span_pi)
-        _, r = go_scan(replace(m.scan, fit=C.fit_lenrabi_node), seed=2)
-        good = r["pi_length"] == pytest.approx(M["ladder.f0-g1.pi.length"], rel=0.015)
-        if must:
-            assert good, r["pi_length"]
-        else:
-            assert good, f"1.5 pi: {r['pi_length']:.4f} vs {M['ladder.f0-g1.pi.length']:.4f}"
+    for seed, span in ((2, {}), (5, {}), (2, {"span_pi": 1.5})):      # the default 3 pi, and the old 1.5 pi
+        m = nd(view(dev, nd), reps=300, **span)
+        _, r = go_scan(replace(m.scan, fit=C.fit_lenrabi_node), seed=seed)
+        assert r["pi_length"] == pytest.approx(M["ladder.f0-g1.pi.length"], rel=0.015), r["pi_length"]
+
+
+def test_kerr_node_finds_the_kerr():
+    """The Kerr node (manipulate, kerr=true) on a model with K = -50 kHz (the 0.15 mA value): writes M1:kerr within
+    6 kHz; on a model with K = 0 it writes a value within 6 kHz of 0 (K resolved but small is fine)."""
+    for k_true in (-0.05, 0.0):
+        model = replace(TRUTH, kerr=k_true, T1_m=1e5, n_max=6)
+        ctx = Ctx(model.ideal_values())
+        pr = {"kerr": dict(alpha_lo=0.4, alpha_hi=1.2, span=3.0, n=61, reps=200)}
+        r = calib.run(ctx, phase="manipulate", kerr=True, only="kerr", avoid_yoko=True,
+                      sim=Responder(model, seed=2), params=pr)
+        assert r["ok"], r.get("error")
+        assert m1(ctx, "kerr") == pytest.approx(k_true, abs=0.006)

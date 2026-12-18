@@ -14,7 +14,6 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from experiments.autocal import _checks as chk
 from fitting.chevron import (
     AUTOCAL_STORAGE,
     STORAGE_FIT,
@@ -137,10 +136,10 @@ def test_next_window_center_moves_to_f0_at_most_one_span():
 def test_storage_chevron_adapter_moves_the_window_on_an_edge():
     freqs = np.linspace(878.5, 879.7, 11)
     r = fit_chevron(freqs, T, chevron(879.75, 1 / (2 * 1.15), freqs, T, noise=0.05), **STORAGE_FIT)
-    ok, info = chk.storage_chevron(r)
-    assert not ok and "edge" in info["reason"]
+    why = check_chevron(r, **AUTOCAL_STORAGE) if r["ok"] else r["reason"]
+    assert code_of(why) == EDGE
     if r["ok"] and r["rate_rms_rel"] < 0.4 and r["rows_used"] >= 3:
-        assert info["next_center"] == pytest.approx(r["f0"], abs=1e-9)
+        assert next_window_center(r) == pytest.approx(r["f0"], abs=1e-9)
 
 
 def test_storage_chevrons_pinned():
@@ -172,8 +171,8 @@ def test_swap_rabi_start_level_and_sampling():
     fast = fit_length_rabi(x, trace(0.246, True), start=dict(phase_deg=0))
     assert check_rabi(fast, **SWAP_AUTOCAL) != ""
     good = fit_length_rabi(x, trace(2.2, True), start=dict(phase_deg=0))
-    ok, info = chk.swap_rabi(good)
-    assert ok and info["pi"] == pytest.approx(1.1, rel=0.03) and info["start_high"] is True
+    assert check_rabi(good, **SWAP_AUTOCAL) == ""
+    assert good["pi_length"] == pytest.approx(1.1, rel=0.03) and good["start_high"]
 
 
 def test_swap_rabis_pinned():
@@ -182,8 +181,8 @@ def test_swap_rabis_pinned():
     for r in runs:
         e, p = evaluate(r), r["pinned"]
         assert (e["ok"], e["recentre"]) == (p["ok"], p["recentre"]), (r["code"], e["reason"], p["reason"])
-        if p["ok"]:
-            assert e["value"] == pytest.approx(p["value"], rel=1e-9), r["code"]
+        if p["ok"]:     # 2e-5: the fit's frequency bound is the Nyquist frequency and the node fits P(e) (12-18): cbj9d.4 1e-5
+            assert e["value"] == pytest.approx(p["value"], rel=2e-5), r["code"]
 
 
 # ------------------------------------------------------------------------------------- swap error amplification
@@ -282,14 +281,22 @@ def test_swap_ea_pull():
 
 
 def test_swap_eas_pinned():
-    """208 stored storage error amplifications (wide, coarse, fine frequency; coarse, fine gain): the 693ae77
-    decision, value and window move on every run."""
+    """208 stored storage error amplifications: the 693ae77 decision, value and window move of the node estimator
+    (mmlab/calib/storage.py) on every coarse and fine frequency and gain scan. The 21 wide frequency scans of the
+    pre-12-13 graph (ea_freq_wide) have no node any more."""
     runs = family("SwapEA")
     assert len(runs) == 208
+    wide = 0
     for r in runs:
         e, p = evaluate(r), r["pinned"]
+        if e is None:
+            assert r["node"].endswith("ea_freq_wide")
+            wide += 1
+            continue
         assert (e["ok"], e["recentre"]) == (p["ok"], p["recentre"]), (r["code"], e["reason"], p["reason"])
-        assert same(e["value"], p["value"]), r["code"]
+        if p["ok"] or p["recentre"]:
+            assert same(e["value"], p["value"]), r["code"]
+    assert wide == 21
 
 
 def same(a, b):
@@ -350,7 +357,12 @@ def test_floquet_and_phases_pinned():
     for r in runs:
         e, p = evaluate(r), r["pinned"]
         assert (e["ok"], e["recentre"]) == (p["ok"], p["recentre"]), (r["code"], e["reason"], p["reason"])
-        assert same(e["value"], p["value"]), r["code"]
+        # the node fits P(e) (12-18), not raw I: the product of the normalised traces moves the Floquet gain by up
+        # to 1.5e-4 (c2rva.3 20142 vs 20145 DAC) and the phases by 1e-6 rad
+        if p["value"] is None:
+            assert e["value"] is None, r["code"]
+        else:
+            assert e["value"] == pytest.approx(p["value"], rel=2e-4, abs=1e-5), r["code"]
 
 
 # ------------------------------------------------------------------------------------------- acceptance walk

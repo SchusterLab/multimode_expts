@@ -12,12 +12,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from experiments.autocal import _checks as chk
-from fitting.chevron import AUTOCAL_STORAGE, assess_chevron, check_chevron, fit_chevron
+from fitting.chevron import AUTOCAL_LADDER, AUTOCAL_STORAGE, assess_chevron, check_chevron, fit_chevron
 from fitting.decay import check_t1, fit_t1, fit_t1_ef
-from fitting.error_amplification import check_n1_map, ea_success, fit_n1_map
+from fitting.error_amplification import N1_AUTOCAL, check_n1_map, ea_success, fit_n1_map
 from fitting.models import cos_fringe, exp_decay2, gaussian, vacuum_parity
 from fitting.parity import (
+    VACUUM_AUTOCAL,
     assess_vacuum_width,
     check_vacuum_width,
     fit_parity_revival,
@@ -25,12 +25,20 @@ from fitting.parity import (
 )
 from fitting.ramsey import AUTOCAL as RAMSEY_AUTOCAL
 from fitting.ramsey import check_ramsey, fit_phase_fringe, fit_ramsey, ramsey_shift
-from fitting.spectroscopy import fit_lorentzian
+from fitting.rabi import check_rabi
+from fitting.spectroscopy import AUTOCAL as SPEC_AUTOCAL
+from fitting.spectroscopy import check_line, fit_lorentzian
 
 RNG = np.random.default_rng
 SEEDS = range(40)
 FIXTURE = Path(__file__).parent / "data" / "m1_fits" / "runs.json"
 RUNS = {r["code"]: r for r in json.loads(FIXTURE.read_text())["runs"]}
+
+
+def within(new, old, max_abs=None, max_rel=None):
+    """The step's jump limit: the change from the old value is within max_abs or max_rel of it."""
+    d = float(new) - float(old)
+    return (max_abs is None or abs(d) <= max_abs) and (max_rel is None or old == 0 or abs(d / float(old)) <= max_rel)
 
 
 def assert_calibrated(pulls, lo=0.65, hi=1.4):
@@ -282,7 +290,8 @@ def test_ladder_chevron_runs(code):
     assert RUNS[code]["autocal_ok"] is autocal_ok
     r = _chevron(code)
     assert r["f0"] == pytest.approx(f0, abs=2e-3)
-    assert chk.chevron(r)[0] is ok, chk.chevron(r)[1]
+    why = check_chevron(r, **AUTOCAL_LADDER) if r["ok"] else r["reason"]
+    assert (why == "") is ok, why
 
 
 def test_ladder_chevron_f0_is_nearer_the_n1_map_than_the_old_rule():
@@ -305,8 +314,9 @@ def test_n1_map_runs_match_autocal(code):
     r = fit_n1_map(a["x_pts"], a["success"])
     assert r["center"] == pytest.approx(run["stored"]["median"], abs=1e-5)
     assert r["spread"] == pytest.approx(run["stored"]["spread"], rel=1e-3)
-    ok, info = chk.n1_map(r, run["stored"]["old"])
-    assert ok is run["autocal_ok"] and info["change"] == pytest.approx(run["stored"]["change"], abs=1e-5)
+    change = r["center"] - run["stored"]["old"]
+    ok = r["ok"] and check_n1_map(r, **N1_AUTOCAL) == "" and abs(change) < 0.3    # the step's 0.3 MHz jump limit
+    assert ok is run["autocal_ok"] and change == pytest.approx(run["stored"]["change"], abs=1e-5)
 
 
 @pytest.mark.parametrize("code", sorted(c for c, r in RUNS.items() if r["family"] == "ParityRevival"))
@@ -314,7 +324,8 @@ def test_parity_revival_runs_match_autocal(code):
     run, a = RUNS[code], arrays(code)
     r = fit_parity_revival(a["xpts"], a["avgi"], start=dict(amp=100, freq=0.1, phase_deg=0))
     assert r["revival_time"] == pytest.approx(run["stored"]["pi"], rel=1e-4)
-    ok, _ = chk.both(chk.rabi(r), chk.jump(r["revival_time"], run["config"]["revival_time"], max_rel=0.3))
+    ok = (r["ok"] and check_rabi(r, min_snr=4.0, margin=0.03, max_start_dev_deg=None) == ""
+          and within(r["revival_time"], run["config"]["revival_time"], max_rel=0.3))
     assert ok is run["autocal_ok"]
 
 
@@ -323,7 +334,8 @@ def test_parity_freq_runs_match_autocal(code):
     run, a = RUNS[code], arrays(code)
     r = fit_lorentzian(a["xpts"], a["avgi"], drop_ends=False)
     assert r["f0"] == pytest.approx(run["stored"]["x0"], abs=1e-3)
-    ok, _ = chk.both(chk.line(r, a["xpts"], a["avgi"]), chk.jump(r["f0"], run["stored"]["old"], max_abs=10))
+    ok = (r["ok"] and check_line(r, a["xpts"], a["avgi"], drop_ends=False, **SPEC_AUTOCAL)["reason"] == ""
+          and within(r["f0"], run["stored"]["old"], max_abs=10))
     assert ok is run["autocal_ok"]
 
 
@@ -344,8 +356,9 @@ def test_gain_to_alpha_runs_match_autocal(code):
     assert r["gain_to_alpha_err"] / r["gain_to_alpha"] == pytest.approx(st["rel_err"], rel=1e-3)
     assert r["contrast"] == pytest.approx(st["alpha_scale"], rel=1e-4) and r["rms"] == pytest.approx(st["rms"], rel=1e-3)
     assert r["offset_free"] == pytest.approx(st["offset_free_fit"], abs=2e-4)
-    ok, _ = chk.both(chk.jump(r["gain_to_alpha"], cf["gain_to_alpha"], max_rel=0.15),
-                     chk.jump(r["contrast"], cf["alpha_scale"], max_rel=0.15), chk.vacuum_width(r))
+    ok = (within(r["gain_to_alpha"], cf["gain_to_alpha"], max_rel=0.15) and within(r["contrast"], cf["alpha_scale"],
+                                                                                    max_rel=0.15)
+          and r["ok"] and check_vacuum_width(r, **VACUUM_AUTOCAL) == "")
     assert ok is run["autocal_ok"]
 
 
