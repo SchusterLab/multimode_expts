@@ -224,3 +224,16 @@ def test_single_shot_truth_and_binomial_errors():
     m, sd = pull_stats(pulls)
     # the threshold is chosen on the same shots (a slight optimism), so the spread is allowed to be a bit narrow
     assert 0.6 < sd < 1.3 and abs(m) < 0.6, (m, sd)
+
+
+def test_check_reasons_carry_a_code():
+    """A check's reason is text for people and a code for programs (fitting.quality.Why): it compares, formats and
+    pickles as the text, and the code survives a pickle."""
+    import pickle
+
+    from fitting.quality import EDGE, Why, code_of, first_failure
+    w = first_failure([(True, "fine", EDGE), (False, "centre at the edge", EDGE)])
+    assert w == "centre at the edge" and isinstance(w, str) and w.code == EDGE and code_of(w) == EDGE
+    assert pickle.loads(pickle.dumps(w)).code == EDGE and code_of("plain text") == ""
+    assert first_failure([(False, "no code")]) == "no code" and code_of(first_failure([(False, "no code")])) == ""
+    assert isinstance(Why("x", "noise"), str)

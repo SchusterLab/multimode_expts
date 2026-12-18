@@ -332,9 +332,10 @@ def test_line_features_fit_off_the_feature():
     ext, dev, f_data = line_features(f[1:-1], y[1:-1], lambda u: lorentzian(u, -6, 1.5, 3568.0, 0.2), 0.4)
     assert f_data == pytest.approx(3563.0, abs=0.1) and ext == pytest.approx([3568.0], abs=0.01)
     checks = _feature_checks(ext, f_data, 0.4, f[1], f[-2], f[1] - f[0], 0.05)
-    assert [ok for ok, _ in checks] == [True, True, False]
+    assert [c[0] for c in checks] == [True, True, False]
+    assert checks[2][2] == "noise"                 # the reason code: a fit off the feature is a fit to noise
     ext, dev, f_data = line_features(f[1:-1], y[1:-1], lambda u: lorentzian(u, -6, 1.5, 3563.0, 0.2), 0.4)
-    assert all(ok for ok, _ in _feature_checks(ext, f_data, 0.4, f[1], f[-2], f[1] - f[0], 0.05))
+    assert all(c[0] for c in _feature_checks(ext, f_data, 0.4, f[1], f[-2], f[1] - f[0], 0.05))
 
 
 def test_lorentzian_single_outlier_does_not_take_the_fit():

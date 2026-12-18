@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from fitting import quality as Q
 from fitting.contract import NAN, Estimate, curve, failed, finite_xy, fit_model, from_fit
 from fitting.quality import first_failure, inside, noise_sigma
 
@@ -115,14 +116,14 @@ def line_features(x, y, model, width_full, min_frac=0.2):
 
 
 def _feature_checks(ext, f_data, width_full, lo, hi, step, margin):
-    out = [(ext.size > 0, "the fitted curve has no extremum (no line)")]
+    out = [(ext.size > 0, "the fitted curve has no extremum (no line)", Q.NOISE)]
     if ext.size:
         outside = [e for e in ext if not inside(e, lo, hi, margin)]
         out.append((not outside, f"part of the line is outside the scan: model extremum at {outside[0]:.6g} "
-                                 f"beyond [{lo:.6g}, {hi:.6g}] (margin {margin:.0%})" if outside else ""))
+                                 f"beyond [{lo:.6g}, {hi:.6g}] (margin {margin:.0%})" if outside else "", Q.EDGE))
         dist = float(np.min(np.abs(ext - f_data)))
         out.append((dist <= abs(width_full) + step, f"the fit is not on the visible feature: largest deviation of the "
-                    f"data at {f_data:.6g}, nearest model extremum {dist:.3g} away (> full width + step)"))
+                    f"data at {f_data:.6g}, nearest model extremum {dist:.3g} away (> full width + step)", Q.NOISE))
     return out
 
 
@@ -151,17 +152,17 @@ def _line_checks(f0, f0_err, width, s, lo, hi, step, *, min_snr, margin, min_wid
     if resolved:
         shape = [(min_width_steps * step <= width <= max_width_frac * span and width > 0,
                   f"width {width:.3g} outside [{min_width_steps} step, {max_width_frac} x scan] = "
-                  f"[{min_width_steps * step:.3g}, {max_width_frac * span:.3g}]"),
-                 (f0_err < width, f"centre error {f0_err:.3g} >= width {width:.3g}")]
+                  f"[{min_width_steps * step:.3g}, {max_width_frac * span:.3g}]", Q.SHAPE),
+                 (f0_err < width, f"centre error {f0_err:.3g} >= width {width:.3g}", Q.NOISE)]
     else:
         shape = [(width <= max_width_frac * span,
-                  f"width {width:.3g} above {max_width_frac} x scan = {max_width_frac * span:.3g}"),
+                  f"width {width:.3g} above {max_width_frac} x scan = {max_width_frac * span:.3g}", Q.SHAPE),
                  (points >= min_points, f"width not resolved and only {points} point(s) of the line stand out from the "
-                                        f"noise (need {min_points}): one point cannot be told from a glitch"),
-                 (f0_err < 0.5 * step, f"width not resolved and centre error {f0_err:.3g} >= half a step")]
+                                        f"noise (need {min_points}): one point cannot be told from a glitch", Q.NOISE),
+                 (f0_err < 0.5 * step, f"width not resolved and centre error {f0_err:.3g} >= half a step", Q.NOISE)]
     return first_failure(list(features) + [
-        (inside(f0, lo, hi, margin), f"centre {f0:.6g} at the edge of the scan [{lo:.6g}, {hi:.6g}] (margin {margin:.0%})"),
-        (s >= min_snr, f"low signal-to-noise: {s:.1f} < {min_snr}"),
+        (inside(f0, lo, hi, margin), f"centre {f0:.6g} at the edge of the scan [{lo:.6g}, {hi:.6g}] (margin {margin:.0%})", Q.EDGE),
+        (s >= min_snr, f"low signal-to-noise: {s:.1f} < {min_snr}", Q.NOISE),
     ] + shape), resolved
 
 

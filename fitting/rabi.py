@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from fitting import quality as Q
 from fitting.contract import Estimate, checks, failed, finite_xy, from_fit, judge
 from fitting.oscillation import fit_decaysin, guess_freq, wrap180
 from fitting.quality import inside
@@ -158,17 +159,17 @@ def check_rabi(fit: dict, *, min_snr=4.0, margin=0.03, max_start_dev_deg=30.0, h
     start_dev = abs(90.0 - abs(ph))
     depth = fit.get("depth", np.nan)
     return checks([
-        (inside(pi, lo, hi, margin), f"{where} (margin {margin:.0%})"),
-        (s >= min_snr, f"low signal-to-noise: {s:.1f} < {min_snr}"),
+        (inside(pi, lo, hi, margin), f"{where} (margin {margin:.0%})", Q.EDGE),
+        (s >= min_snr, f"low signal-to-noise: {s:.1f} < {min_snr}", Q.NOISE),
         (min_pts_per_period is None or ppp >= min_pts_per_period,
-         f"oscillation too fast for the scan step: {ppp:.1f} points per period < {min_pts_per_period}"),
+         f"oscillation too fast for the scan step: {ppp:.1f} points per period < {min_pts_per_period}", Q.UNRESOLVED),
         (max_start_dev_deg is None or start_dev <= max_start_dev_deg,
-         f"the oscillation does not start at an extremum: {start_dev:.0f} deg from it > {max_start_dev_deg}"),
+         f"the oscillation does not start at an extremum: {start_dev:.0f} deg from it > {max_start_dev_deg}", Q.SHAPE),
         (hpi_ratio is None or hpi_ratio[0] < hpi / pi < hpi_ratio[1],
-         f"hpi / pi = {hpi / pi:.2f} not plausible (outside {hpi_ratio})"),
-        (max_pi is None or pi < max_pi, f"pi gain {pi:.0f} >= {max_pi}"),
+         f"hpi / pi = {hpi / pi:.2f} not plausible (outside {hpi_ratio})", Q.SHAPE),
+        (max_pi is None or pi < max_pi, f"pi gain {pi:.0f} >= {max_pi}", Q.LIMIT),
         (min_depth is None or not depth < min_depth,
-         f"swap too shallow (detuned?): depth {depth:.2f} of the readout g-e span < {min_depth}"),
+         f"swap too shallow (detuned?): depth {depth:.2f} of the readout g-e span < {min_depth}", Q.SHAPE),
     ])
 
 

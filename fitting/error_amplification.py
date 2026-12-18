@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from fitting import quality as Q
 from fitting.contract import Estimate, failed, finite_xy, fit_model, from_fit
 from fitting.quality import inside
 
@@ -108,9 +109,10 @@ def check_error_amplification(fit: dict, *, min_amp=0.3, min_snr=4.0, min_r2=0.9
     width_ok = 0.01 * span < abs(sig) < 0.6 * span
     if ok_in and ys >= min_amp and s >= min_snr and r2 >= min_r2 and width_ok:
         return "", False
-    reason = ('center at the edge' if not ok_in else 'low contrast' if ys < min_amp else
-              'low signal-to-noise' if s < min_snr else
-              f'the fit does not describe the pattern (R^2 {r2:.2f} < {min_r2})' if r2 < min_r2 else 'width out of range')
+    reason = (Q.Why('center at the edge', Q.EDGE) if not ok_in else Q.Why('low contrast', Q.NOISE) if ys < min_amp else
+              Q.Why('low signal-to-noise', Q.NOISE) if s < min_snr else
+              Q.Why(f'the fit does not describe the pattern (R^2 {r2:.2f} < {min_r2})', Q.NOISE) if r2 < min_r2 else
+              Q.Why('width out of range', Q.SHAPE))
     edge_only = bool(lo < x0 < hi and ys >= min_amp and s >= min_snr and r2 >= min_r2 and width_ok)
     return reason, edge_only
 

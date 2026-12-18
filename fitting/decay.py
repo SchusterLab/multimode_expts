@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from fitting import quality as Q
 from fitting.contract import Estimate, checks, failed, finite_xy, fit_model, from_fit, judge
 
 RULE = "T1"
@@ -78,11 +79,13 @@ def check_t1(fit: dict, *, min_snr=4.0, span_frac=(0.05, 3.0), max_rel_err=0.25)
     t1, err, span, step, s = fit["T1"], fit["T1_err"], fit["span"], fit["step"], fit["snr"]
     return checks([
         (t1 >= span_frac[0] * span and t1 > 2 * step,
-         f"T1 = {t1:.3g} us too short for the scan (span {span:.3g} us, step {step:.3g} us): not resolved by the scan"),
+         f"T1 = {t1:.3g} us too short for the scan (span {span:.3g} us, step {step:.3g} us): not resolved by the scan", Q.UNRESOLVED),
         (t1 <= span_frac[1] * span,
-         f"T1 = {t1:.3g} us > {span_frac[1]} x the scan ({span:.3g} us): not resolved by the scan"),
-        (s >= min_snr, f"low signal-to-noise: {s:.1f} < {min_snr}"),
-        (max_rel_err is None or err <= max_rel_err * t1, f"T1 error {err:.3g} us > {max_rel_err or 0:.0%} of T1"),
+         f"T1 = {t1:.3g} us > {span_frac[1]} x the scan ({span:.3g} us): not resolved by the scan",
+         Q.SCAN_TOO_SHORT),
+        (s >= min_snr, f"low signal-to-noise: {s:.1f} < {min_snr}", Q.NOISE),
+        (max_rel_err is None or err <= max_rel_err * t1, f"T1 error {err:.3g} us > {max_rel_err or 0:.0%} of T1",
+         Q.SCAN_TOO_SHORT),
     ])
 
 
