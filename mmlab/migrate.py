@@ -11,6 +11,9 @@ otherwise), writes every native key with ctx.set_param, and sets every `mm.*` va
 delete a key; null makes a port on an old commit fail loudly instead of reading stale values). At job end labdev
 stores the new version and moves the branch. It touches no instrument. One run records what it did.
 
+`mmlab.migrate:storage_keys` moves a configuration that is native already to the key shapes of the storage phase
+(the swap-table polynomials in the gain fraction, under new names; RENAMED below). Same rules: a branch made for it.
+
 Offline, on a stored configuration document (a JSON file {"": {...}, "@setup": {...}} or a tests/data/labdev_config
 fixture): `uv run python -m mmlab.migrate FILE` prints the same summary without writing anything.
 """
@@ -67,6 +70,52 @@ def native(ctx, dry_run: bool = False) -> dict:
     result = dict(ok=True, dry_run=bool(dry_run), **p["summary"])
     ctx.save("MigrateNative", {}, result, cfg=dict(native=p["native"], retired=p["retire"]),
              title=("planned: " if dry_run else "") + "configuration moved to native keys (mmlab.migrate)")
+    return result
+
+
+# ---- native -> native: key shapes that changed after the first migration ---------------------------------------------
+# 2026-12-18 (phase 3, storage): the swap-table polynomials were carried over in v1 DAC units under their v1 names.
+# They are now in the gain fraction under new names; a native branch written before that holds the old keys.
+RENAMED = {old: (new, legacy.Elementwise(legacy.GAIN) if "range" in old else legacy.POLY)
+           for old, new in K.RETIRED.items()}
+
+
+def upgrade_plan(values: dict) -> dict:
+    """Native values {target: {key: value}} written before a key shape change -> {writes, retire, summary}: the new
+    keys to write [(target, key, value)] and the old keys to null [(target, key)]. Empty when there is nothing to do."""
+    writes, retire = [], []
+    for target, kv in values.items():
+        if target.startswith("@"):
+            continue
+        for key, value in (kv or {}).items():
+            if value is None or key not in RENAMED:
+                continue
+            new, conv = RENAMED[key]
+            if kv.get(new) is not None:
+                raise MigrationRefused(f"{target}:{key} and {target}:{new} are both set")
+            v = conv.fwd(value)
+            K.check(target, new, v)
+            writes.append((target, new, v))
+            retire.append((target, key))
+    return dict(writes=writes, retire=retire,
+                summary=dict(renamed=len(writes), keys=sorted({k for _, k in retire})))
+
+
+def storage_keys(ctx, dry_run: bool = False) -> dict:
+    """labdev job entry: move a native configuration to the current storage key shapes (RENAMED). Run it only on a
+    branch made for it (rebuild-storage-*)."""
+    dev = ctx.device()
+    if not is_native(dev):
+        raise MigrationRefused("not a native configuration: run mmlab.migrate:native first")
+    p = upgrade_plan(values_of(dev))
+    if not dry_run:
+        for target, key, value in p["writes"]:
+            ctx.set_param(key, value, target=target)
+        for target, key in p["retire"]:
+            ctx.set_param(key, None, target=target)
+    result = dict(ok=True, dry_run=bool(dry_run), **p["summary"])
+    ctx.save("MigrateStorageKeys", {}, result, cfg=dict(writes=p["writes"], retired=p["retire"]),
+             title=("planned: " if dry_run else "") + "storage keys moved to the current shapes (mmlab.migrate)")
     return result
 
 

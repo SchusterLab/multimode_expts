@@ -12,7 +12,11 @@ Operations (each a frozen dataclass; `Timeline.to_json()` / `Timeline.from_json(
   branch(readout, *ops)    feedback: read, then play `ops` only when the qubit reads as excited (I above the readout's
                            threshold). For active reset and heralding. `ops` are plays only (no delay: a frame
                            cannot depend on a measurement result).
-  repeat(n, *ops)          `ops` n times (unrolled; a hardware loop is for later, when a body is long: Floquet).
+  repeat(n, *ops, hw=False)  `ops` n times. hw=False: unrolled. hw=True: one hardware loop (tProc loop) whose body is
+                           compiled once; each frame phase in the body must advance by the same amount in every pass
+                           (frame detunings over constant waits, frame couplings): pulse k then plays at
+                           phase0 + k * advance, an affine sweep on the loop (Floquet trains: the program does not
+                           grow with the depth). A hardware body holds plays and constant delays only.
   vz(frame, deg)           virtual Z: add `deg` to a frame's phase.
   raw(fn)                  escape hatch: fn(prog) gets the live qick program while it is built (compile only;
                            the simulator refuses it).
@@ -24,6 +28,13 @@ Frames: `Timeline(..., frames={"q.ge": detuning_MHz})`. A frame starts at its fi
 advances its phase by 360 * detuning * t degrees, and a play in that frame gets this phase added to its own. So a Ramsey with a virtual detuning, a virtual Z
 and an echo are correct by construction. Only delays advance frames (not pulse lengths): the phase is that of the
 waits, as in the v1 Ramsey. A swept delay makes the frame phase a sweep on the same axis.
+
+Frame coupling: `Timeline(..., couplings={"M1-S4": {"M1-S5": 1.35, "M1-S6": -0.4}})`: after each play in frame
+"M1-S4", the phase of frame "M1-S5" goes up by 1.35 deg and that of "M1-S6" by -0.4 deg (a frame may also couple to
+itself). This is the Floquet phase matrix and the storage idling phases as data (the device model builds the
+dictionaries: `Device.floquet_frames`, `Device.storage_frames`); the compiler and the simulator get the phases from
+`lower`, so a pulse train is played against the ledger by construction. A coupling may be a Sweep (the Stark
+amplification scans it). A frame named only in `couplings` is declared with detuning 0.
 
 Sweeps: any numeric field of a Pulse, a Readout frequency, a delay, may be a `Sweep` (mmlab.core.pulse). Sweeps with
 the same `name` share one hardware loop axis; an unnamed sweep is on axis "sweep". Axes are loops in the order they
@@ -87,6 +98,7 @@ class Branch:
 class Repeat:
     n: int
     ops: tuple
+    hw: bool = False
 
 
 @dataclass(frozen=True)
@@ -130,6 +142,22 @@ def _frames_of(ops) -> dict:
             for k, v in _frames_of(o).items():
                 fr.setdefault(k, v)
     return fr
+
+
+def _couplings_of(ops) -> dict:
+    out: dict = {}
+    for o in ops:
+        if isinstance(o, Timeline):
+            for src, d in o.couplings.items():
+                for dst, v in d.items():
+                    if out.get(src, {}).get(dst, v) != v:
+                        raise ValueError(f"frame coupling {src} -> {dst} has two values")
+                    out.setdefault(src, {})[dst] = v
+        elif isinstance(o, (list, tuple)):
+            for src, d in _couplings_of(o).items():
+                for dst, v in d.items():
+                    out.setdefault(src, {}).setdefault(dst, v)
+    return out
 
 
 def _keys_of(ops) -> tuple:
@@ -179,10 +207,16 @@ def branch(readout: Readout, *ops, name: str = "branch", settle: float | None = 
                   None if margin is None else float(margin))
 
 
-def repeat(n: int, *ops) -> Repeat:
+def repeat(n: int, *ops, hw: bool = False) -> Repeat:
     if int(n) != n or n < 0:
         raise ValueError(f"repeat count must be a whole number >= 0, got {n}")
-    return Repeat(int(n), _flat(ops))
+    ops = _flat(ops)
+    if hw:
+        bad = [type(o).__name__ for o in ops if not isinstance(o, (Play, Delay, Parallel, VirtualZ))]
+        bad += [type(i).__name__ for o in ops if isinstance(o, Parallel) for i in o.items if not isinstance(i, Play)]
+        if bad:
+            raise TypeError(f"a hardware repeat holds plays, delays and virtual Z only (no readout), got {bad}")
+    return Repeat(int(n), ops, bool(hw))
 
 
 def vz(frame: str, phase: float) -> VirtualZ:
@@ -198,9 +232,16 @@ class Timeline:
     `keys`: configuration keys the timeline was built from that no pulse or readout carries (a wait such as
     M1:revival_time); `reads()` gives them with the keys of every pulse and readout."""
 
-    def __init__(self, *ops, frames: dict | None = None, name: str = "", keys=()):
+    def __init__(self, *ops, frames: dict | None = None, name: str = "", keys=(), couplings: dict | None = None):
         self.ops = _flat(ops)
+        self.couplings = _couplings_of(ops)
+        for src, d in (couplings or {}).items():
+            for dst, v in d.items():
+                self.couplings.setdefault(src, {})[dst] = v if isinstance(v, Sweep) else float(v)
         self.frames = {**_frames_of(ops), **{k: float(v) for k, v in (frames or {}).items()}}
+        for src, d in self.couplings.items():
+            for f in (src, *d):
+                self.frames.setdefault(f, 0.0)
         self.name = name
         self.keys = tuple(dict.fromkeys((*_keys_of(ops), *keys)))
 
@@ -228,7 +269,8 @@ class Timeline:
         return len(self.ops)
 
     def __eq__(self, other):
-        return isinstance(other, Timeline) and self.ops == other.ops and self.frames == other.frames
+        return isinstance(other, Timeline) and self.ops == other.ops and self.frames == other.frames and \
+            self.couplings == other.couplings
 
     def __repr__(self):
         return f"Timeline({len(self.ops)} ops, frames={self.frames}{', ' + self.name if self.name else ''})"
@@ -238,6 +280,8 @@ class Timeline:
         d = dict(name=self.name, frames=self.frames, ops=[_op_to(o) for o in self.ops])
         if self.keys:
             d["keys"] = list(self.keys)
+        if self.couplings:
+            d["couplings"] = {src: {dst: _val_to(v) for dst, v in dd.items()} for src, dd in self.couplings.items()}
         return d
 
     def to_json(self, **kw) -> str:
@@ -246,7 +290,9 @@ class Timeline:
     @classmethod
     def from_dict(cls, d: dict) -> Timeline:
         return cls(*[_op_from(o) for o in d["ops"]], frames=d.get("frames") or {}, name=d.get("name", ""),
-                   keys=tuple(d.get("keys", ())))
+                   keys=tuple(d.get("keys", ())),
+                   couplings={src: {dst: _val_from(v) for dst, v in dd.items()}
+                              for src, dd in (d.get("couplings") or {}).items()})
 
     @classmethod
     def from_json(cls, s: str) -> Timeline:
@@ -298,7 +344,7 @@ def _op_to(o) -> dict:
         return dict(op="branch", readout=_ro_to(o.readout), ops=[_op_to(i) for i in o.ops], name=o.name,
                     settle=o.settle, margin=o.margin)
     if isinstance(o, Repeat):
-        return dict(op="repeat", n=o.n, ops=[_op_to(i) for i in o.ops])
+        return dict(op="repeat", n=o.n, ops=[_op_to(i) for i in o.ops], hw=o.hw)
     if isinstance(o, VirtualZ):
         return dict(op="vz", frame=o.frame, phase=o.phase)
     if isinstance(o, Raw):
@@ -320,7 +366,7 @@ def _op_from(d: dict):
         return Branch(_ro_from(d["readout"]), tuple(_op_from(i) for i in d["ops"]), d.get("name", "branch"),
                       d.get("settle"), d.get("margin"))
     if k == "repeat":
-        return Repeat(int(d["n"]), tuple(_op_from(i) for i in d["ops"]))
+        return Repeat(int(d["n"]), tuple(_op_from(i) for i in d["ops"]), bool(d.get("hw", False)))
     if k == "vz":
         return VirtualZ(d["frame"], float(d["phase"]))
     if k == "raw":
@@ -370,6 +416,12 @@ class Lin:
         return Lin(self.c * k, tuple((a, s * k) for a, s in self.spans if s * k != 0))
 
     __rmul__ = __mul__
+
+    def __neg__(self) -> Lin:
+        return self * -1.0
+
+    def __sub__(self, other) -> Lin:
+        return self + (-Lin.of(other))
 
     def at(self, index: dict, axes: dict) -> float:
         """The value at loop indices {axis: k} (missing axes: k = 0)."""
@@ -437,6 +489,14 @@ class LBranch:
 
 
 @dataclass(frozen=True)
+class LRepeat:
+    """A hardware loop: `steps` played `n` times; values in them may be affine on `axis` (the loop index)."""
+    n: int
+    steps: tuple
+    axis: str
+
+
+@dataclass(frozen=True)
 class LRaw:
     fn: Callable
     name: str
@@ -449,6 +509,12 @@ class Lowered:
     reads: list              # read names, in time order within a shot (unique)
     frames: dict             # {frame: final phase Lin} (for inspection)
     delay_axes: dict = field(default_factory=dict)  # {axis: [Lin, ...]} delays swept along each axis
+    inner: dict = field(default_factory=dict)       # {axis: n} of the hardware repeats (not acquisition axes)
+
+    @property
+    def all_axes(self) -> dict:
+        """Acquisition axes and hardware-repeat axes: what Lin.at needs for any value of the program."""
+        return {**self.axes, **self.inner}
 
 
 def _snap(lin: Lin, axes: dict, quantum: float | None) -> Lin:
@@ -476,6 +542,12 @@ def lower(tl: Timeline, time_quantum: float | None = None) -> Lowered:
     steps: list = []
     reads: list = []
     delay_axes: dict = {}
+    inner: dict = {}
+    couplings = {src: {dst: Lin.of(v, axes) for dst, v in d.items()} for src, d in tl.couplings.items()}
+
+    def couple(frame: str):
+        for dst, v in couplings.get(frame, {}).items():
+            phases[dst] = phases[dst] + v
 
     def name_read(n):
         k, base = 1, n
@@ -505,6 +577,7 @@ def lower(tl: Timeline, time_quantum: float | None = None) -> Lowered:
         for o in ops:
             if isinstance(o, Play):
                 out.append(LPlay(lp(o.pulse, o.frame)))
+                couple(o.frame)
             elif isinstance(o, Delay):
                 t = _snap(Lin.of(o.t, axes), axes, time_quantum)
                 for a, _ in t.spans:
@@ -519,6 +592,9 @@ def lower(tl: Timeline, time_quantum: float | None = None) -> Lowered:
                     items.append(LPlay(lp(i.pulse, i.frame)) if isinstance(i, Play)
                                  else LMeasure(lr(i.readout), name_read(i.name)))
                 out.append(LParallel(tuple(items)))
+                for i in o.items:             # the pulses start together: each takes the phases from before
+                    if isinstance(i, Play):
+                        couple(i.frame)
             elif isinstance(o, Measure):
                 out.append(LMeasure(lr(o.readout), name_read(o.name)))
             elif isinstance(o, Branch):
@@ -528,7 +604,13 @@ def lower(tl: Timeline, time_quantum: float | None = None) -> Lowered:
                         body.append(LPlay(lp(i.pulse, i.frame)))
                     else:
                         body.append(LParallel(tuple(LPlay(lp(j.pulse, j.frame)) for j in i.items)))
+                    for j in ((i,) if isinstance(i, Play) else i.items):
+                        if couplings.get(j.frame):
+                            raise ValueError(f"branch {o.name!r}: a conditional pulse in frame {j.frame!r} would "
+                                             "shift coupled frames by a measurement result")
                 out.append(LBranch(lr(o.readout), tuple(body), name_read(o.name), o.settle, o.margin))
+            elif isinstance(o, Repeat) and o.hw and o.n > 1:
+                out.append(hw_repeat(o))
             elif isinstance(o, Repeat):
                 for _ in range(o.n):
                     walk(o.ops, out)
@@ -541,8 +623,47 @@ def lower(tl: Timeline, time_quantum: float | None = None) -> Lowered:
             else:
                 raise TypeError(f"not a timeline operation: {o!r}")
 
+    def hw_repeat(o: Repeat) -> LRepeat:
+        """The body once, its frame phases affine in the loop index: two trial passes give the advance per pass
+        (they must agree and must not depend on a sweep), then the real pass with phase0 + k * advance."""
+        entry = dict(phases)
+        trial: list = []
+        walk(o.ops, trial)
+        one = dict(phases)
+        walk(o.ops, trial)
+        adv = {f: one[f] - entry[f] for f in phases}
+        played = {i.frame for i in _plays(o.ops)}
+        for f in phases:
+            if _key_lin(phases[f] - one[f]) != _key_lin(adv[f]):
+                raise ValueError(f"hardware repeat: frame {f!r} does not advance by the same phase in every pass "
+                                 "(a frame that starts inside the body?): use repeat(..., hw=False)")
+            if adv[f].spans and f in played:
+                raise ValueError(f"hardware repeat: the phase advance of frame {f!r} per pass depends on a sweep "
+                                 f"({adv[f]}) and the body plays in it: use repeat(..., hw=False)")
+        axis = f"rep{len(inner)}"
+        inner[axis] = o.n
+        for f in phases:      # a frame not played in the body needs no per-pass value (its advance may be swept)
+            phases[f] = entry[f] + (Lin(0.0, ((axis, adv[f].c * (o.n - 1)),)) if adv[f].c and f in played else 0.0)
+        body: list = []
+        walk(o.ops, body)
+        for f in phases:
+            phases[f] = entry[f] + adv[f] * o.n
+        return LRepeat(o.n, tuple(body), axis)
+
     walk(tl.ops, steps)
-    return Lowered(steps, axes, reads, phases, delay_axes)
+    return Lowered(steps, axes, reads, phases, delay_axes, inner)
+
+
+def _plays(ops):
+    for o in ops:
+        if isinstance(o, Play):
+            yield o
+        elif isinstance(o, (Parallel, Repeat)):
+            yield from _plays(o.items if isinstance(o, Parallel) else o.ops)
+
+
+def _key_lin(lin: Lin):
+    return (round(lin.c, 9), tuple((a, round(s, 9)) for a, s in lin.spans))
 
 
 def axis_values(low: Lowered, axis: str) -> np.ndarray:

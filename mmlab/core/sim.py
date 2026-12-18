@@ -36,6 +36,10 @@ levels sit at E(g, n) = kerr n (n - 1) / 2, E(e, n) = E(g, n) + n chi_ge, E(f, n
   * a readout projects the qubit only (the mode keeps its state), IQ blobs as in Model.
 A pulse is a square pulse of the envelope's area centred in its duration (as for the qutrit).
 
+`StorageModel` adds storage modes coupled to M1 by flux-driven beam splitters (the M1-S<k> swaps, with a
+gain-dependent resonance and the Stark phase a pulse on one row leaves on the other storages), for the storage
+experiments (mmlab/storage.py). Its docstring has the physics.
+
 Pure: numpy and scipy.linalg.expm only.
 """
 from __future__ import annotations
@@ -54,6 +58,7 @@ from .timeline import (
     LParallel,
     LPlay,
     LRaw,
+    LRepeat,
     Timeline,
     lower,
 )
@@ -121,6 +126,8 @@ def _envelope(p, length: float) -> tuple[float, float]:
     if e.kind == "flat_top":
         mult = RAMP_SIGMAS.get(p.line, 6)
         return length + gauss_area(e.sigma, mult * e.sigma), length + mult * e.sigma
+    if e.kind == "preload_flattop":
+        return length + gauss_area(e.sigma, 6 * e.sigma), length + 6 * e.sigma
     raise NotImplementedError(f"envelope {e.kind!r}")
 
 
@@ -421,43 +428,233 @@ class CavityShots:
         return iq
 
 
+# ---- storage modes through M1 -------------------------------------------------------------------------------------
+@dataclass(frozen=True)
+class StorageModel(CavityModel):
+    """CavityModel plus storage modes, each coupled to M1 by a flux-driven beam splitter (the M1-S<k> swap), for the
+    storage experiments (mmlab/storage.py). The state of a shot is a density matrix on qutrit x M1 Fock x one Fock
+    ladder per storage (index order: qubit, M1, storages in `stors` order).
+
+      * a pulse on a flux line (flux_low, flux_high) drives the row whose resonance is nearest its frequency: the
+        beam splitter |n_M1, m_k> -> |n_M1 - 1, m_k + 1>, rate bs_rate[k] * gain (MHz per unit gain at the envelope
+        peak; a full swap of one photon takes 1 / (2 rate gain) of envelope area), resonant at
+        f_swap[k] + shift[k] gain^2 (the drive moves the resonance, autocal finding 2). During the pulse every other
+        storage i is shifted by stark[i][k] gain^2 MHz per photon: the phase a pulse on one row leaves on another (the
+        Floquet phase matrix comes out of the model; `phase_from` gives its value);
+      * the storages sit in the frames of their swaps: no free evolution, no dispersive shift on the qubit; they lose
+        photons with T1_s (inf: no loss);
+      * qubit, sideband and manipulate pulses act as in CavityModel; a readout projects the qubit only.
+    Decay is computed only for finite times (T1, T1_ef, T2, T2_ef, T1_m, T1_s: inf gives a coherent model, fast)."""
+    stors: tuple = (4, 5)
+    f_swap: tuple = (868.65, 1044.92)       # MHz, swap resonance at zero gain
+    bs_rate: tuple = (2.2, 1.8)             # MHz per unit gain at the envelope peak (pi ~ 0.82 us at 0.28)
+    shift: tuple = (2.0, -1.5)              # MHz per unit gain^2
+    stark: tuple = ((0.0, 0.9), (-0.6, 0.0))   # stark[i][k]: MHz per gain^2 on storage i during a pulse on row k
+    T1_s: float = float("inf")
+    n_s: int = 1                            # Fock levels 0..n_s per storage
+    flux_lines: tuple = ("flux_low", "flux_high")
+
+    def row(self, stor: int) -> int:
+        return self.stors.index(int(stor))
+
+    def swap_freq(self, stor: int, gain: float) -> float:
+        k = self.row(stor)
+        return self.f_swap[k] + self.shift[k] * gain ** 2
+
+    def swap_area(self, stor: int, gain: float, frac: float = 1.0) -> float:
+        """Envelope area (us) of `frac` of a full swap of one photon at `gain`."""
+        return frac / (2 * self.bs_rate[self.row(stor)] * gain)
+
+    def phase_from(self, stor: int, src: int, gain_src: float, area_src: float, dur_src: float,
+                   gain_stor: float) -> float:
+        """The phase (deg) a pulse on row `stor` (at gain_stor, on its gain-shifted resonance) must add after one
+        pulse on row `src` (gain, envelope area, duration) to stay coherent with the photon in storage `stor`: the Stark
+        phase of the src pulse on that storage, minus the walk of the stor drive's frame against the storage while
+        the src pulse plays (the drive sits shift * gain^2 above the idle storage). This is what the Floquet
+        dataset's phase_from holds (the sign as the Stark amplification measures it)."""
+        a, b = self.row(stor), self.row(src)
+        return 360.0 * (self.stark[a][b] * gain_src ** 2 * area_src - self.shift[a] * gain_stor ** 2 * dur_src)
+
+    def ideal_storage_values(self, swap_gain: float = 0.28, ramp_sigma: float = 0.005, floquet_gain: float = 0.12,
+                             pi_frac: int = 4, floquet_sigma: float = 0.002, **kw) -> dict:
+        """ideal_values() plus the pair targets M1-S<k> of a perfect calibration: the swap (flat_top, ramps of
+        "":storage.ramp_sigma on a flux line) and the Floquet pulse (pi / pi_frac, preload_flattop) at their
+        gain-shifted resonances, and the Floquet phase matrix of the model."""
+        v = self.ideal_values(**kw)
+        v[""] = {"storage.ramp_sigma": ramp_sigma, "manipulate.ramp_sigma": ramp_sigma}
+        ramp = gauss_area(ramp_sigma, 6 * ramp_sigma)
+        framp = gauss_area(floquet_sigma, 6 * floquet_sigma)
+        for st in self.stors:
+            area = self.swap_area(st, floquet_gain, 1.0 / pi_frac)
+            dur = {o: self.swap_area(o, floquet_gain, 1.0 / pi_frac) - framp + 6 * floquet_sigma for o in self.stors}
+            v[f"M1-S{st}"] = {
+                "swap.freq": self.swap_freq(st, swap_gain), "swap.gain": swap_gain,
+                "swap.pi": self.swap_area(st, swap_gain) - ramp, "swap.hpi": self.swap_area(st, swap_gain, 0.5) - ramp,
+                "floquet.pi_frac": pi_frac, "floquet.freq": self.swap_freq(st, floquet_gain), "floquet.gain": floquet_gain,
+                "floquet.length": area - framp, "floquet.ramp_sigma": floquet_sigma, "floquet.waveform": "preload_flattop",
+                "floquet.gauss_sigma": -1.0, "floquet.gauss_n_sigma": 4.0,
+                **{f"floquet.phase_from.M1-S{o}": (self.phase_from(st, o, floquet_gain,
+                                                                    self.swap_area(o, floquet_gain, 1.0 / pi_frac),
+                                                                    dur[o], floquet_gain) if o != st else 0.0)
+                   for o in self.stors}}
+        return v
+
+
+class StorageShots(CavityShots):
+    """Density matrices of N shots on qutrit x M1 x storages."""
+
+    def __init__(self, model: StorageModel, n: int, rng: np.random.Generator):
+        self.m, self.rng = model, rng
+        M, S, ns = model.n_max + 1, len(model.stors), model.n_s + 1
+        self.M, self.S, self.ns = M, S, ns
+        dims = [LEVELS, M] + [ns] * S
+        d = int(np.prod(dims))
+        self.dims, self.d = dims, d
+        self.rho = np.zeros((n, d, d), complex)
+        self.rho[:, 0, 0] = 1.0
+        self.t = 0.0
+
+        def op(k, a):                   # operator `a` on subsystem k
+            out = np.ones((1, 1))
+            for j, dj in enumerate(dims):
+                out = np.kron(out, a if j == k else np.eye(dj))
+            return out
+
+        def low(n_):
+            return np.diag(np.sqrt(np.arange(1, n_)), 1)
+        self.op = op
+        I3 = np.eye(LEVELS)
+        grid = np.indices(dims).reshape(len(dims), -1)
+        self.Q, self.N = grid[0], grid[1]
+        self.NS = grid[2:]
+        n = np.arange(M)
+        eg = model.kerr * n * (n - 1) / 2
+        e_qm = np.concatenate([eg, eg + n * model.chi_ge, eg + n * (model.chi_ge + model.chi_ef)])   # (q, n) order
+        self.E = e_qm[self.Q * M + self.N]
+        a = op(1, low(M))
+        self.adag = a.conj().T
+        self.x_ge = op(0, np.outer(I3[1], I3[0]))
+        self.x_ef = op(0, np.outer(I3[2], I3[1]))
+        self.x_sb = op(0, np.outer(I3[2], I3[0])) @ a
+        self.x_bs = [a @ op(2 + k, low(ns)).conj().T for k in range(S)]      # M1 photon -> storage k
+
+    def _kraus(self, ks):
+        r = self.rho
+        self.rho = sum(k @ r @ k.conj().T for k in ks)
+
+    def decay(self, t: float, idx=None):
+        if t <= 0:
+            return
+        m = self.m
+        f = self._free(t)
+        self.rho = self.rho * f[None, :, None] * f.conj()[None, None, :]
+        I3 = np.eye(LEVELS)
+        fin = lambda T: T is not None and np.isfinite(T) and T > 0
+        for hi, lo, T in ((2, 1, m.T1_ef), (1, 0, m.T1)):
+            if fin(T):
+                g = 1 - np.exp(-t / T)
+                k0 = I3.copy()
+                k0[hi, hi] = np.sqrt(1 - g)
+                k1 = np.zeros((LEVELS, LEVELS))
+                k1[lo, hi] = np.sqrt(g)
+                self._kraus([self.op(0, k0), self.op(0, k1)])
+        if fin(m.T2) and fin(m.T1):
+            dge = min(1.0, np.exp(-t / m.T2) / np.exp(-t / (2 * m.T1)))
+            def_ = min(1.0, np.exp(-t / m.T2_ef) / np.exp(-t * (1 / (2 * m.T1) + 1 / (2 * m.T1_ef)))) \
+                if fin(m.T2_ef) and fin(m.T1_ef) else 1.0
+            dq = np.ones((LEVELS, LEVELS))
+            for (i, j), dd in (((0, 1), dge), ((1, 2), def_), ((0, 2), dge * def_)):
+                dq[i, j] = dq[j, i] = dd
+            self.rho = self.rho * dq[self.Q][:, self.Q][None]
+        for k, (T, n_) in enumerate(((m.T1_m, self.M), *((m.T1_s, self.ns),) * self.S)):
+            if fin(T) and t / T > 1e-9:
+                g = round(float(1 - np.exp(-t / T)), 15)
+                self._kraus([self.op(1 + k, e) for e in _loss_kraus(n_, g)])
+
+    def pulse(self, p, index, axes, idx=None):
+        m = self.m
+        if p.line not in m.flux_lines:
+            return super().pulse(p, index, axes, idx)
+        f, g = p.freq.at(index, axes), p.gain.at(index, axes)
+        length, ph = p.length.at(index, axes), p.phase.at(index, axes)
+        area, dur = _envelope(p, length)
+        k = int(np.argmin([abs(f - m.swap_freq(st, g)) for st in m.stors]))
+        P = self.NS[k].astype(float)
+        delta0 = f - m.f_swap[k]
+        stark = sum(m.stark[i][k] * g ** 2 * self.NS[i] for i in range(self.S) if i != k)
+        omega = m.bs_rate[k] * g
+        phi = np.radians(ph)
+        x = self.x_bs[k]
+        h = np.diag(self.E - delta0 * P + m.shift[k] * g ** 2 * P + stark) + \
+            (omega / 2) * (np.exp(-1j * phi) * x + np.exp(1j * phi) * x.conj().T)
+        t0 = self.t + (dur - area) / 2
+        u = _expm(h, area)
+        u = (np.exp(-1j * TAU * delta0 * (t0 + area) * P)[:, None] * u) * np.exp(1j * TAU * delta0 * t0 * P)[None, :]
+        u = self._free(-(dur + area) / 2)[:, None] * u * self._free((dur - area) / 2)[None, :]
+        self._apply(u, idx)
+        return dur
+
+    def populations(self) -> np.ndarray:
+        p = np.real(np.einsum("nii->ni", self.rho))
+        return np.clip(np.stack([p[:, self.Q == q].sum(axis=1) for q in range(LEVELS)], axis=1), 0, None)
+
+    def photons(self, mode: int = 0) -> np.ndarray:
+        """(N, levels) photon-number populations of M1 (mode 0) or storage k (mode k + 1, in `stors` order)."""
+        p = np.real(np.einsum("nii->ni", self.rho))
+        lab = self.N if mode == 0 else self.NS[mode - 1]
+        n = self.M if mode == 0 else self.ns
+        return np.clip(np.stack([p[:, lab == j].sum(axis=1) for j in range(n)], axis=1), 0, None)
+
+
 def simulate(low: Lowered, model: Model, reps: int, index: dict, rng: np.random.Generator) -> dict:
     """{read: complex IQ (reps,)} of one sweep point."""
-    sh = CavityShots(model, reps, rng) if isinstance(model, CavityModel) else Shots(model, reps, rng)
+    if isinstance(model, StorageModel):
+        sh = StorageShots(model, reps, rng)
+    elif isinstance(model, CavityModel):
+        sh = CavityShots(model, reps, rng)
+    else:
+        sh = Shots(model, reps, rng)
     out = {}
+    axes = low.all_axes
 
     def advance(t):
         sh.decay(t)
         sh.t += t
 
-    for s in low.steps:
-        if isinstance(s, LPlay):
-            advance(sh.pulse(s.pulse, index, low.axes))
-        elif isinstance(s, LDelay):
-            advance(s.t.at(index, low.axes))
-        elif isinstance(s, LParallel):
-            durs = [sh.pulse(i.pulse, index, low.axes) for i in s.items if isinstance(i, LPlay)]
-            for i in s.items:
-                if isinstance(i, LMeasure):
-                    out[i.name] = sh.read(i.readout, index, low.axes)
-                    durs.append(i.readout.readout.trig_offset + i.readout.readout.window_us)
-            advance(max(durs) if durs else 0.0)
-        elif isinstance(s, LMeasure):
-            out[s.name] = sh.read(s.readout, index, low.axes)
-            advance(s.readout.readout.trig_offset + s.readout.readout.window_us)
-        elif isinstance(s, LBranch):
-            r = s.readout.readout
-            iq = sh.read(s.readout, index, low.axes)
-            out[s.name] = iq
-            advance(r.trig_offset + r.window_us + (0.2 if s.settle is None else s.settle) + (s.margin or 0.0))
-            hit = iq.real >= float(r.threshold)
-            dur = 0.0
-            for b in s.ops:
-                for i in ((b,) if isinstance(b, LPlay) else b.items):
-                    dur = max(dur, sh.pulse(i.pulse, index, low.axes, idx=hit))
-            advance(dur)
-        elif isinstance(s, LRaw):
-            raise NotImplementedError(f"the simulator cannot run raw step {s.name!r}")
+    def run(steps, index):
+        for s in steps:
+            if isinstance(s, LPlay):
+                advance(sh.pulse(s.pulse, index, axes))
+            elif isinstance(s, LDelay):
+                advance(s.t.at(index, axes))
+            elif isinstance(s, LParallel):
+                durs = [sh.pulse(i.pulse, index, axes) for i in s.items if isinstance(i, LPlay)]
+                for i in s.items:
+                    if isinstance(i, LMeasure):
+                        out[i.name] = sh.read(i.readout, index, axes)
+                        durs.append(i.readout.readout.trig_offset + i.readout.readout.window_us)
+                advance(max(durs) if durs else 0.0)
+            elif isinstance(s, LMeasure):
+                out[s.name] = sh.read(s.readout, index, axes)
+                advance(s.readout.readout.trig_offset + s.readout.readout.window_us)
+            elif isinstance(s, LBranch):
+                r = s.readout.readout
+                iq = sh.read(s.readout, index, axes)
+                out[s.name] = iq
+                advance(r.trig_offset + r.window_us + (0.2 if s.settle is None else s.settle) + (s.margin or 0.0))
+                hit = iq.real >= float(r.threshold)
+                dur = 0.0
+                for b in s.ops:
+                    for i in ((b,) if isinstance(b, LPlay) else b.items):
+                        dur = max(dur, sh.pulse(i.pulse, index, axes, idx=hit))
+                advance(dur)
+            elif isinstance(s, LRepeat):
+                for k in range(s.n):
+                    run(s.steps, {**index, s.axis: k})
+            elif isinstance(s, LRaw):
+                raise NotImplementedError(f"the simulator cannot run raw step {s.name!r}")
+
+    run(low.steps, index)
     return out
 
 

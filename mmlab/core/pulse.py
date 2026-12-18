@@ -51,14 +51,16 @@ class Envelope:
       const      flat for `length`
       gauss      a Gaussian of `sigma`, `length` long (usually 4 sigma)
       flat_top   Gaussian ramps of `sigma` on each side of a flat part; `length` is the flat part
+      preload_flattop  the same shape as flat_top (ramps of `sigma`, 6 sigma in all, around a plateau of `length`),
+                 stored as ONE waveform (v1 add_preloaded_flat_top: the Floquet pulses); `length` cannot be swept
       arb        a stored waveform named `waveform` (I/Q samples held by the compiler's waveform table)
     """
-    kind: Literal["const", "gauss", "flat_top", "arb"]
+    kind: Literal["const", "gauss", "flat_top", "preload_flattop", "arb"]
     sigma: float | None = None
     waveform: str | None = None
 
     def __post_init__(self):
-        if self.kind in ("gauss", "flat_top") and not self.sigma:
+        if self.kind in ("gauss", "flat_top", "preload_flattop") and not self.sigma:
             raise ValueError(f"a {self.kind} envelope needs sigma")
         if self.kind == "arb" and not self.waveform:
             raise ValueError("an arb envelope needs a waveform name")
