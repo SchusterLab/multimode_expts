@@ -193,6 +193,18 @@ def test_each_rule_has_its_own_budget():
     assert N.choose(Reason.EDGE, {}, N.Node("y", lambda dev: {}, (), ()), None) is None      # nothing applies
 
 
+def test_an_opt_in_rule_applies_only_to_nodes_that_name_it():
+    """widen_noise (NOISE after more_reps -> a wider window) is opt-in: the storage EA gain node names it, others not."""
+    m = Measure(scan(scripted([])))
+    plain = N.Node("x", lambda dev: {}, (), (), span="span")
+    opted = N.Node("y", lambda dev: {}, (), (), span="span", extra_rules=("widen_noise",))
+    assert N.choose(Reason.NOISE, {}, opted, m).name == "more_reps"
+    assert N.choose(Reason.NOISE, {"more_reps": 1}, opted, m).name == "widen_noise"
+    assert N.choose(Reason.NOISE, {"more_reps": 1, "widen_noise": 1}, opted, m) is None
+    assert N.choose(Reason.NOISE, {"more_reps": 1}, plain, m) is None
+    assert node(span="span", extra_rules=["widen_noise"])(lambda dev: {}).with_(a=1).extra_rules == ("widen_noise",)
+
+
 # ---- the runner -----------------------------------------------------------------------------------------------------
 def spec_node(results, writes=("q:qubit.f_ge",), name="spec", group="", skippable=False, limit=None):
     """A spectroscopy-like node: its fit is scripted; it proposes f_ge = the result's freq."""

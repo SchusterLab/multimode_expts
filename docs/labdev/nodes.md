@@ -24,7 +24,7 @@ labdev submit bf5 mmlab.calib:run phase=qubit rerun=q:qubit.pi_ef_gain          
 
 | Part | What it does |
 |---|---|
-| `@node(reads, writes, span=, reps=, group=, skippable=, restart_at=)` | Native keys `target:key`; `*` matches any run of characters. A plain key must be in the schema (`mmlab/core/keys.py`). `span` names the parameter that the widen rules scale; `reps` the one that more_reps scales. |
+| `@node(reads, writes, span=, reps=, group=, skippable=, restart_at=, extra_rules=)` | Native keys `target:key`; `*` matches any run of characters. A plain key must be in the schema (`mmlab/core/keys.py`). `span` names the parameter that the widen rules scale; `reps` the one that more_reps scales. |
 | `Measure(scan, check, propose, recentre)` | What a node returns. A seed returns its proposal dict instead (reads and writes, no scan). |
 | The view | The node gets a `Device` whose values refuse every key outside `reads` (`UndeclaredRead`), also inside the check and the proposal. A proposal outside `writes` is refused (`UndeclaredWrite`); a value that fails the schema is refused. |
 | `audit(node, dev)` | Builds the node through its view and compares the keys it read, and the keys its pulses record (`Pulse.reads`, `Readout.reads`), with `reads`. A declared key that nothing reads is a stale declaration. `tests/test_calib_nodes.py` audits every node on the bf5 configuration. |
@@ -46,6 +46,7 @@ The old autocal chose its recovery by matching phrases of the check messages (`e
 | lengthen | SCAN_TOO_SHORT | 2 | `span` x3, then x9 (no repeat: the decay sets the length) |
 | narrow | UNRESOLVED | 1 | `span` / 3 |
 | more_reps | NOISE, NO_FIT | 1 | `reps` x3 |
+| widen_noise (opt-in: `extra_rules`) | NOISE | 1 | `span` x3 (after more_reps; only the storage `ea_gain` node, 12-18) |
 | retry | JOB_ERROR | 1 | the same again |
 | restart | NOT_CONVERGED | 1 | write the step's newest values, then restart the run at `restart_at` (one extra round per restart node in a run; a later skip of the group puts these values back too) |
 
@@ -244,14 +245,14 @@ labdev submit bf5 mmlab.calib:run phase=acceptance stors=4,5,6,7 walk_n=3
 | Node | Scan (old settings, v2 units) | Writes | Rule |
 |---|---|---|---|
 | `M1-S<k>.seed` | none: M2-S<k> + median(M1-Sj - M2-Sj) over the other modes (finding 5) | `swap.freq`, only when the stored value is unset or more than 2 MHz away | |
-| `M1-S<k>.spec` | weak line: 400 x 0.08 MHz around swap.freq, 5 us at 1000 DAC, 250 reps, relax 500 us; change limit 6 MHz | `swap.line_freq`, `swap.line_gain`; `swap.freq` only when the line is >= 1 MHz away (cold start) | |
+| `M1-S<k>.spec` | weak line: 151 x 0.08 MHz (+- the 6 MHz change limit; 400 points until 12-18, see S6 below) around swap.freq, 5 us at 1000 DAC, 250 reps, relax 500 us; change limit 6 MHz | `swap.line_freq`, `swap.line_gain`; `swap.freq` only when the line is >= 1 MHz away (cold start) | |
 | `M1-S<k>.gain_seed` | none; acts only with the parameter `gain` (a new working gain): shift model through the weak line and the stored swap, pi from the rate linear in gain (finding 15) | `swap.gain`, `swap.freq`, `swap.pi`, `swap.hpi` | |
 | `M1-S<k>.chevron` | 11 rows over 6 on-resonance rates around swap.freq (finding 16), 50 lengths to 1.5 periods from the stored pi, 200 reps; STORAGE_FIT + AUTOCAL_STORAGE on P(e) | `swap.freq` = f0, `swap.pi` = 1/(2 rabi), `swap.hpi` | recentre on f0 of a good rate fit (finding 4, once); widen `scale`; narrow when rows are too coarse |
 | `M1-S<k>.lenrabi` | 60 points over 3 pi of the chevron pi (finding 12), 300 reps; SWAP_AUTOCAL | `swap.pi`, `swap.hpi` | widen `span_pi` |
 | `M1-S<k>.ea_freq_coarse` | 0.3 MHz, 75 points, N = 0..12 step 2, 50 reps; mirror fallback needs mirror quality >= 0.75 (finding 17) | `swap.freq` | recentre (sharp peak, edge) |
-| `M1-S<k>.ea_gain` | gain +-15 %, N = 0..6; product baseline < 0.5 | `swap.gain` | recentre (window end) |
+| `M1-S<k>.ea_gain` | gain +-15 %, N = 0..6; product baseline < 0.5 | `swap.gain` | recentre (window end; an EDGE the estimator does not move: the window end it hit becomes the centre, 12-18); noise: more_reps, then widen_noise |
 | `M1-S<k>.ea_freq_fine` | 0.1 MHz; product fit and mirror centre agree | `swap.freq` | |
-| `M1-S<k>.ea_gain_fine` | gain +-5 %, N = 0..12 step 2 (24 pulses); change < 1 % else NOT_CONVERGED | `swap.gain` | restart at `ea_freq_fine` |
+| `M1-S<k>.ea_gain_fine` | gain +-5 %, N = 0..12 step 2 (24 pulses); change < 1 % else NOT_CONVERGED | `swap.gain` | recentre (as `ea_gain`); restart at `ea_freq_fine` |
 | `M1-S<k>.ea_freq_fine2` | 0.1 MHz; change < 1.5 kHz else NOT_CONVERGED | `swap.freq` | restart at `ea_freq_fine` |
 
 Differences from the old phase, on purpose:
@@ -266,7 +267,7 @@ Differences from the old phase, on purpose:
 | Node | Scan | Writes |
 |---|---|---|
 | `M1-S<k>.fl_seed` | none: `floquet_gain` (rate linear in gain, L_eff = length + 3 ramp_sigma) and `floquet_freq` (shift model through the weak line at <= 1000 DAC and the swap; else the swap frequency) | `floquet.gain`, `floquet.freq` |
-| `M1-S<k>.fl_locate` | Floquet chevron: +-0.4 MHz in 21 rows x 30 plateaus from 20 ns to 1.5 periods (one program per plateau: a preload_flattop plateau cannot be swept), pi_frac pulses, 100 reps, relax 200 us, active reset with dumps. Rows' rates against the drive time pi_frac x plateau (STORAGE_FIT, AUTOCAL_STORAGE). Level test first: start P(e) >= 0.6 and darkest P(e) <= 0.35, else READOUT (stop) | `floquet.freq` (f0, moved by the shift model with the gain change), `floquet.gain` (x target / fitted rate) |
+| `M1-S<k>.fl_locate` | Floquet chevron: +-0.4 MHz in 21 rows x 30 plateaus from 20 ns to 1.5 periods (one program per plateau: a preload_flattop plateau cannot be swept), pi_frac pulses, 100 reps, relax 200 us, active reset with dumps. Rows' rates against the drive time pi_frac x plateau (STORAGE_FIT, AUTOCAL_STORAGE). Start test first: start P(e) >= 0.6, else READOUT (stop); then the resonance row's swap contrast >= 0.15 P(e), else NOISE (more reps). Until 12-18 the test also asked for darkest P(e) <= 0.35: it stopped the clean, low-contrast (0.23-0.25) bf5 chevrons crv6g / c5ktr | `floquet.freq` (f0, moved by the shift model with the gain change), `floquet.gain` (x target / fitted rate) |
 | `M1-S<k>.fl_ea_freq_coarse`, `fl_ea_gain_coarse`, `fl_ea_freq_fine`, `fl_ea_gain_fine` | old 11-07 settings (0.1 / 0.05 MHz in 50, 25 % / 15 % in 60; N = 0..7 / 0..8; 100 reps); `check_floquet_ea` | `floquet.freq` / `floquet.gain` |
 | `phase_<coarse,fine>.S<A><-S<B>` | `stark_amplification`, 51 phases over +-10 / +-3 deg, n = 0..20 in 4 / 0..40 in 8, 100 reps; `check_stark_phase` (STARK_AUTOCAL) | `M1-S<A>:floquet.phase_from.M1-S<B>` |
 
@@ -275,6 +276,39 @@ Groups: the four EA nodes of a mode (`floquet.M1-S<k>`, skippable); each phase-m
 ### Acceptance
 
 `readout_calibration` (writes `q:readout.confusion.sequential` and `..._modes`) and `walk_n<n>` (writes nothing) run the ported Experiments through a `PortScan` (interim, see "Open design items"). Checks: `CONFUSION_AUTOCAL`, `WALK_AUTOCAL`.
+
+### On the device (bf5, coupler 0.40 mA, 12-18)
+
+Graph (G) on config branch `rebuild-graph-st-0.40mA` (`mmlab.calib:run phase=storage stors=<k>`), old phase (O) on `rebuild-graph-st-v1-0.40mA` (`mmlab.autocal:autocal ladder=storage storage_mode=<k>`, from a detached worktree at labdev 8e8448f, before the old autocal was deleted). Both branches started from the same values. The jobs alternated O / G, one at a time. G ran cef32ab (S4, S1), 8ed7241 (S5, S6, S7; same timelines), e91aeda (S6 again), 224342b (S7 again) and d6dd240 (Floquet). Notebook bf5, tag +rebuild (N20261218-a11a1d).
+
+**06:43-06:56 the mm-infra v2 slot took the board (a daily reservation from the v1 side, seen in labdev's events); results after 06:43 are not comparable** (O acceptance chp6x, G Floquet c3wzn, the health check cfyb7 / c75gy / cv2f6). Storage, as freq (MHz) / gain (DAC) / pi (us). "skipped" means the graph skipped the mode and put its values back.
+
+| Mode | Old phase (O) | Graph (G) | G - O | Notes |
+|---|---|---|---|---|
+| S4 | 878.8118 / 9738 / 1.6729 (c8jey, 13 min) | 878.8109 / 9763 / 1.6709 (cmr5g, 12 min) | -0.9 kHz, +0.25 %, -0.12 % | Both ok at the first try of every step. gain x pi agrees within 0.14 %. |
+| S1 | stopped at spec (czhr9, 4 min) | 351.2193 / 4136 / 1.5287 (cqce9, 17 min) | - | O: spec SNR 3.6, then 4.6 < 5. G: spec NOISE once (passed with 3x reps); `ea_gain_fine` NOT_CONVERGED once (1.2 %), converged on the restart round. 12-14 night: 351.2191 / 4079 / 1.545. |
+| S5 | 1055.0227 / 8201 / 2.5806 (cjb2z, 13 min) | 1055.0155 / 8553 / 2.4832 (c93z7, 12 min) | -7.2 kHz, +4.3 %, -3.8 % | Two full swaps (gain x pi within 0.35 %). O lands on another (gain, pi) pair: its 3 us length Rabi holds 0.6 period of a 2.5 us pi (finding 12), and the EA gain then follows the pi it was given. G agrees with the 12-14 night value (1055.016 / 8521 / 2.488). |
+| S6 | stopped at spec (cgnr9, 4 min) | skipped (cn3w2 2 min; ckp54 18 min) | - | cn3w2: the 32 MHz spec window held the gain-dependent feature at 1232.8 MHz (finding 15); fixed in e91aeda (window = +- the 6 MHz limit). ckp54: spec 1247.148, then the slow low-gain point (2971-2994 DAC, pi 7.50 us); `ea_freq_fine2` NOT_CONVERGED twice (-5.1 kHz, then -2.0 kHz against the 1.5 kHz limit), so skipped. **Finding:** at the slow low-gain point the frequency does not converge to 1.5 kHz (2-5 kHz residual; the 12-14 night missed by 0.4 kHz). |
+| S7 | 1425.5969 / 8924 / 2.1054 (c464m, 17 min) | skipped (cmvw5 15 min; ccan4 8 min) | - | G before the gain scan, both runs: spec 1425.21 / 1425.25, lenrabi pi 2.057 / 2.069, `ea_freq_coarse` 1425.6184. `ea_gain`: cmvw5 noise, edge at the low end, noise on a widened window; with the recentre (224342b) ccan4 SHAPE (width 70 % of the window, product median 0.54: the broad "gain plateau" of 12-14). O passed `ea_gain` (8469 DAC, R^2 0.91) and walked in frequency (1425.62 -> 1425.56 -> 1425.60) to converge at 8924. **Remaining cause: finding 2 (L6)**: the swap frequency moves with the gain, so a gain scan at the frequency of another gain is flat. |
+| S2, S3 | not run | not run | | Not needed by the Floquet modes; no time left. |
+
+Floquet (stors 4-7):
+
+| | Old phase (O) | Graph (G) |
+|---|---|---|
+| Jobs | cgnd5, 21 min, stopped at `phase_fine.S7<-S6` (no product peak) | crv6g (before d6dd240): stopped at `M1-S4.fl_locate` (READOUT: darkest P(e) 0.45 > 0.35). c3wzn (d6dd240, 2 min): stopped at `M1-S4.fl_locate`, NO_FIT twice (100 and 300 reps): P(e) flat at 0.83-0.89 in every row and length, start 0.88 (crv6g / c5ktr: start 0.72, dip band to 0.47). Same config version (28a2530c38ae) and the same scan as c5ktr; only the device changed between 06:39 and 06:49, after the two readout_calibration jobs (c2abs, chp6x). Health check after it (06:54-07:00, d6dd240): readout cfyb7 ok, fidelity 0.964, but the readout phase moved 148.19 -> 249.21 deg (+101 deg; Ig/Ie -7.45 / 1.47 -> -6.86 / 2.18 on the new axis; written); qubit `ge_ramsey_fine` c75gy JOB_ERROR (the board's Pyro server refused the connection, 06:56); S4 length Rabi cv2f6 failed twice: contrast 0.06 at P(e) 0.95 (was 0.39 at 0.64 in cmr5g), the period still matches the stored pi (1.686 us). A readout phase jump plus a refused connection points to a board (QICK server) restart around 06:40-06:56; the swap is still gone after the readout was recalibrated, so more than the readout changed. The S4 locate was not run again. **Open:** check the board (restart, clocks, generator setup) and recalibrate from the qubit up before more storage or Floquet work. |
+| Result | No mode got a gain: S4 gain fit error, S5 no product peak (x2), S6 freq no peak (x2), S7 freq fit outside / no peak. It wrote freq S4 878.360, S5 1054.561, S7 1425.592 and two phase entries (probably noise: the graph data show no feature at 878.36). | The seed (shift model, 878.858 MHz / gain 0.18858) is right. Diagnostic c5ktr (300 reps, plateau to 0.41 us) is a clean chevron: f0 878.8457(27), rate 0.190 against the target 0.189, 10 rows, rate form within 2 %. d6dd240 replaced the dark-level test by a contrast test (>= 0.15, else NOISE). |
+
+**Open physics question:** the Floquet swap contrast on M1-S4 is about 0.25 P(e) (0.8 -> 0.5), far below the plain swap's 0.78 on the same mode. Candidates: the preparation, a detuning during the Floquet pulse train (phase or timing per cycle), or the readout mapping after the train.
+
+Acceptance (`readout_calibration` only; the walk needs Floquet): G c2abs min diagonal 0.20 (fidelity n0 0.35, n3 0.40); O chp6x step-4 diagonal 0.04. Both fail, caused by the stale S6/S7 swaps (both codes skipped or stopped on them) that the sequential readout plays; not a code difference.
+
+What the comparison shows:
+
+- Where both codes converge (S4), they agree within 1 kHz and 0.25 % in gain. On S5 they find two different full swaps; the graph's matches the night value, the old one is the known finding 12.
+- The graph got past the old phase's two spectroscopy stops (S1, S6: SNR < 5). Reasons: the graph fits the principal IQ axis, has more_reps, and (S6) the narrower window.
+- Open in both codes: S6 frequency convergence at its slow low-gain point; S7 gain (L6); the Floquet contrast at 0.40 mA; readout calibration with S6/S7 not calibrated.
+- Job time per mode is about the same (12-18 min).
 
 ### Phase 2 follow-ups (in `mmlab/calib/m1.py`)
 
