@@ -1,62 +1,91 @@
-"""Spectroscopy line: centre, width and the trust rule of the fit.
+"""Spectroscopy line: centre, width and the check of the fit.
 
-``fit_lorentzian(f, y)``: one Lorentzian peak or dip, y = y0 + A / (1 + (f - f0)^2 / w^2) (``fitting.fitting.lorfunc``;
-w is the half width at half maximum). For the qubit pulse-probe spectroscopies (``PulseProbeSpectroscopyExperiment``,
-``PulseProbeF0g1SpectroscopyExperiment``). Several starts, the lowest residual wins
-(``_lorentzian_multistart``): y0 from the median, f0 at the largest |y - y0| of the raw data and of its 3-point
-running median, A signed (a dip has A < 0), w 1, 4 and 15 steps. The first and last points are left out (``drop_ends``), as the Experiments always
-did.
+``fit_lorentzian(f, y)``: one Lorentzian peak or dip, y = offset + height / (1 + (f - f0)^2 / width^2) (width is the
+half width at half maximum; ``fitting.models.lorentzian``). For the qubit pulse-probe spectroscopies
+(``PulseProbeSpectroscopyExperiment``, ``PulseProbeF0g1SpectroscopyExperiment``) and the spectroscopy steps of
+autocal. Several starts, the lowest residual wins: offset from the median, f0 at the largest |y - median| of the raw
+data and of its 3-point running median, height signed (a dip has height < 0), width 1, 4 and 15 steps; plus the two
+starts of autocal's old ``fit_line`` (the lab's ``fitlor`` guess, and the strongest smoothed point with a width of 3
+steps). The first and last points are left out (``drop_ends``), as the Experiments always did.
 
-``fit_resonator(f, amps)``: the readout resonator (``ResonatorSpectroscopyExperiment``): the hanger fit the
-Experiment always made (``fitting.fitting.fithanger``, |S21| with a slope) on the amplitude, now from several start
-values (the lowest residual wins), with f0 as the centre and kappa = f0 (1/Qi + 1/Qe) as the full width. kappa is a
-full width, so its upper limit is 0.5 of the scan (the same as 0.25 for the half width of the Lorentzian).
+``fit_resonator(f, amps)``: the readout resonator (``ResonatorSpectroscopyExperiment``): the hanger fit of |S21| with
+a slope (``fitting.models.hanger``) on the amplitude, from several start values (the lowest residual wins), with f0
+as the centre and kappa = f0 (1/Qi + 1/Qe) as the full width (``width``; its error from the covariance).
 
-ok needs (guan's autocal rule ``_checks.lorentzian``, which passed the device's qubit spectroscopies):
-  a converged fit (finite parameters and a finite error of the centre);
+``check_line(fit, x, y)`` (guan's autocal rule ``lorentzian``, which passed the device's qubit spectroscopies):
   the centre inside the scan with ``margin`` (5 %) free at both ends: a line at the edge may be another line or
   half of one;
   snr = |feature height| / rms of the fit residuals >= ``min_snr`` (5);
-  width between ``min_width_steps`` (0.5) steps and ``max_width_frac`` (0.25) of the scan: narrower is one noisy
-  point, wider is a background slope;
+  width between ``min_width_steps`` (0.5) steps and ``max_width_frac`` (0.25 for the Lorentzian HWHM, 0.5 for the
+  full width kappa of the hanger) of the scan: narrower is one noisy point, wider is a background slope;
   the error of the centre below the width;
-  the fitted line lies on the visible feature (added 2026-12-14): every significant extremum of the fitted curve (a
-  local extremum of its deviation from its own far-off baseline, at least 20 % of the largest one; one for a
-  Lorentzian, the dip and the peak for an asymmetric hanger) lies inside the scan with the same margin, and the
-  largest deviation of the data from that baseline (3-point running mean: lowers single-point noise, keeps a line
-  one or two points wide) lies within one full width plus one step of a model extremum. The centre test alone is not enough for a hanger: its f0 sits
-  between the dip and the peak, so a scan that holds only the dip gives an extrapolated f0 inside the scan
-  (12-11 run cx2tv: dip at 749.81 MHz in the scan, peak at 750.57 MHz beyond its end, f0 750.07 MHz).
+  with ``feature`` (added 2026-12-14) the fitted line lies on the visible feature: every significant extremum of
+  the fitted curve (a local extremum of its deviation from its own far-off baseline, at least 20 % of the largest
+  one; one for a Lorentzian, the dip and the peak for an asymmetric hanger) lies inside the scan with the same
+  margin, and the largest deviation of the data from that baseline (3-point running mean: lowers single-point
+  noise, keeps a line one or two points wide) lies within one full width plus one step of a model extremum. The
+  centre test alone is not enough for a hanger: its f0 sits between the dip and the peak, so a scan that holds only
+  the dip gives an extrapolated f0 inside the scan (12-11 run cx2tv: dip at 749.81 MHz in the scan, peak at
+  750.57 MHz beyond its end, f0 750.07 MHz).
+``LORENTZIAN_TRUST`` / ``RESONATOR_TRUST`` are the limits of the Experiments' trust rules; ``AUTOCAL`` the limits of
+autocal's spectroscopy steps (no lower width limit, no unresolved-line path, no visible-feature test, as autocal
+had).
 
-Unresolved line (Lorentzian only; 2026-12-14, guan): a fitted half width below ``min_width_steps`` steps is a line
-narrower than the scan step. Its shape is not measured, but its centre can be: then the centre decides. ok needs
-the same centre, snr and visible-feature checks, a centre error below half a step, and at least 2 scan points
-near the centre (within one step plus one full width) that stand out from the median by >= 3 x the white noise
-(``line_points``). One point, however deep, cannot be told from a glitch (12-12 cv4th: no point beyond 2.1 sigma;
-the real line of c4cxy / cmfj3 holds 3 points at 9-19 sigma). The result then has width_resolved False, width =
-the upper bound (half a step; the fit's value is width_fit) and a note "width not resolved". Not for the hanger:
-a readout resonator is never narrower than the step, and its broad line makes a glitch's neighbours stand out too.
+Unresolved line (Lorentzian only, ``unresolved``; 2026-12-14, guan): a fitted half width below ``min_width_steps``
+steps is a line narrower than the scan step. Its shape is not measured, but its centre can be: then the centre
+decides. ok needs the same centre, snr and visible-feature checks, a centre error below half a step, and at least 2
+scan points near the centre (within one step plus one full width) that stand out from the median by >= 3 x the
+white noise (``line_points``). One point, however deep, cannot be told from a glitch (12-12 cv4th: no point beyond
+2.1 sigma; the real line of c4cxy / cmfj3 holds 3 points at 9-19 sigma). The result then has width_resolved False,
+width = the upper bound (half a step; the fit's value is width_fit) and a note "width not resolved". Not for the
+hanger: a readout resonator is never narrower than the step, and its broad line makes a glitch's neighbours stand
+out too.
 
 Never raises (ok False and a reason instead); no labdev import.
 """
 from __future__ import annotations
 
-import contextlib
-import io
-
 import numpy as np
 
-from fitting import fitting as fitter
-from fitting.quality import NAN, finite_xy, first_failure, inside, noise_sigma, snr, std_err
+from fitting.contract import NAN, Estimate, curve, failed, finite_xy, fit_model, from_fit
+from fitting.quality import first_failure, inside, noise_sigma
 
-KEYS = ("f0", "f0_err", "width", "width_err", "height", "offset", "snr", "lo", "hi", "step", "feature_f", "width_fit",
-        "width_resolved", "line_points")
+LORENTZIAN_TRUST = dict(min_snr=5.0, margin=0.05, min_width_steps=0.5, max_width_frac=0.25, feature=True,
+                        unresolved=True)
+RESONATOR_TRUST = dict(min_snr=5.0, margin=0.05, min_width_steps=0.5, max_width_frac=0.5, feature=True,
+                       unresolved=False)
+AUTOCAL = dict(min_snr=5.0, margin=0.05, min_width_steps=0.0, max_width_frac=0.25, feature=False, unresolved=False)
 
 
-def _fail(reason, rule, **extra):
-    out = dict(ok=False, reason=reason, rule=rule, **{k: NAN for k in KEYS}, _p=None, _cov=None)
-    out.update(extra)
-    return out
+class LineFit(Estimate, total=False):
+    f0: float
+    f0_err: float
+    width: float
+    width_err: float
+    height: float
+    height_err: float
+    offset: float
+    offset_err: float
+    lo: float
+    hi: float
+    step: float
+    width_full: float
+    note: str
+
+
+class ResonatorFit(LineFit, total=False):
+    Qi: float
+    Qi_err: float
+    Qe: float
+    Qe_err: float
+    phi: float
+    phi_err: float
+    scale: float
+    scale_err: float
+    a0: float
+    a0_err: float
+    slope: float
+    slope_err: float
 
 
 def line_features(x, y, model, width_full, min_frac=0.2):
@@ -119,161 +148,156 @@ def _line_checks(f0, f0_err, width, s, lo, hi, step, *, min_snr, margin, min_wid
     error below half a step instead of below the width."""
     span = hi - lo
     resolved = not (np.isfinite(width) and width < min_width_steps * step and points is not None)
-    shape = [(width <= max_width_frac * span, f"width {width:.3g} above {max_width_frac} x scan = {max_width_frac * span:.3g}")]
     if resolved:
-        shape = [(min_width_steps * step <= width <= max_width_frac * span,
+        shape = [(min_width_steps * step <= width <= max_width_frac * span and width > 0,
                   f"width {width:.3g} outside [{min_width_steps} step, {max_width_frac} x scan] = "
                   f"[{min_width_steps * step:.3g}, {max_width_frac * span:.3g}]"),
                  (f0_err < width, f"centre error {f0_err:.3g} >= width {width:.3g}")]
     else:
-        shape = [(points >= min_points, f"width not resolved and only {points} point(s) of the line stand out from the "
+        shape = [(width <= max_width_frac * span,
+                  f"width {width:.3g} above {max_width_frac} x scan = {max_width_frac * span:.3g}"),
+                 (points >= min_points, f"width not resolved and only {points} point(s) of the line stand out from the "
                                         f"noise (need {min_points}): one point cannot be told from a glitch"),
                  (f0_err < 0.5 * step, f"width not resolved and centre error {f0_err:.3g} >= half a step")]
     return first_failure(list(features) + [
-        (np.isfinite(f0_err), "fit did not converge (no error on the centre)"),
         (inside(f0, lo, hi, margin), f"centre {f0:.6g} at the edge of the scan [{lo:.6g}, {hi:.6g}] (margin {margin:.0%})"),
         (s >= min_snr, f"low signal-to-noise: {s:.1f} < {min_snr}"),
     ] + shape), resolved
 
 
-def _mark_unresolved(out, resolved, bound, step):
-    """An ok-or-not result of an unresolved line: width -> the upper bound, the fit's width kept as width_fit."""
-    out["width_fit"] = out["width"]
-    out["width_resolved"] = bool(resolved)
-    if not resolved:
-        out["width"], out["width_err"] = bound, NAN
-        out["note"] = f"width not resolved: narrower than the scan step {step:.3g}, width <= {bound:.3g}"
-
-
-def _lorentzian_multistart(x, y, step):
-    """fitlor from several starts; -> (p, cov, '') of the lowest residual sum among the converged fits, else
-    (None, None, why). Starts: centre at the largest deviation from the median of the raw data and of the 3-point
-    running median (a single outlier point takes the raw start: 12-12/13 storage spectra cty3y.2, cgr6j, where the
-    real line is 10 points wide and 4 MHz away), each with a half width of 1, 4 and 15 steps."""
+def _lorentzian_starts(x, y, step):
+    """Start values (module doc)."""
     med = float(np.median(y))
     ys = np.median(np.vstack([np.roll(y, -1), y, np.roll(y, 1)]), axis=0)
     ys[0], ys[-1] = y[0], y[-1]
-    ks = {int(np.argmax(np.abs(y - med))), int(np.argmax(np.abs(ys - med)))}
-    best, best_ssr, why = (None, None), np.inf, ""
-    for k in sorted(ks):
-        for kw in (1, 4, 15):
-            p0 = [med, float(y[k] - med), float(x[k]), kw * step]
-            try:
-                with contextlib.redirect_stdout(io.StringIO()):
-                    p, cov = fitter.fitlor(x, y, fitparams=p0)
-                p, cov = np.asarray(p, float), np.asarray(cov, float)
-            except Exception as e:     # noqa: BLE001
-                why = f"fit failed: {type(e).__name__}: {e}"
-                continue
-            if not (np.all(np.isfinite(p)) and np.all(np.isfinite(cov))):
-                continue
-            ssr = float(np.sum((fitter.lorfunc(x, *p) - y) ** 2))
-            if ssr < best_ssr:
-                best, best_ssr = (p, cov), ssr
-    return best[0], best[1], why
+    ks = sorted({int(np.argmax(np.abs(y - med))), int(np.argmax(np.abs(ys - med)))})
+    starts = [dict(offset=med, height=float(y[k] - med), f0=float(x[k]), width=kw * step) for k in ks for kw in (1, 4, 15)]
+    # autocal's fit_line: the lab's fitlor guess, and the strongest smoothed point with 3 steps
+    y0 = (float(y[0]) + float(y[-1])) / 2
+    starts.append(dict(offset=y0, height=float(np.ptp(y)), f0=float(x[int(np.argmax(np.abs(y - y0)))]),
+                       width=float(np.ptp(x)) / 10))
+    i = int(np.argmax(np.abs(ys - med)))
+    starts.append(dict(offset=med, height=float(ys[i] - med), f0=float(x[i]), width=3 * step))
+    return starts
 
 
-def fit_lorentzian(f, y, *, drop_ends=True, min_snr=5.0, margin=0.05, min_width_steps=0.5, max_width_frac=0.25):
-    """Lorentzian line fit and trust rule (module doc). Returns a flat dict: ok, reason, rule, f0, f0_err, width
-    (HWHM), width_err, height (A, < 0 for a dip), offset, snr, lo, hi, step (of the fitted points), and _p, _cov
-    ([y0, A, f0, w] for fitter.lorfunc and their covariance)."""
+def fit_lorentzian(f, y, *, drop_ends=True) -> LineFit:
+    """Lorentzian line fit (module doc). Keys: f0, width (HWHM, > 0), height (< 0 for a dip), offset, their errors,
+    width_full (2 width), lo, hi, step (of the fitted points). ok: a fit converged with a finite centre error."""
     rule = "Lorentzian line"
     x, yy, why = finite_xy(f, y, min_points=8)
     if why:
-        return _fail(why, rule)
+        return failed(LineFit, rule, why)
     if drop_ends:
         x, yy = x[1:-1], yy[1:-1]
     lo, hi = float(x.min()), float(x.max())
     step = float(np.median(np.abs(np.diff(x))))
-    p, cov, err = _lorentzian_multistart(x, yy, step)
-    if p is None:
-        return _fail(err or "fit did not converge", rule, lo=lo, hi=hi, step=step)
-    off, height, f0, w = (float(v) for v in p)
-    w = abs(w)
-    s = snr(yy, fitter.lorfunc(x, *p), height)
-    f0_err = std_err(cov, 2)
-    out = dict(ok=False, reason="", rule=rule, f0=f0, f0_err=f0_err, width=w, width_err=std_err(cov, 3),
-               height=height, offset=off, snr=s, lo=lo, hi=hi, step=step, _p=p, _cov=cov)
-    ext, _, f_data = line_features(x, yy, lambda u: fitter.lorfunc(u, *p), 2 * w)
-    out["feature_f"] = f_data
-    out["_extrema"] = ext
-    feats = _feature_checks(ext, f_data, 2 * w, lo, hi, step, margin)
-    out["line_points"] = line_points(x, yy, f0, step, 2 * w)
-    out["reason"], resolved = _line_checks(f0, f0_err, w, s, lo, hi, step, min_snr=min_snr, margin=margin,
-                                           min_width_steps=min_width_steps, max_width_frac=max_width_frac,
-                                           features=feats[:1], points=out["line_points"])
-    _mark_unresolved(out, resolved, min_width_steps * step, step)
-    if not out["reason"]:
-        out["reason"] = first_failure(feats[1:])
-    out["ok"] = not out["reason"]
+    fit, why = fit_model("lorentzian", x, yy, _lorentzian_starts(x, yy, step))
+    if fit is None:
+        return failed(LineFit, rule, why, lo=lo, hi=hi, step=step)
+    fit.values["width"] = abs(fit.values["width"])
+    out = from_fit(LineFit, rule, fit, x, yy, amp=fit.values["height"], lo=lo, hi=hi, step=step,
+                   width_full=2 * fit.values["width"])
+    if not np.isfinite(out["f0_err"]):
+        out.update(ok=False, reason="fit did not converge (no error on the centre)")
     return out
 
 
-def _hanger_multistart(x, y, step, extra=None):
-    """fithanger from several starts; -> (p, cov) of the lowest residual sum among the converged fits, or (None,
-    None). Its own start (f0 at the scan centre) misses a line away from the centre (12-11 runs c657v, cnn9p): the
-    starts here put f0 at the largest deviation from the median, at the minimum and at the maximum, with a
-    linewidth of 2 and 8 steps and the hanger phase at 0 and +-0.5 rad. extra: one more start (7 values)."""
+def _hanger_starts(x, y, step, extra=None):
+    """Its own start (f0 at the scan centre) misses a line away from the centre (12-11 runs c657v, cnn9p): the
+    starts put f0 at the largest deviation from the median, at the minimum and at the maximum, with a linewidth of 2
+    and 8 steps and the hanger phase at 0 and +-0.5 rad. extra: one more start (a dict)."""
     med = float(np.median(y))
     f0s = {float(x[int(np.argmax(np.abs(y - med)))]), float(x[int(np.argmin(y))]), float(x[int(np.argmax(y))])}
-    starts = [[f0, 10 * f0 / (kw * step), 1.1 * f0 / (kw * step), phi, float(np.ptp(y)), med, 0.0]
-              for f0 in sorted(f0s) for kw in (2, 8) for phi in (0.0, 0.5, -0.5)]
+    starts = [dict(f0=f0, Qi=10 * f0 / (kw * step), Qe=1.1 * f0 / (kw * step), phi=phi, scale=float(np.ptp(y)), a0=med,
+                   slope=0.0) for f0 in sorted(f0s) for kw in (2, 8) for phi in (0.0, 0.5, -0.5)]
     if extra is not None:
-        starts.append(list(extra))
-    best, best_ssr = (None, None), np.inf
-    for p0 in starts:
-        try:
-            with contextlib.redirect_stdout(io.StringIO()):      # fithanger prints its start values
-                p, cov = fitter.fithanger(x, y, fitparams=list(p0))
-            p, cov = np.asarray(p, float), np.asarray(cov, float)
-        except Exception:      # noqa: BLE001
-            continue
-        if p.size != 7 or not (np.all(np.isfinite(p)) and np.all(np.isfinite(cov))):
-            continue
-        ssr = float(np.sum((fitter.hangerS21func_sloped(x, *p) - y) ** 2))
-        if ssr < best_ssr:
-            best, best_ssr = (p, cov), ssr
-    return best
+        starts.append(dict(extra))
+    return starts
 
 
-def fit_resonator(f, amps, *, fitparams=None, drop_ends=True, min_snr=5.0, margin=0.05, min_width_steps=0.5, max_width_frac=0.5):
-    """Hanger fit of the readout resonator amplitude and trust rule (module doc). Returns a flat dict: ok, reason,
-    rule, f0, f0_err, width (kappa = f0 (1/Qi + 1/Qe), full width), width_err (NaN), height (depth of the hanger
-    feature, scale Q0/Qe), offset, snr, lo, hi, step, Qi, Qe, and _p, _cov ([f0, Qi, Qe, phi, scale, a0, slope]
-    for fitter.hangerS21func_sloped and their covariance). fitparams: an extra start [f0, Qi, Qe, phi, scale, a0,
-    slope] (None entries take fithanger's defaults)."""
+def fit_resonator(f, amps, *, start: dict | None = None, drop_ends=True) -> ResonatorFit:
+    """Hanger fit of the readout resonator amplitude (module doc). Keys: f0, width (kappa = f0 (1/Qi + 1/Qe), full
+    width), width_full (the same), height (depth of the hanger feature, scale Q0/Qe), offset (a0), Qi, Qe, phi,
+    scale, a0, slope and their errors, lo, hi, step. start: one more start {f0, Qi, Qe, phi, scale, a0, slope}."""
     rule = "resonator (hanger) line"
     x, yy, why = finite_xy(f, amps, min_points=8)
     if why:
-        return _fail(why, rule, Qi=NAN, Qe=NAN)
+        return failed(ResonatorFit, rule, why)
     if drop_ends:
         x, yy = x[1:-1], yy[1:-1]
     lo, hi = float(x.min()), float(x.max())
     step = float(np.median(np.abs(np.diff(x))))
-    p, cov = _hanger_multistart(x, yy, step, extra=fitparams)
-    if p is None:
-        return _fail("hanger fit failed from every start", rule, lo=lo, hi=hi, step=step, Qi=NAN, Qe=NAN)
-    if p.size != 7 or not np.all(np.isfinite(p)):
-        return _fail("fit did not converge", rule, lo=lo, hi=hi, step=step, Qi=NAN, Qe=NAN, _p=p, _cov=cov)
-    f0, qi, qe, phi, scale, a0, slope = (float(v) for v in p)
+    fit, why = fit_model("hanger", x, yy, _hanger_starts(x, yy, step, extra=start))
+    if fit is None:
+        return failed(ResonatorFit, rule, f"hanger fit failed from every start ({why})", lo=lo, hi=hi, step=step)
+    v = fit.values
     with np.errstate(divide="ignore", invalid="ignore"):
-        kappa = abs(f0 * (1 / qi + 1 / qe))
-        depth = abs(scale / (qe * (1 / qi + 1 / qe)))
-    s = snr(yy, fitter.hangerS21func_sloped(x, *p), depth)
-    f0_err = std_err(cov, 0)
-    out = dict(ok=False, reason="", rule=rule, f0=f0, f0_err=f0_err, width=kappa, width_err=NAN, height=depth,
-               offset=a0, snr=s, lo=lo, hi=hi, step=step, Qi=qi, Qe=qe, _p=p, _cov=cov)
-    ext, _, f_data = line_features(x, yy, lambda u: fitter.hangerS21func_sloped(u, *p), kappa)
-    out["feature_f"] = f_data
-    out["_extrema"] = ext
-    feats = _feature_checks(ext, f_data, kappa, lo, hi, step, margin)
-    # no unresolved-line path here: a readout resonator is never narrower than the step, and the broad hanger next
-    # to a glitch makes its neighbours stand out from the median too (12-11 cnn9p); the width window stays
-    out["reason"], _ = _line_checks(f0, f0_err, kappa, s, lo, hi, step, min_snr=min_snr, margin=margin,
-                                    min_width_steps=min_width_steps, max_width_frac=max_width_frac,
-                                    features=feats[:1])
-    out["width_resolved"] = True
-    if not out["reason"]:
-        out["reason"] = first_failure(feats[1:])
-    out["ok"] = not out["reason"]
+        kappa = abs(v["f0"] * (1 / v["Qi"] + 1 / v["Qe"]))
+        depth = abs(v["scale"] / (v["Qe"] * (1 / v["Qi"] + 1 / v["Qe"])))
+    kappa_err = fit.propagate(lambda f0, Qi, Qe, **_: abs(f0 * (1 / Qi + 1 / Qe)))
+    depth_err = fit.propagate(lambda scale, Qi, Qe, **_: abs(scale / (Qe * (1 / Qi + 1 / Qe))))
+    out = from_fit(ResonatorFit, rule, fit, x, yy, amp=depth, lo=lo, hi=hi, step=step)
+    out.update(width=kappa, width_err=kappa_err, width_full=kappa, height=depth, height_err=depth_err,
+               offset=v["a0"], offset_err=fit.errors["a0"])
+    if not np.isfinite(out["f0_err"]):
+        out.update(ok=False, reason="fit did not converge (no error on the centre)")
     return out
+
+
+def check_line(fit: dict, x, y, *, min_snr=5.0, margin=0.05, min_width_steps=0.5, max_width_frac=0.25, feature=True,
+               unresolved=True, drop_ends=True) -> dict:
+    """The check of a line fit (module doc) on the data it was fitted to (x, y before ``drop_ends``). -> dict
+    with reason ('' when it passes) and the numbers it computed: feature_f (the data's largest deviation), extrema
+    (of the model), line_points, width_resolved."""
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    if drop_ends:
+        x, y = x[1:-1], y[1:-1]
+    f0, f0_err, w, wf = fit["f0"], fit["f0_err"], fit["width"], fit["width_full"]
+    lo, hi, step = fit["lo"], fit["hi"], fit["step"]
+    def model(u):
+        return curve(fit, u)
+    out = dict(reason="", feature_f=NAN, extrema=[], line_points=0, width_resolved=True)
+    feats = []
+    if feature:
+        ext, _, f_data = line_features(x, y, model, wf)
+        out.update(feature_f=f_data, extrema=[float(e) for e in ext])
+        feats = _feature_checks(ext, f_data, wf, lo, hi, step, margin)
+    pts = None
+    if unresolved:
+        pts = out["line_points"] = line_points(x, y, f0, step, wf)
+    reason, resolved = _line_checks(f0, f0_err, w, fit["snr"], lo, hi, step, min_snr=min_snr, margin=margin,
+                                    min_width_steps=min_width_steps, max_width_frac=max_width_frac,
+                                    features=feats[:1], points=pts)
+    out["width_resolved"] = bool(resolved)
+    out["reason"] = reason or first_failure(feats[1:])
+    return out
+
+
+def _assess(r, x, y, limits, drop_ends):
+    r["width_fit"], r["width_resolved"] = r.get("width", NAN), True
+    if not r["ok"]:
+        return r
+    v = check_line(r, x, y, drop_ends=drop_ends, **limits)
+    r.update(feature_f=v["feature_f"], line_points=v["line_points"], width_resolved=v["width_resolved"],
+             _extrema=np.asarray(v["extrema"]))
+    if not v["width_resolved"]:        # an unresolved line: width -> its upper bound, the fit's width kept
+        bound = limits["min_width_steps"] * r["step"]
+        r["width"], r["width_err"] = bound, NAN
+        r["note"] = f"width not resolved: narrower than the scan step {r['step']:.3g}, width <= {bound:.3g}"
+    if v["reason"]:
+        r["ok"], r["reason"] = False, v["reason"]
+    return r
+
+
+def assess_lorentzian(f, y, *, drop_ends=True, **limits) -> LineFit:
+    """fit_lorentzian and check_line with ``LORENTZIAN_TRUST`` (overridden by ``limits``): the trust rule of the
+    pulse-probe spectroscopies. Adds feature_f, line_points, width_resolved, width_fit (the fit's width) and, for an
+    unresolved line, the width bound and a note."""
+    return _assess(fit_lorentzian(f, y, drop_ends=drop_ends), f, y, {**LORENTZIAN_TRUST, **limits}, drop_ends)
+
+
+def assess_resonator(f, amps, *, start: dict | None = None, drop_ends=True, **limits) -> ResonatorFit:
+    """fit_resonator and check_line with ``RESONATOR_TRUST``: the trust rule of ``ResonatorSpectroscopyExperiment``."""
+    return _assess(fit_resonator(f, amps, start=start, drop_ends=drop_ends), f, amps, {**RESONATOR_TRUST, **limits},
+                   drop_ends)

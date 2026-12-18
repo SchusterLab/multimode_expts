@@ -233,7 +233,7 @@ def test_pulse_probe_ef(cfg, qubit_f):
     assert pulses_on(p, p._ch(p.qubit_chs)) == want
     assert pulses_on(p, p.res_ch) == ["readout_ph0"]
     out = x.analyze(fit=True)
-    assert "fit_avgi" in out
+    assert "spec_f0" in out and set(x.estimates) == {"amps", "avgi", "avgq"}
 
 
 # ---- FluxSpectroscopyF0g1 (autocal _storage.STOR_SPEC via stor_spec_pre), on the offline labdev station ------------

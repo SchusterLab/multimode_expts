@@ -7,11 +7,10 @@ from slab import Experiment, AttrDict
 from tqdm import tqdm_notebook as tqdm
 import time
 
-import fitting.fitting as fitter
 from experiments.MM_base import MMRAveragerProgram
 from experiments.trust import TrustRule
-from fitting.quality import result_scalars
-from fitting.spectroscopy import fit_lorentzian
+from fitting.contract import curve, result_scalars
+from fitting.spectroscopy import assess_lorentzian
 
 class PulseProbeSpectroscopyProgram(MMRAveragerProgram):
     def __init__(self, soccfg, cfg):
@@ -116,15 +115,11 @@ class PulseProbeSpectroscopyExperiment(TrustRule, Experiment):
         if data is None:
             data=self.data
         if fit:
-            # fitting.spectroscopy.fit_lorentzian per channel (first and last points left out, as before; signed
-            # start values, so a dip needs no sign flip). Trust (labdev ok): its rule on the I channel.
-            estimates = {}
-            for ch, sign in zip(('amps', 'avgi', 'avgq'), signs):
-                r = fit_lorentzian(data['xpts'], sign * np.asarray(data[ch], float))
-                estimates[ch] = r
-                data[f'fit_{ch}'] = np.full(4, np.nan) if r['_p'] is None else r['_p']
-                data[f'fit_err_{ch}'] = np.full((4, 4), np.nan) if r['_cov'] is None else r['_cov']
-            self.trust_result = estimates['avgi']
+            # fitting.spectroscopy.assess_lorentzian per channel (first and last points left out, as before; signed
+            # start values, so a dip needs no sign flip); self.estimates. Trust (labdev ok): the I channel.
+            self.estimates = {ch: assess_lorentzian(data['xpts'], sign * np.asarray(data[ch], float))
+                              for ch, sign in zip(('amps', 'avgi', 'avgq'), signs)}
+            self.trust_result = self.estimates['avgi']
             data.update(result_scalars(self.trust_result, 'spec_'))
         else:
             self.trust_result = None
@@ -132,35 +127,21 @@ class PulseProbeSpectroscopyExperiment(TrustRule, Experiment):
 
     def display(self, data=None, fit=True, signs=[1,1,1], **kwargs):
         if data is None:
-            data=self.data 
-
-        if 'mixer_freq' in self.cfg.hw.soc.dacs.qubit:
-            xpts = self.cfg.hw.soc.dacs.qubit.mixer_freq + data['xpts'][1:-1]
-        else: 
-            xpts = data['xpts'][1:-1]
-
+            data=self.data
+        if fit and getattr(self, 'estimates', None) is None:
+            self.analyze(data, signs=signs)
+        x = np.asarray(data['xpts'], float)[1:-1]
+        xpts = x + self.cfg.hw.soc.dacs.qubit.mixer_freq if 'mixer_freq' in self.cfg.hw.soc.dacs.qubit else x
         plt.figure(figsize=(9, 11))
-        plt.subplot(311, title=f"Qubit {self.cfg.expt.qubit} Spectroscopy (Gain {self.cfg.expt.gain})", ylabel="Amplitude [ADC units]")
-        plt.plot(xpts, data["amps"][1:-1],'o-')
-        if fit:
-            plt.plot(xpts, signs[0]*fitter.lorfunc(data["xpts"][1:-1], *data["fit_amps"]))
-            print(f'Found peak in amps at [MHz] {data["fit_amps"][2]}, HWHM {data["fit_amps"][3]}')
-
-        plt.subplot(312, ylabel="I [ADC units]")
-        plt.plot(xpts, data["avgi"][1:-1],'o-')
-        if fit:
-            plt.plot(xpts, signs[1]*fitter.lorfunc(data["xpts"][1:-1], *data["fit_avgi"]))
-            print(f'Found peak in I at [MHz] {data["fit_avgi"][2]}, HWHM {data["fit_avgi"][3]}')
-        plt.subplot(313, xlabel="Pulse Frequency (MHz)", ylabel="Q [ADC units]")
-        plt.plot(xpts, data["avgq"][1:-1],'o-')
-        # plt.axvline(3476, c='k', ls='--')
-        # plt.axvline(3376+50, c='k', ls='--')
-        # plt.axvline(3376, c='k', ls='--')
-        if fit:
-            plt.plot(xpts, signs[2]*fitter.lorfunc(data["xpts"][1:-1], *data["fit_avgq"]))
-            # plt.axvline(3593.2, c='k', ls='--')
-            print(f'Found peak in Q at [MHz] {data["fit_avgq"][2]}, HWHM {data["fit_avgq"][3]}')
-
+        title = f"Qubit {self.cfg.expt.qubit} Spectroscopy (Gain {self.cfg.expt.gain})"
+        for k, (ch, label) in enumerate((('amps', 'Amplitude'), ('avgi', 'I'), ('avgq', 'Q'))):
+            plt.subplot(311 + k, title=title if k == 0 else None, ylabel=f"{label} [ADC units]",
+                        xlabel="Pulse Frequency (MHz)" if k == 2 else None)
+            plt.plot(xpts, data[ch][1:-1], 'o-')
+            if fit:
+                r = self.estimates[ch]
+                plt.plot(xpts, signs[k] * curve(r, x))
+                print(f'Found peak in {ch} at [MHz] {r["f0"]} +/- {r["f0_err"]}, HWHM {r["width"]} ({r["reason"] or "ok"})')
         plt.tight_layout()
         plt.show()
 

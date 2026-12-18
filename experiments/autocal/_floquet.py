@@ -24,7 +24,7 @@ phase was expected, but the undivided fitted value calibrates correctly; this mo
 """
 import numpy as np
 
-from fitting import fitting as fitter
+from fitting.error_amplification import fit_error_amplification
 from experiments.autocal import _checks as chk
 from experiments.autocal._core import Change, Outcome, Phase, Step, default_pre
 from experiments.autocal._util import as_float, plot_fit
@@ -93,10 +93,10 @@ def _ea_eval(row, param):
     def _eval(station, expt, kw):
         d = expt.data
         expt.analyze(data=d, state_fin='e', periodic=False)
-        x, prod, p = np.asarray(d['x_pts'], float), np.asarray(d['prod_avgi'], float), np.asarray(d['fit_avgi'], float)
-        err = float(np.asarray(d['fit_prod_avgi_err'])[2])
-        opt, lo, hi = float(p[2]), float(x.min()), float(x.max())
-        _, info = chk.gaussian(x, prod, p, min_r2=0.6)
+        x, prod, r = np.asarray(d['x_pts'], float), np.asarray(d['prod_avgi'], float), expt.estimate
+        err = float(r['center_err'])
+        opt, lo, hi = float(r['center']), float(x.min()), float(x.max())
+        _, info = chk.gaussian(r, min_r2=0.6)
         info.update(fit=opt, fit_err=err, lo=lo, hi=hi)
         peak = info.get('amp', 0) >= MIN_AMP and info.get('snr', 0) >= MIN_SNR
         ok = bool(np.isfinite(opt) and lo < opt < hi and np.isfinite(err) and err < (hi - lo) / 4 and peak)
@@ -117,7 +117,7 @@ def _ea_eval(row, param):
                                   if not peak else f'fit error {err:.3g} not below a quarter of the span')
         ch = fl_item(station, row, 'freq' if param == 'frequency' else 'gain', val)
         return Outcome(ok=ok, info=info, recentre=recentre, changes=[ch],
-                       plot=plot_fit(x, prod, fitter.gaussianfunc, p, vline=val, xlabel=f'{row} Floquet {param}',
+                       plot=plot_fit(x, prod, r, vline=val, xlabel=f'{row} Floquet {param}',
                                      ylabel='product (normalised)'))
     return _eval
 
@@ -138,6 +138,13 @@ def _stark_kw(a, b, which):
     return lambda station: dict(stor_A=a, stor_B=b, n_pulses=list(p['n_pulses']), phase_half_span=p['half_span'])
 
 
+def stark_fit(expt, d):
+    """The phase peak of a SidebandStarkAmplificationExperiment job (its analyze has filled d['prod_avgi']): the
+    error-amplification Gaussian of ``fitting.error_amplification``, periodic as that Experiment fits it (a phase
+    scan wraps)."""
+    return fit_error_amplification(d['xpts'], d['prod_avgi'], periodic=True)
+
+
 def _stark_eval(a, b, which):
     max_err = STARK_PASS[which]['max_err']
     ra, rb = f'M1-S{a}', f'M1-S{b}'
@@ -146,9 +153,9 @@ def _stark_eval(a, b, which):
         d = expt.data
         expt.analyze(data=d, fit=True)
         x, prod = np.asarray(d['xpts'], float), np.asarray(d['prod_avgi'], float)
-        p = np.asarray(d['fit_avgi'], float); err = float(np.asarray(d['fit_prod_avgi_err'])[2])
-        opt, lo, hi = float(p[2]), float(x.min()), float(x.max())
-        _, info = chk.gaussian(x, prod, p, min_r2=0.6)
+        r = stark_fit(expt, d); err = float(r['center_err'])
+        opt, lo, hi = float(r['center']), float(x.min()), float(x.max())
+        _, info = chk.gaussian(r, min_r2=0.6)
         info.update(fit=opt, fit_err=err, lo=lo, hi=hi, max_err=max_err)
         peak = info.get('amp', 0) >= MIN_AMP and info.get('snr', 0) >= MIN_SNR
         ok = bool(np.isfinite(opt) and lo < opt < hi and np.isfinite(err) and err < max_err and peak)
@@ -164,7 +171,7 @@ def _stark_eval(a, b, which):
                                   else f'no product peak (contrast {info.get("amp", 0):.2f}, SNR {info.get("snr", 0):.1f})'
                                   if not peak else f'phase fit error {err:.3g} deg not below {max_err}')
         return Outcome(ok=ok, info=info, recentre=recentre, changes=[fl_item(station, ra, 'phase', opt, from_row=rb)],
-                       plot=plot_fit(x, prod, fitter.gaussianfunc, p, vline=opt,
+                       plot=plot_fit(x, prod, r, vline=opt,
                                      xlabel=f'advance phase on {ra} from {rb} (deg)', ylabel='product (normalised)'))
     return _eval
 

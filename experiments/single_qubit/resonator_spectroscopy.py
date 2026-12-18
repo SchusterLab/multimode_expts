@@ -7,10 +7,9 @@ from qick import *
 from qick.helpers import gauss
 from slab import Experiment, dsfit, AttrDict
 
-import fitting.fitting as fitter
 from experiments.trust import TrustRule
-from fitting.quality import result_scalars
-from fitting.spectroscopy import fit_resonator
+from fitting.contract import curve, result_scalars
+from fitting.spectroscopy import assess_resonator
 
 """
 Measures the resonant frequency of the readout resonator when the qubit is in its ground state: sweep readout pulse frequency and look for the frequency with the maximum measured amplitude.
@@ -172,35 +171,27 @@ class ResonatorSpectroscopyExperiment(TrustRule, Experiment):
 
         return data
 
-    def analyze(self, data=None, fit=True, findpeaks=False, verbose=True, fitparams=None, **kwargs):
+    def analyze(self, data=None, fit=True, findpeaks=False, verbose=True, start=None, **kwargs):
         if data is None:
             data=self.data
-            
+
         if fit:
-            # fitparams = [f0, Qi, Qe, phi, scale]
-            xdata = data["xpts"][1:-1]
-            # ydata = data["avgi"][1:-1] + 1j*data["avgq"][1:-1]
-            ydata = data['amps'][1:-1]
-            # the hanger fit from several starts (fitparams: one more) and its trust rule (labdev ok):
-            # fitting.spectroscopy.fit_resonator
-            r = fit_resonator(data['xpts'], data['amps'], fitparams=fitparams)
+            # the hanger fit of the amplitude from several starts (start: one more, {f0, Qi, Qe, phi, scale, a0,
+            # slope}) and its trust rule (labdev ok): fitting.spectroscopy.assess_resonator; numbers as spec_<name>
+            r = assess_resonator(data['xpts'], data['amps'], start=start)
             self.trust_result = r
-            data['fit'] = np.full(7, np.nan) if r['_p'] is None else r['_p']
-            data['fit_err'] = np.full((7, 7), np.nan) if r['_cov'] is None else r['_cov']
             data.update(result_scalars(r, 'spec_'))
-            if isinstance(data['fit'], (list, np.ndarray)):
-                f0, Qi, Qe, phi, scale, a0, slope = data['fit']
-                if verbose:
-                    print(f'\nFreq with minimum transmission: {xdata[np.argmin(ydata)]}')
-                    print(f'Freq with maximum transmission: {xdata[np.argmax(ydata)]}')
-                    print('From fit:')
-                    print(f'\tf0: {f0}')
-                    print(f'\tQi: {Qi}')
-                    print(f'\tQe: {Qe}')
-                    print(f'\tQ0: {1/(1/Qi+1/Qe)}')
-                    print(f'\tkappa [MHz]: {f0*(1/Qi+1/Qe)}')
-                    print(f'\tphi [radians]: {phi}')
-            
+            if verbose:
+                xdata, ydata = data["xpts"][1:-1], data['amps'][1:-1]
+                print(f'\nFreq with minimum transmission: {xdata[np.argmin(ydata)]}')
+                print(f'Freq with maximum transmission: {xdata[np.argmax(ydata)]}')
+                print(f'From fit ({r["reason"] or "ok"}):')
+                print(f'\tf0: {r["f0"]} +/- {r["f0_err"]}')
+                print(f'\tQi: {r["Qi"]}')
+                print(f'\tQe: {r["Qe"]}')
+                print(f'\tkappa [MHz]: {r["width"]} +/- {r["width_err"]}')
+                print(f'\tphi [radians]: {r["phi"]}')
+
         if findpeaks:
             maxpeaks, minpeaks = dsfit.peakdetect(data['amps'][1:-1], x_axis=data['xpts'][1:-1], lookahead=30, delta=5*np.std(data['amps'][:5]))
             data['maxpeaks'] = maxpeaks
@@ -220,8 +211,8 @@ class ResonatorSpectroscopyExperiment(TrustRule, Experiment):
         plt.figure(figsize=(16,16))
         plt.subplot(311, title=f"Resonator Spectroscopy at gain {self.cfg.device.readout.gain}",  ylabel="Amps [ADC units]")
         plt.plot(xpts, data['amps'][1:-1],'o-')
-        if fit:
-            plt.plot(xpts, fitter.hangerS21func_sloped(data["xpts"][1:-1], *data["fit"]))
+        if fit and getattr(self, 'trust_result', None) is not None:
+            plt.plot(xpts, curve(self.trust_result, data["xpts"][1:-1]))
         if findpeaks:
             # for peak in np.concatenate((data['maxpeaks'], data['minpeaks'])):
             for peak in data['minpeaks']:

@@ -11,12 +11,12 @@ import numpy as np
 
 from scipy.optimize import least_squares
 
-from fitting import fitting as fitter
-from fitting.fit_display_classes import LengthRabiFitting
+from fitting.rabi import fit_length_rabi
+from fitting.spectroscopy import fit_lorentzian
 from experiments.autocal import _checks as chk
 from experiments.autocal._core import Outcome, Phase, Step, default_pre
-from experiments.autocal._qubit import SINGLESHOT, _ss_eval, ramsey_delta
-from experiments.autocal._util import fit_line, item, plot_fit, prep_photon, pulses
+from experiments.autocal._qubit import SINGLESHOT, _ss_eval, ramsey_fit
+from experiments.autocal._util import item, plot_fit, prep_photon, pulses
 
 AVOID_YOKO = False
 MAN = 1
@@ -80,29 +80,27 @@ def parity_gain_pre(station, defaults, **kw):
 
 def _revival_eval(station, expt, kw):
     d = expt.data
-    an = LengthRabiFitting(d, config=expt.cfg); an.analyze(fitparams=[100, 0.1, 0, None, None, None])
-    p = an.results.get('fit_avgi')
-    t = float(an._calculate_pi_lengths(list(p))[0])        # as LengthRabiFitting.display (analyze does not set pi_length)
+    r = fit_length_rabi(d['xpts'], d['avgi'], start=dict(amp=100, freq=0.1, phase_deg=0))   # the notebook's start
+    t = float(r['pi_length'])
     key = 'revival_time_fast' if expt.cfg.expt.parity_fast else 'revival_time'
-    ok, info = chk.both(chk.rabi(d['xpts'], d['avgi'], p, t), chk.jump(t, man(station)[key][MAN - 1], max_rel=0.3))
-    pp = list(p) + ([d['xpts'][0]] if p is not None and len(p) == 5 else [])
+    ok, info = chk.both(chk.rabi(r), chk.jump(t, man(station)[key][MAN - 1], max_rel=0.3))
     return Outcome(ok=ok, info=info, changes=[item(man(station)[key], MAN - 1, t, f'manipulate {key}')],
-                   plot=plot_fit(d['xpts'], d['avgi'], fitter.decaysin, pp, vline=t, xlabel='parity delay (us)'))
+                   plot=plot_fit(d['xpts'], d['avgi'], r, vline=t, xlabel='parity delay (us)'))
 
 
 def _parity_freq_eval(station, expt, kw):
     d = expt.data
-    x, y = np.asarray(d['xpts'], float), np.asarray(d['avgi'], float); p = fit_line(x, y)
-    ok, info = chk.both(chk.lorentzian(x, y, p), chk.jump(p[2], man(station).f_ge[MAN - 1], max_abs=10))
-    return Outcome(ok=ok, info=info, changes=[item(man(station).f_ge, MAN - 1, p[2], 'manipulate f_ge')],
-                   plot=plot_fit(x, y, fitter.lorfunc, p, vline=p[2], xlabel='M1 drive frequency (MHz)'))
+    x, y = np.asarray(d['xpts'], float), np.asarray(d['avgi'], float); r = fit_lorentzian(x, y, drop_ends=False)
+    ok, info = chk.both(chk.line(r, x, y), chk.jump(r['f0'], man(station).f_ge[MAN - 1], max_abs=10))
+    return Outcome(ok=ok, info=info, changes=[item(man(station).f_ge, MAN - 1, r['f0'], 'manipulate f_ge')],
+                   plot=plot_fit(x, y, r, vline=r['f0'], xlabel='M1 drive frequency (MHz)'))
 
 
 def _cav_ramsey_eval(station, expt, kw):
-    dlt, p, rf, cov = ramsey_delta(expt); d = expt.data
-    ok, info = chk.ramsey(d['xpts'], d['avgi'], p, rf, cov=cov); info['delta'] = dlt
+    r = ramsey_fit(expt); d = expt.data; dlt = r['f_adjust']
+    ok, info = chk.ramsey(r); info['delta'] = dlt
     return Outcome(ok=ok, info=info, changes=[item(man(station).f_ge, MAN - 1, float(man(station).f_ge[MAN - 1]) + dlt, 'manipulate f_ge')],
-                   plot=plot_fit(d['xpts'], d['avgi'], fitter.decaysin, p, xlabel='time (us)'))
+                   plot=plot_fit(d['xpts'], d['avgi'], r, xlabel='time (us)'))
 
 
 G2A_START, G2A_STEP, G2A_PTS = 0, 112, 41           # gains 0..4480 (|alpha| <~ 1.2): the vacuum parity falls to ~5e-2
@@ -148,8 +146,8 @@ def _parity_gain_eval(station, expt, kw, max_err=0.015, c_range=(0.85, 1.05), ma
         info['reason'] = (f'g2a fit error {100 * sg / g:.2f} % >= {100 * max_err} %' if not sg / g < max_err else
                           f'contrast {c:.3f} outside {c_range}' if not c_range[0] < c < c_range[1] else
                           f'offset of the free fit {o_f:+.3f} (|o| >= {max_offset})')
-    model = lambda xx, cc, gg: cc * np.exp(-2 * (gg * xx) ** 2)
-    return Outcome(ok=ok, info=info, plot=plot_fit(x, y, model, [c, g], xlabel='displacement gain', ylabel='vacuum parity'),
+    return Outcome(ok=ok, info=info, plot=plot_fit(x, y, lambda xx: c * np.exp(-2 * (g * xx) ** 2), xlabel='displacement gain',
+                                                   ylabel='vacuum parity'),
                    changes=[item(m.gain_to_alpha, MAN - 1, g, 'manipulate gain_to_alpha'),
                             item(m.alpha_scale, MAN - 1, c, 'manipulate alpha_scale')])
 

@@ -6,7 +6,8 @@ from qick import *
 from qick.helpers import gauss
 from slab import Experiment, dsfit, AttrDict
 
-import fitting.fitting as fitter
+from fitting.contract import curve, result_scalars
+from fitting.rabi import fit_length_rabi
 
 """
 Measures Rabi oscillations by sweeping over the duration of the qubit drive pulse. This is a preliminary measurement to prove that we see Rabi oscillations. This measurement is followed up by the Amplitude Rabi experiment.
@@ -241,67 +242,41 @@ class LengthRabiExperiment(Experiment):
 
         return data
 
-    def analyze(self, data=None, fit=True, fitparams = None, **kwargs):
+    def analyze(self, data=None, fit=True, start=None, **kwargs):
         if data is None:
             data=self.data
         if fit:
-            # fitparams=[amp, freq (non-angular), phase (deg), decay time, amp offset, decay time offset]
-            # Remove the first and last point from fit in case weird edge measurements
-            # fitparams = [None, 1/max(data['xpts']), None, None]
-            p_avgi, pCov_avgi = fitter.fitdecaysin(data['xpts'][:-1], data["avgi"][:-1], fitparams=fitparams)
-            p_avgq, pCov_avgq = fitter.fitdecaysin(data['xpts'][:-1], data["avgq"][:-1], fitparams=fitparams)
-            p_amps, pCov_amps = fitter.fitdecaysin(data['xpts'][:-1], data["amps"][:-1], fitparams=fitparams)
-            data['fit_avgi'] = p_avgi
-            data['fit_avgq'] = p_avgq
-            data['fit_amps'] = p_amps
-            data['fit_err_avgi'] = pCov_avgi
-            data['fit_err_avgq'] = pCov_avgq
-            data['fit_err_amps'] = pCov_amps
+            # fitting.rabi.fit_length_rabi per channel (last point left out): pi and pi/2 lengths with errors;
+            # self.estimates. The I-channel numbers go into the data dict as lenrabi_<name>. start: start values
+            # {amp, freq, phase_deg, decay, offset}.
+            self.estimates = {ch: fit_length_rabi(data['xpts'], data[ch], start=start) for ch in ('avgi', 'avgq', 'amps')}
+            data.update(result_scalars(self.estimates['avgi'], 'lenrabi_'))
         return data
 
     def display(self, data=None, fit=True, **kwargs):
         if data is None:
             data=self.data
-
-        xpts_ns = data['xpts']*1e3
-
-        plt.figure(figsize=(10,8))
+        if fit and getattr(self, 'estimates', None) is None:
+            self.analyze(data)
+        t = np.asarray(data['xpts'], float)
         if 'gain' in self.cfg.expt:
             gain = self.cfg.expt.gain
-        else:
+        else:       # gain of the pulse we are trying to calibrate
             gain = self.cfg.device.qubit.pulses.pi_ge.gain[self.cfg.expt.qubits[-1]]
-            # gain of the pulse we are trying to calibrate
-        plt.subplot(211, title=f"Length Rabi (Qubit Gain {gain})", ylabel="I [adc level]")
-        plt.plot(xpts_ns[1:-1], data["avgi"][1:-1],'o-')
-        if fit:
-            p = data['fit_avgi']
-            plt.plot(xpts_ns[0:-1], fitter.decaysin(data["xpts"][0:-1], *p))
-            if p[2] > 180: p[2] = p[2] - 360
-            elif p[2] < -180: p[2] = p[2] + 360
-            if p[2] < 0: pi_length = (1/2 - p[2]/180)/2/p[1]
-            else: pi_length= (3/2 - p[2]/180)/2/p[1]
-            pi2_length = pi_length/2
-            print('Decay from avgi [us]', p[3])
-            print(f'Pi length from avgi data [us]: {pi_length}')
-            print(f'\tPi/2 length from avgi data [us]: {pi2_length}')
-            plt.axvline(pi_length*1e3, color='0.2', linestyle='--')
-            plt.axvline(pi2_length*1e3, color='0.2', linestyle='--')
-
-        plt.subplot(212, xlabel="Pulse length [ns]", ylabel="Q [adc levels]")
-        plt.plot(xpts_ns[1:-1], data["avgq"][1:-1],'o-')
-        if fit:
-            p = data['fit_avgq']
-            plt.plot(xpts_ns[0:-1], fitter.decaysin(data["xpts"][0:-1], *p))
-            if p[2] > 180: p[2] = p[2] - 360
-            elif p[2] < -180: p[2] = p[2] + 360
-            if p[2] < 0: pi_length = (1/2 - p[2]/180)/2/p[1]
-            else: pi_length= (3/2 - p[2]/180)/2/p[1]
-            pi2_length = pi_length/2
-            print('Decay from avgq [us]', p[3])
-            print(f'Pi length from avgq data [us]: {pi_length}')
-            print(f'Pi/2 length from avgq data [us]: {pi2_length}')
-            plt.axvline(pi_length*1e3, color='0.2', linestyle='--')
-            plt.axvline(pi2_length*1e3, color='0.2', linestyle='--')
+        plt.figure(figsize=(10,8))
+        for k, (ch, label) in enumerate((('avgi', 'I'), ('avgq', 'Q'))):
+            plt.subplot(211 + k, title=f"Length Rabi (Qubit Gain {gain})" if k == 0 else None, ylabel=f"{label} [adc level]",
+                        xlabel="Pulse length [ns]" if k == 1 else None)
+            plt.plot(t[1:-1] * 1e3, data[ch][1:-1], 'o-')
+            if not fit:
+                continue
+            r = self.estimates[ch]
+            plt.plot(t[:-1] * 1e3, curve(r, t[:-1]))
+            print(f'Decay from {ch} [us]', r["decay"])
+            print(f'Pi length from {ch} data [us]: {r["pi_length"]} +/- {r["pi_length_err"]}')
+            print(f'\tPi/2 length from {ch} data [us]: {r["hpi_length"]}')
+            plt.axvline(r["pi_length"] * 1e3, color='0.2', linestyle='--')
+            plt.axvline(r["hpi_length"] * 1e3, color='0.2', linestyle='--')
         plt.tight_layout()
         plt.show()
 

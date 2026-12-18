@@ -5,13 +5,11 @@ from qick.helpers import gauss
 from slab import AttrDict, Experiment, dsfit
 from tqdm import tqdm_notebook as tqdm
 
-import fitting.fitting as fitter
 from experiments.MM_base import MM_base, MMAveragerProgram, MMRAveragerProgram, warn_step_subcycle
 
-from fitting.fit_utils import guess_sinusoidal_params
 from experiments.trust import TrustRule
 from fitting.fit_display_classes import RamseyFitting
-from fitting.quality import result_scalars
+from fitting.contract import curve, result_scalars
 from fitting.decaysin_analysis import h5_safe_data
 
 
@@ -261,94 +259,54 @@ class RamseyExperiment(TrustRule, Experiment):
         self.data=data
         return data
 
-    def analyze(self, data=None, fit=True, fitparams = None, **kwargs):
+    def analyze(self, data=None, fit=True, start=None, **kwargs):
         if data is None:
             data = self.data
 
         if fit:
             ramsey_analysis = RamseyFitting(data, config=self.cfg)
-            ramsey_analysis.analyze(fitparams=fitparams)
-            # trust (labdev ok): the rule of fitting.ramsey.fit_ramsey on the I channel
-            self.trust_result = ramsey_analysis.estimates['avgi']
+            ramsey_analysis.analyze(start=start)
+            # fitting.ramsey.assess_ramsey per channel (self.estimates); trust (labdev ok): the I channel
+            self.estimates = ramsey_analysis.estimates
+            self.trust_result = self.estimates['avgi']
             ramsey_analysis.data.update(result_scalars(self.trust_result, 'ramsey_'))
             return ramsey_analysis.data
         else:
             self.trust_result = None
             return data
 
-
-
     def display(self, data=None, fit=True, **kwargs):
         if data is None:
             data=self.data
+        if fit and getattr(self, 'estimates', None) is None:
+            self.analyze(data)
 
-        self.qubits = self.cfg.expt.qubits
-        self.checkEF = self.cfg.expt.checkEF
-
-        q = self.qubits[0]
-
-        f_pi_test = self.cfg.device.qubit.f_ge[q]
-        if self.checkEF: f_pi_test = self.cfg.device.qubit.f_ef[q]
+        checkEF = self.cfg.expt.checkEF
+        q = self.cfg.expt.qubits[0]
+        f_pi_test = self.cfg.device.qubit.f_ef[q] if checkEF else self.cfg.device.qubit.f_ge[q]
         if self.cfg.expt.f0g1_cavity > 0:
-            ii = 0
-            jj = 0
-            if self.cfg.expt.f0g1_cavity==1: 
-                ii=1
-                jj=0
-            if self.cfg.expt.f0g1_cavity==2: 
-                ii=0
-                jj=1
-            # systematic way of adding qubit pulse under chi shift
-            f_pi_test = self.cfg.device.QM.chi_shift_matrix[0][self.cfg.expt.f0g1_cavity]+self.cfg.device.qubit.f_ge[0] # freq we are trying to calibrate
+            # the qubit pulse under the chi shift of the f0g1 cavity
+            f_pi_test = self.cfg.device.QM.chi_shift_matrix[0][self.cfg.expt.f0g1_cavity] + self.cfg.device.qubit.f_ge[0]
+        title = ('EF' if checkEF else '') + 'Ramsey'
 
-        title = ('EF' if self.checkEF else '') + 'Ramsey' 
-
+        t = np.asarray(data["xpts"], float)
         plt.figure(figsize=(10,9))
-        plt.subplot(211, 
-            title=f"{title} (Ramsey Freq: {self.cfg.expt.ramsey_freq} MHz)",
-            ylabel="I [ADC level]")
-        plt.plot(data["xpts"][:-1], data["avgi"][:-1],'o-')
-        if fit:
-            p = data['fit_avgi']
-            if isinstance(p, (list, np.ndarray)): 
-                pCov = data['fit_err_avgi']
-                try:
-                    captionStr = rf'$T_2$ Ramsey fit [us]: {p[3]:.3} $\pm$ {np.sqrt(pCov[3][3]):.3}'
-                except ValueError:
-                    print('Fit Failed ; aborting')
-                plt.plot(data["xpts"][:-1], fitter.decaysin(data["xpts"][:-1], *p), label=captionStr)
-                plt.plot(data["xpts"][:-1], fitter.expfunc(data['xpts'][:-1], p[4], p[0], p[5], p[3]), color='0.2', linestyle='--')
-                plt.plot(data["xpts"][:-1], fitter.expfunc(data['xpts'][:-1], p[4], -p[0], p[5], p[3]), color='0.2', linestyle='--')
-                plt.legend()
-                print(f'Current pi pulse frequency: {f_pi_test}')
-                print(f'Fit frequency from I [MHz]: {p[1]} +/- {np.sqrt(pCov[1][1])}')
-                if p[1] > 2*self.cfg.expt.ramsey_freq: print('WARNING: Fit frequency >2*wR, you may be too far from the real pi pulse frequency!')
-                print('Suggested new pi pulse frequency from fit I [MHz]:\n',
-                      f'\t{f_pi_test + data["f_adjust_ramsey_avgi"][0]}\n',
-                      f'\t{f_pi_test + data["f_adjust_ramsey_avgi"][1]}')
-                print(f'T2 Ramsey from fit I [us]: {p[3]}')
-        plt.subplot(212, xlabel="Wait Time [us]", ylabel="Q [ADC level]")
-        plt.plot(data["xpts"][:-1], data["avgq"][:-1],'o-')
-        if fit:
-            p = data['fit_avgq']
-            if isinstance(p, (list, np.ndarray)): 
-                pCov = data['fit_err_avgq']
-                try:
-                    captionStr = rf'$T_2$ Ramsey fit [us]: {p[3]:.3} $\pm$ {np.sqrt(pCov[3][3]):.3}'
-                except ValueError:
-                    print('Fit Failed ; aborting')
-
-                plt.plot(data["xpts"][:-1], fitter.decaysin(data["xpts"][:-1], *p), label=captionStr)
-                plt.plot(data["xpts"][:-1], fitter.expfunc(data['xpts'][:-1], p[4], p[0], p[5], p[3]), color='0.2', linestyle='--')
-                plt.plot(data["xpts"][:-1], fitter.expfunc(data['xpts'][:-1], p[4], -p[0], p[5], p[3]), color='0.2', linestyle='--')
-                plt.legend()
-                print(f'Fit frequency from Q [MHz]: {p[1]} +/- {np.sqrt(pCov[1][1])}')
-                if p[1] > 2*self.cfg.expt.ramsey_freq: print('WARNING: Fit frequency >2*wR, you may be too far from the real pi pulse frequency!')
-                print('Suggested new pi pulse frequencies from fit Q [MHz]:\n',
-                      f'\t{f_pi_test + data["f_adjust_ramsey_avgq"][0]}\n',
-                      f'\t{f_pi_test + data["f_adjust_ramsey_avgq"][1]}')
-                print(f'T2 Ramsey from fit Q [us]: {p[3]}')
-
+        for k, (ch, label) in enumerate((('avgi', 'I'), ('avgq', 'Q'))):
+            plt.subplot(211 + k, title=f"{title} (Ramsey Freq: {self.cfg.expt.ramsey_freq} MHz)" if k == 0 else None,
+                        ylabel=f"{label} [ADC level]", xlabel="Wait Time [us]" if k == 1 else None)
+            plt.plot(t, data[ch], 'o-')
+            if not fit:
+                continue
+            r = self.estimates[ch]
+            env = 'Gauss' if r['envelope'] == 'gauss' else 'Exp'
+            plt.plot(t, curve(r, t), label=rf'$T_2$ Ramsey ({env}) fit [us]: {r["decay"]:.3} $\pm$ {r["decay_err"]:.3}')
+            plt.legend()
+            print(f'Fit frequency from {label} [MHz]: {r["freq"]} +/- {r["freq_err"]} ({r["reason"] or "ok"})')
+            if r['freq'] > 2 * self.cfg.expt.ramsey_freq:
+                print('WARNING: Fit frequency >2*wR, you may be too far from the real pi pulse frequency!')
+            print(f'Suggested new pi pulse frequency from fit {label} [MHz] (current {f_pi_test}):\n'
+                  f'\t{f_pi_test + r["f_adjust"]}\n\t{f_pi_test + r["f_adjust_other"]}')
+            print(f'T2 Ramsey from fit {label} [us]: {r["decay"]}')
         plt.tight_layout()
         plt.show()
 

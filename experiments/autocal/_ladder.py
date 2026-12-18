@@ -38,12 +38,13 @@ import numpy as np
 
 from scipy.optimize import curve_fit
 
-from fitting import fitting as fitter
-from fitting.fit_display_classes import ChevronFitting, LengthRabiFitting
+from fitting.fit_display_classes import ChevronFitting
+from fitting.rabi import AUTOCAL as RABI_AUTOCAL, fit_length_rabi
+from fitting.spectroscopy import fit_lorentzian
 from experiments.autocal import _checks as chk
 from experiments.autocal._core import Outcome, Phase, Step, default_pre
-from experiments.autocal._qubit import ramsey_delta
-from experiments.autocal._util import (ds_item, ea_product, ea_rows_panel, fit_line, item, plot_fit, plot_image, prep_photon,
+from experiments.autocal._qubit import rabi_fit, ramsey_fit
+from experiments.autocal._util import (ds_item, ea_fit, ea_rows_panel, item, plot_fit, plot_image, prep_photon,
                                        pulses)
 
 AVOID_YOKO = False
@@ -159,17 +160,18 @@ def _ea_eval(tr, pulse, param, state_fin='g'):
     k, n = key_of(tr), int(tr[1])
 
     def _eval(station, expt, kw):
-        x, y, p, keep = ea_product(expt, expt.data, state_fin)
-        ok, info = chk.gaussian(x, y, p)
+        r, keep = ea_fit(expt, expt.data, state_fin)
+        x, y = r['_x'], r['_y']
+        ok, info = chk.gaussian(r)
         if not keep[0]:
             info['first_point_dropped'] = True
-        val = float(p[2]) if param == 'frequency' else int(round(p[2]))
+        val = float(r['center']) if param == 'frequency' else int(round(r['center']))
         ch = [item(mp(station, pulse)[k][param], n, val, f'{pulse} {tr} {param}', cast=float if param == 'frequency' else int)]
         if tr[0] == 'f' and n == 0 and param == 'frequency':
             ch.append(ds_item(station, f'M{MAN}', 'freq', val))
         return Outcome(ok=ok, info=info, changes=ch, recentre=bool(info.get('edge_only')),
                        plot=[ea_rows_panel(expt.data, xlabel=param, vline=val),
-                             plot_fit(x, y, fitter.gaussianfunc, p, vline=val, xlabel=param, ylabel='product (normalised)')])
+                             plot_fit(x, y, r, vline=val, xlabel=param, ylabel='product (normalised)')])
     return _eval
 
 
@@ -177,11 +179,11 @@ def _ramsey_eval(tr):
     k, n = key_of(tr), int(tr[1])
 
     def _eval(station, expt, kw):
-        dlt, p, rf, cov = ramsey_delta(expt); d = expt.data
-        ok, info = chk.ramsey(d['xpts'], d['avgi'], p, rf, cov=cov); info['delta'] = dlt
+        r = ramsey_fit(expt); d = expt.data; dlt = r['f_adjust']
+        ok, info = chk.ramsey(r); info['delta'] = dlt
         ch = [item(mp(station, pu)[k]['frequency'], n, float(mp(station, pu)[k]['frequency'][n]) + dlt, f'{pu} {tr} frequency')
               for pu in (('pi', 'hpi') if tr in HPI_RUNGS else ('pi',))]
-        return Outcome(ok=ok, info=info, changes=ch, plot=plot_fit(d['xpts'], d['avgi'], fitter.decaysin, p, xlabel='time (us)'))
+        return Outcome(ok=ok, info=info, changes=ch, plot=plot_fit(d['xpts'], d['avgi'], r, xlabel='time (us)'))
     return _eval
 
 
@@ -190,15 +192,10 @@ def _amprabi_eval(tr):
 
     def _eval(station, expt, kw):
         d = expt.data
-        if 'pi_gain_avgi' not in d:
-            expt.analyze(data=d)
-        pi, hpi, p = int(d['pi_gain_avgi']), int(d['hpi_gain_avgi']), d['fit_avgi']
-        ok, info = chk.rabi(d['xpts'], d['avgi'], p, pi); info['hpi'] = hpi
-        if ok and not (0.3 < hpi / pi < 0.7 and pi < 32000):
-            ok, info['reason'] = False, f'hpi / pi = {hpi / pi:.2f} or pi gain {pi} not plausible'
+        r = rabi_fit(expt); pi = r['pi_gain']
+        ok, info = chk.rabi(r, **RABI_AUTOCAL)
         ch = [item(mp(station, 'pi')[k]['gain'], n, pi, f'pi {tr} gain', cast=int)]       # pi/2: own shape, see docstring
-        pp = list(p) + ([d['xpts'][0]] if len(p) == 5 else [])
-        return Outcome(ok=ok, info=info, changes=ch, plot=plot_fit(d['xpts'], d['avgi'], fitter.decaysin, pp, vline=pi, xlabel='gain'))
+        return Outcome(ok=ok, info=info, changes=ch, plot=plot_fit(d['xpts'], d['avgi'], r, vline=pi, xlabel='gain'))
     return _eval
 
 
@@ -207,13 +204,13 @@ def _qspec_eval(sb):
 
     def _eval(station, expt, kw):
         d = expt.data
-        x, y = np.asarray(d['xpts'], float), np.asarray(d['avgi'], float); p = fit_line(x, y)
+        x, y = np.asarray(d['xpts'], float), np.asarray(d['avgi'], float); r = fit_lorentzian(x, y, drop_ends=False)
         # n >= 1: the preparation has more steps, less contrast, and leftover |f_n-1> adds the lower sideband line next
         # to it (10-19 f1-g2: dip 7 deep vs scatter 1.9, signal-to-noise 4.1, centre pulled ~0.3 MHz toward f0-g1).
         # The spectroscopy only places the chevron window; the chevron and the error amplification set the value.
-        ok, info = chk.lorentzian(x, y, p, max_width_frac=0.05, min_snr=5.0 if n == 0 else 3.5)
-        return Outcome(ok=ok, info=info, changes=[item(mp(station)['fn-gn+1']['frequency'], n, p[2], f'pi {sb} frequency')],
-                       plot=plot_fit(x, y, fitter.lorfunc, p, vline=p[2], xlabel='sideband frequency (MHz)'))
+        ok, info = chk.line(r, x, y, max_width_frac=0.05, min_snr=5.0 if n == 0 else 3.5)
+        return Outcome(ok=ok, info=info, changes=[item(mp(station)['fn-gn+1']['frequency'], n, r['f0'], f'pi {sb} frequency')],
+                       plot=plot_fit(x, y, r, vline=r['f0'], xlabel='sideband frequency (MHz)'))
     return _eval
 
 
@@ -241,17 +238,13 @@ def _lenrabi_eval(sb):
 
     def _eval(station, expt, kw):
         d = expt.data
-        an = getattr(expt, '_length_rabi_analysis', None)
-        if an is None:
-            an = LengthRabiFitting(d, config=expt.cfg); an.analyze()
-        p = an.results.get('fit_avgi', d.get('fit_avgi'))
-        pi = float(an.results['pi_length'] if 'pi_length' in an.results else an._calculate_pi_lengths(list(p))[0])
-        ok, info = chk.rabi(d['xpts'], d['avgi'], p, pi)
+        r = fit_length_rabi(d['xpts'], d['avgi'])            # last point left out, as LengthRabiFitting
+        pi = float(r['pi_length'])
+        ok, info = chk.rabi(r)
         ch = [item(mp(station)['fn-gn+1']['length'], n, pi, f'pi {sb} length')]
         if n == 0:
             ch.append(ds_item(station, f'M{MAN}', 'pi', pi))
-        pp = list(p) + ([d['xpts'][0]] if p is not None and len(p) == 5 else [])
-        return Outcome(ok=ok, info=info, changes=ch, plot=plot_fit(d['xpts'], d['avgi'], fitter.decaysin, pp, vline=pi, xlabel='length (us)'))
+        return Outcome(ok=ok, info=info, changes=ch, plot=plot_fit(d['xpts'], d['avgi'], r, vline=pi, xlabel='length (us)'))
     return _eval
 
 

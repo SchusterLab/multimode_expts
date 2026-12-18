@@ -7,11 +7,15 @@ Settings are the notebook's (defaults + the execute(...) overrides of each cell)
 """
 import numpy as np
 
-from fitting import fitting as fitter
+from fitting.rabi import AUTOCAL as RABI_AUTOCAL
+
+from fitting.decay import fit_t1
 from fitting.fit_display_classes import RamseyFitting
+from fitting.single_shot import AUTOCAL_FINAL, AUTOCAL_FIRST, check_single_shot, fit_single_shot
+from fitting.spectroscopy import fit_lorentzian
 from experiments.autocal import _checks as chk
 from experiments.autocal._core import Outcome, Phase, Step, default_pre
-from experiments.autocal._util import fit_line, item, plot_fit
+from experiments.autocal._util import item, plot_fit
 
 AVOID_YOKO = False
 
@@ -28,7 +32,8 @@ def _resspec_kw(station):
 def _resspec_eval(station, expt, kw):
     """Report only: the notebook does not apply the readout frequency (hanger fit, postprocessor off)."""
     d = expt.data; old = float(station.hardware_cfg.device.readout.frequency[0])
-    f = float(d['fit'][0]) if 'fit' in d and d['fit'] is not None else float('nan')
+    r = getattr(expt, 'trust_result', None) or {}
+    f = float(r.get('f0', float('nan')))
     return Outcome(ok=True, info=dict(fit_freq=f, config_freq=old, shift=f - old, note='not applied (as the notebook)'),
                    plot=plot_fit(d['xpts'], d['amps'], vline=f, xlabel='readout frequency (MHz)', ylabel='amplitude'))
 
@@ -41,21 +46,19 @@ SS_RESET = dict(active_reset=False, ef_reset=True, storage_reset=False, coupler_
                 man_reset=False, use_qubit_man_reset=True, pre_selection_parity=False)
 
 
-def _ss_eval(station, expt, kw, min_fid=None, min_sep=3.0, min_diag=0.7):
-    """min_fid None (the first shot, pi pulse not yet calibrated): the check is the blob separation in widths and the
-    confusion diagonal; the rotation and threshold are what this shot is for. min_fid set (the final shot, after the
-    qubit phase): the fidelity check of the transduction runs (0.85)."""
+def _ss_eval(station, expt, kw, final=False):
+    """The first shot (pi pulse not yet calibrated): the blob separation in widths and the assignment of each blob
+    (``single_shot.AUTOCAL_FIRST``); the rotation and threshold are what this shot is for. The final shot, after the
+    qubit phase: the fidelity check of the transduction runs, F >= 0.85 (``AUTOCAL_FINAL``). The numbers come from
+    ``fitting.single_shot.fit_single_shot`` on the rotated shots that Histogram leaves; the new readout values from
+    Histogram (``expt.readout_cfg``)."""
     expt.analyze(plot=False, station=station, subdir=station.autocalib_path)
     d = expt.data; ro = station.hardware_cfg.device.readout
-    fid = float(np.asarray(d['fids']).ravel()[0]); cm = np.asarray(d['confusion_matrix'], float)
-    ig, ie = np.asarray(d['Ig_rot'], float).ravel(), np.asarray(d['Ie_rot'], float).ravel()
-    sep = float(abs(np.median(ie) - np.median(ig)) / np.mean([1.4826 * np.median(abs(v - np.median(v))) for v in (ig, ie)]))
-    sane = bool(fid < 0.9995 and np.all(np.isfinite(cm)) and 0 < cm.ravel()[1] < 0.3 and 0 < cm.ravel()[2] < 0.3)
-    ok = sane and (fid > min_fid if min_fid is not None else (sep > min_sep and cm.ravel()[0] > min_diag and cm.ravel()[3] > min_diag))
-    info = dict(fid=fid, separation_widths=sep, angle=float(d['angle']), confusion=cm.tolist())
-    if not ok:
-        info['reason'] = (f'fidelity {fid:.4f} < {min_fid}' if min_fid is not None and sane else
-                          f'blobs not separated ({sep:.1f} widths) or confusion matrix not plausible')
+    r = fit_single_shot(d['Ig_rot'], d['Qg_rot'], d['Ie_rot'], d['Qe_rot'])
+    ok, info = chk.verdict(r, dict(fid=r['fidelity'], separation_widths=r['separation_widths'], angle=float(d['angle']),
+                                    p_e_given_g=r['p_e_given_g'], p_g_given_e=r['p_g_given_e']),
+                            check_single_shot(r, **(AUTOCAL_FINAL if final else AUTOCAL_FIRST)) if r['ok'] else '')
+    fid = r['fidelity']
     new = expt.readout_cfg
     ch = [item(ro.phase, 0, new.phase[0], 'readout phase')] + [
           item(ro, k, v, f'readout {k}', cast=lambda v: np.asarray(v, float).tolist()) for k, v in new.items() if k != 'phase']
@@ -77,10 +80,10 @@ def _spec_eval(key, max_jump):
     def _eval(station, expt, kw):
         d = expt.data; q = station.hardware_cfg.device.qubit
         x, y = np.asarray(d['xpts'], float)[1:-1], np.asarray(d['avgi'], float)[1:-1]
-        p = fit_line(x, y)
-        ok, info = chk.both(chk.lorentzian(x, y, p), chk.jump(p[2], q[key][0], max_abs=max_jump))
-        return Outcome(ok=ok, info=info, changes=[item(q[key], 0, p[2], f'qubit {key}')],
-                       plot=plot_fit(x, y, fitter.lorfunc, p, vline=p[2], xlabel='frequency (MHz)'))
+        r = fit_lorentzian(x, y, drop_ends=False)
+        ok, info = chk.both(chk.line(r, x, y), chk.jump(r['f0'], q[key][0], max_abs=max_jump))
+        return Outcome(ok=ok, info=info, changes=[item(q[key], 0, r['f0'], f'qubit {key}')],
+                       plot=plot_fit(x, y, r, vline=r['f0'], xlabel='frequency (MHz)'))
     return _eval
 
 
@@ -102,21 +105,22 @@ GERAMSEY = dict(ramsey_freq=0.2, start=0.01, step=0.5, expts=101, reps=200, roun
 EFRAMSEY = dict(GERAMSEY, if_ef=True, ef_init=True, ramsey_freq=3)
 
 
-def ramsey_delta(expt):
-    """(delta f, fit params, ramsey_freq, fit covariance) of a Ramsey job (RamseyFitting; delta = the smallest |f_adjust|)."""
+def ramsey_fit(expt):
+    """The Ramsey fit of the I channel of a job (RamseyFitting: ``fitting.ramsey.fit_ramsey``, echo times scaled);
+    its f_adjust is the frequency correction (the candidate of smaller |value|)."""
     an = RamseyFitting(expt.data, config=expt.cfg); an.analyze()
-    adj = np.asarray(an.data['f_adjust_ramsey_avgi'], float)
-    return float(adj[np.argmin(np.abs(adj))]), an.data['fit_avgi'], float(expt.cfg.expt.ramsey_freq), an.data.get('fit_err_avgi')
+    return an.estimates['avgi']
 
 
 def _ramsey_eval(key):
     def _eval(station, expt, kw):
         q = station.hardware_cfg.device.qubit
-        dlt, p, rf, cov = ramsey_delta(expt); d = expt.data
-        ok, info = chk.ramsey(d['xpts'], d['avgi'], p, rf, cov=cov)
+        r = ramsey_fit(expt); d = expt.data
+        ok, info = chk.ramsey(r)
+        dlt = r['f_adjust']
         info['delta'] = dlt
         return Outcome(ok=ok, info=info, changes=[item(q[key], 0, float(q[key][0]) + dlt, f'qubit {key}')],
-                       plot=plot_fit(d['xpts'], d['avgi'], fitter.decaysin, p, xlabel='time (us)'))
+                       plot=plot_fit(d['xpts'], d['avgi'], r, xlabel='time (us)'))
     return _eval
 
 
@@ -135,21 +139,24 @@ AMPRABI = dict(start=0, step=60, expts=151, reps=200, rounds=1, sigma_test=None,
 EFAMPRABI = dict(AMPRABI, if_ef=True, step=120, expts=150)
 
 
+def rabi_fit(expt):
+    """The amplitude Rabi fit of the I channel of a job (``fitting.rabi.fit_amplitude_rabi`` through the
+    Experiment's analyze)."""
+    if getattr(expt, 'estimates', None) is None:
+        expt.analyze(data=expt.data)
+    return expt.estimates['avgi']
+
+
 def _amprabi_eval(leg):
     def _eval(station, expt, kw):
         d = expt.data; pu = station.hardware_cfg.device.qubit.pulses
-        if 'pi_gain_avgi' not in d:
-            expt.analyze(data=d)
-        pi, hpi, p = int(d['pi_gain_avgi']), int(d['hpi_gain_avgi']), d['fit_avgi']
-        ok, info = chk.rabi(d['xpts'], d['avgi'], p, pi)
-        info['hpi'] = hpi
-        if ok and not (0.3 < hpi / pi < 0.7 and pi < 32000):
-            ok, info['reason'] = False, f'hpi / pi = {hpi / pi:.2f} or pi gain {pi} not plausible'
+        r = rabi_fit(expt)
+        ok, info = chk.rabi(r, **RABI_AUTOCAL)
+        pi, hpi = r['pi_gain'], r['hpi_gain']
         return Outcome(ok=ok, info=info,
                        changes=[item(pu[f'pi_{leg}'].gain, 0, pi, f'pi_{leg} gain', cast=int),
                                 item(pu[f'hpi_{leg}'].gain, 0, hpi, f'hpi_{leg} gain', cast=int)],
-                       plot=plot_fit(d['xpts'], d['avgi'], fitter.decaysin, list(p) + ([d['xpts'][0]] if len(p) == 5 else []),
-                                     vline=pi, xlabel='gain'))
+                       plot=plot_fit(d['xpts'], d['avgi'], r, vline=pi, xlabel='gain'))
     return _eval
 
 
@@ -161,13 +168,13 @@ T1EF = dict(T1GE, step=5, reps=50, qubit_ef=True)
 def _t1_eval(key, ch):
     def _eval(station, expt, kw):
         d = expt.data; q = station.hardware_cfg.device.qubit
-        x, y = np.asarray(d['xpts'], float)[:-1], np.asarray(d[ch], float)[:-1]
-        p, _ = fitter.fitexp(x, y)
-        ok, info = chk.decay(x, y, p)
+        x, y = np.asarray(d['xpts'], float), np.asarray(d[ch], float)
+        r = fit_t1(x, y, drop_last=True)          # the one T1 model (fitting.decay), as the T1 Experiment
+        ok, info = chk.decay(r)
         old = q[key][0] if key in q else float('nan')
-        c = item(q[key], 0, abs(p[3]), f'qubit {key}') if key in q else None
+        c = item(q[key], 0, r['T1'], f'qubit {key}') if key in q else None
         return Outcome(ok=ok, info=dict(info, old=old), changes=[c] if c else [],
-                       plot=plot_fit(x, y, fitter.expfunc, p, xlabel='time (us)', ylabel=ch))
+                       plot=plot_fit(x[:-1], y[:-1], r, xlabel='time (us)', ylabel=ch))
     return _eval
 
 
@@ -209,7 +216,7 @@ def phases(res_spec=False):
         Step('qubit.t1_ef', 'T1Experiment', T1EF, lambda s: {}, _t1_eval('T1_ef', 'avgq'), source=f'{src} cells 53-54'),
         Step('qubit.single_shot_final', 'HistogramExperiment', SINGLESHOT,
              lambda s: dict(check_f=False, relax_delay=2500, reps=5000, **SS_RESET),
-             lambda s, e, kw: _ss_eval(s, e, kw, min_fid=0.85),
+             lambda s, e, kw: _ss_eval(s, e, kw, final=True),
              source=f'{src} cells 18-20, repeated after the pi pulse calibration (autocal)'),
     ])
     return [readout, qubit]

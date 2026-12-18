@@ -1,4 +1,4 @@
-"""Small shared parts of the trust rules (the ``ok`` / ``reason`` of the estimators in ``fitting/``).
+"""Small shared parts of the checks (``check_<thing>`` in ``fitting/``; the contract is ``fitting/contract.py``).
 
 The criteria come from guan's autocal checks (branch ``labdev-autocal-night``, ``experiments/autocal/_checks.py``,
 which passed the clean scans of the device and rejected fits to noise): the fitted feature must stand out from the
@@ -41,50 +41,9 @@ def inside(x0, lo, hi, margin=0.1) -> bool:
     return bool(np.isfinite(x0) and lo + m <= x0 <= hi - m)
 
 
-def std_err(cov, i) -> float:
-    """sqrt(cov[i, i]) or NaN (no covariance, or a fit that did not converge: scipy gives inf)."""
-    try:
-        v = float(np.asarray(cov, float)[i, i])
-    except (TypeError, ValueError, IndexError):
-        return NAN
-    return float(np.sqrt(v)) if np.isfinite(v) and v >= 0 else NAN
-
-
 def first_failure(checks) -> str:
     """The reason of the first failed check in ``checks`` [(passed, reason)], or '' when all pass."""
     for passed, reason in checks:
         if not passed:
             return reason
     return ""
-
-
-def finite_xy(x, y, min_points=5):
-    """-> (x, y, None) as float arrays, or (None, None, reason) when they cannot be fitted."""
-    try:
-        x, y = np.asarray(x, float).ravel(), np.asarray(y, float).ravel()
-    except (TypeError, ValueError):
-        return None, None, "x or y is not numeric"
-    if x.size != y.size:
-        return None, None, f"x has {x.size} points, y has {y.size}"
-    if x.size < min_points:
-        return None, None, f"{x.size} points, need at least {min_points}"
-    if not (np.all(np.isfinite(x)) and np.all(np.isfinite(y))):
-        return None, None, "non-finite values in x or y"
-    if np.ptp(y) == 0:
-        return None, None, "y is constant (no signal)"
-    if np.ptp(x) == 0:
-        return None, None, "x is constant"
-    return x, y, None
-
-
-def result_scalars(result: dict, prefix: str) -> dict:
-    """The h5-safe numbers of an estimator result, for an Experiment's data dict: every public int / float / bool
-    value as float, with ``prefix`` (``ok`` becomes ``<prefix>ok`` = 1.0 or 0.0). Strings and private ``_`` keys are
-    left out (slab's save_data writes every value as an array)."""
-    out = {}
-    for k, v in result.items():
-        if k.startswith("_") or isinstance(v, str):
-            continue
-        if isinstance(v, (bool, np.bool_, int, float, np.integer, np.floating)):
-            out[prefix + k] = float(v)
-    return out

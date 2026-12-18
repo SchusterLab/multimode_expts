@@ -6,7 +6,8 @@ from qick.helpers import gauss
 from slab import Experiment, dsfit, AttrDict
 from tqdm import tqdm_notebook as tqdm
 
-import fitting.fitting as fitter
+from fitting.contract import curve, result_scalars
+from fitting.ramsey import fit_echo
 
 class RamseyEchoProgram(RAveragerProgram):
     def __init__(self, soccfg, cfg):
@@ -247,86 +248,37 @@ class RamseyEchoExperiment(Experiment):
     def analyze(self, data=None, fit=True, **kwargs):
         if data is None:
             data=self.data
-
         if fit:
-            # fitparams=[amp, freq (non-angular), phase (deg), decay time, amp offset, decay time offset]
-            # Remove the first and last point from fit in case weird edge measurements
-            p_avgi, pCov_avgi = fitter.fitdecaysin(data['xpts'][:-1], data["avgi"][:-1], fitparams=None)
-            p_avgq, pCov_avgq = fitter.fitdecaysin(data['xpts'][:-1], data["avgq"][:-1], fitparams=None)
-            p_amps, pCov_amps = fitter.fitdecaysin(data['xpts'][:-1], data["amps"][:-1], fitparams=None)
-            data['fit_avgi'] = p_avgi   
-            data['fit_avgq'] = p_avgq
-            data['fit_amps'] = p_amps
-            data['fit_err_avgi'] = pCov_avgi   
-            data['fit_err_avgq'] = pCov_avgq
-            data['fit_err_amps'] = pCov_amps
-            # data['f_ge_adjust_ramsey_avgi'] = sorted((self.cfg.expt.ramsey_freq - p_avgi[1], -self.cfg.expt.ramsey_freq - p_avgi[1]), key=abs)
-            # data['f_ge_adjust_ramsey_avgq'] = sorted((self.cfg.expt.ramsey_freq - p_avgq[1], -self.cfg.expt.ramsey_freq - p_avgq[1]), key=abs)
-            # data['f_ge_adjust_ramsey_amps'] = sorted((self.cfg.expt.ramsey_freq - p_amps[1], -self.cfg.expt.ramsey_freq - p_amps[1]), key=abs)
+            # fitting.ramsey.fit_echo per channel (exponential envelope, decay = T2E, last point left out);
+            # self.estimates. The I-channel numbers go into the data dict as echo_<name>.
+            self.estimates = {ch: fit_echo(data['xpts'], data[ch], self.cfg.expt.ramsey_freq)
+                              for ch in ('avgi', 'avgq', 'amps')}
+            data.update(result_scalars(self.estimates['avgi'], 'echo_'))
         return data
 
     def display(self, data=None, fit=True, **kwargs):
         if data is None:
             data=self.data
-
-        # plt.figure(figsize=(10, 6))
-        # plt.subplot(111,title=f"Ramsey Echo (Ramsey Freq: {self.cfg.expt.ramsey_freq} MHz)",
-        #             xlabel="Wait Time [us]", ylabel="Amplitude [ADC level]")
-        # plt.plot(data["xpts"][:-1], data["amps"][:-1],'o-')
-        # if fit:
-        #     p = data['fit_amps']
-        #     pCov = data['fit_err_amps']
-        #     captionStr = f'$T_2$ Echo fit [us]: {p[3]:.3} $\pm$ {np.sqrt(pCov[3][3]):.3}'
-        #     plt.plot(data["xpts"][:-1], fitter.decaysin(data["xpts"][:-1], *p), label=captionStr)
-        #     plt.plot(data["xpts"][:-1], fitter.expfunc(data['xpts'][:-1], p[4], p[0], p[5], p[3]), color='0.2', linestyle='--')
-        #     plt.plot(data["xpts"][:-1], fitter.expfunc(data['xpts'][:-1], p[4], -p[0], p[5], p[3]), color='0.2', linestyle='--')
-        #     plt.legend()
-        #     print(f'Current qubit frequency: {self.cfg.device.qubit.f_ge}')
-        #     print(f"Fit frequency from amps [MHz]: {p[1]} +/- {np.sqrt(pCov[1][1])}")
-        #     if p[1] > 2*self.cfg.expt.ramsey_freq: print('WARNING: Fit frequency >2*wR, you may be too far from the qubit frequency!')
-        #     print(f'Suggested new qubit frequencies from fit amps [MHz]:\n',
-        #           f'\t{self.cfg.device.qubit.f_ge + data["f_ge_adjust_ramsey_amps"][0]}\n',
-        #           f'\t{self.cfg.device.qubit.f_ge + data["f_ge_adjust_ramsey_amps"][1]}')
-        #     print(f'T2 Echo from fit amps [us]: {p[3]}')
-        # plt.tight_layout()
-        # plt.show()
-
+        if fit and getattr(self, 'estimates', None) is None:
+            self.analyze(data)
+        t = np.asarray(data["xpts"], float)[:-1]
         plt.figure(figsize=(10,9))
-        plt.subplot(211, 
-            title=f"Ramsey Echo (Ramsey Freq: {self.cfg.expt.ramsey_freq} MHz)",
-            ylabel="I [ADC level]")
-        plt.plot(data["xpts"][:-1], data["avgi"][:-1],'o-')
-        if fit:
-            p = data['fit_avgi']
-            pCov = data['fit_err_avgi']
-            captionStr = rf'$T_2$ Echo fit [us]: {p[3]:.3} $\pm$ {np.sqrt(pCov[3][3]):.3}'
-            plt.plot(data["xpts"][:-1], fitter.decaysin(data["xpts"][:-1], *p), label=captionStr)
-            plt.plot(data["xpts"][:-1], fitter.expfunc(data['xpts'][:-1], p[4], p[0], p[5], p[3]), color='0.2', linestyle='--')
-            plt.plot(data["xpts"][:-1], fitter.expfunc(data['xpts'][:-1], p[4], -p[0], p[5], p[3]), color='0.2', linestyle='--')
+        for k, (ch, label) in enumerate((('avgi', 'I'), ('avgq', 'Q'))):
+            plt.subplot(211 + k, title=f"Ramsey Echo (Ramsey Freq: {self.cfg.expt.ramsey_freq} MHz)" if k == 0 else None,
+                        ylabel=f"{label} [ADC level]", xlabel="Wait Time [us]" if k == 1 else None)
+            plt.plot(t, data[ch][:-1], 'o-')
+            if not fit:
+                continue
+            r = self.estimates[ch]
+            plt.plot(t, curve(r, t), label=rf'$T_2$ Echo fit [us]: {r["decay"]:.3} $\pm$ {r["decay_err"]:.3}')
+            env = r["amp"] * np.exp(-t / r["decay"])
+            plt.plot(t, r["offset"] + env, color='0.2', linestyle='--')
+            plt.plot(t, r["offset"] - env, color='0.2', linestyle='--')
             plt.legend()
-            print(f'Current qubit frequency: {self.cfg.device.qubit.f_ge}')
-            print(f'Fit frequency from I [MHz]: {p[1]} +/- {np.sqrt(pCov[1][1])}')
-            if p[1] > 2*self.cfg.expt.ramsey_freq: print('WARNING: Fit frequency >2*wR, you may be too far from the qubit frequency!')
-            # print('Suggested new qubit frequency from fit I [MHz]:\n',
-            #       f'\t{self.cfg.device.qubit.f_ge + data["f_ge_adjust_ramsey_avgi"][0]}\n',
-            #       f'\t{self.cfg.device.qubit.f_ge + data["f_ge_adjust_ramsey_avgi"][1]}')
-            print(f'T2 Echo from fit I [us]: {p[3]}')
-        plt.subplot(212, xlabel="Wait Time [us]", ylabel="Q [ADC level]")
-        plt.plot(data["xpts"][:-1], data["avgq"][:-1],'o-')
-        if fit:
-            p = data['fit_avgq']
-            pCov = data['fit_err_avgq']
-            captionStr = rf'$T_2$ Echo fit [us]: {p[3]:.3} $\pm$ {np.sqrt(pCov[3][3]):.3}'
-            plt.plot(data["xpts"][:-1], fitter.decaysin(data["xpts"][:-1], *p), label=captionStr)
-            plt.plot(data["xpts"][:-1], fitter.expfunc(data['xpts'][:-1], p[4], p[0], p[5], p[3]), color='0.2', linestyle='--')
-            plt.plot(data["xpts"][:-1], fitter.expfunc(data['xpts'][:-1], p[4], -p[0], p[5], p[3]), color='0.2', linestyle='--')
-            plt.legend()
-            print(f'Fit frequency from Q [MHz]: {p[1]} +/- {np.sqrt(pCov[1][1])}')
-            if p[1] > 2*self.cfg.expt.ramsey_freq: print('WARNING: Fit frequency >2*wR, you may be too far from the qubit frequency!')
-            # print('Suggested new qubit frequencies from fit Q [MHz]:\n',
-            #       f'\t{self.cfg.device.qubit.f_ge + data["f_ge_adjust_ramsey_avgq"][0]}\n',
-            #       f'\t{self.cfg.device.qubit.f_ge + data["f_ge_adjust_ramsey_avgq"][1]}')
-            print(f'T2 Echo from fit Q [us]: {p[3]}')
+            print(f'Fit frequency from {label} [MHz]: {r["freq"]} +/- {r["freq_err"]}')
+            if r["freq"] > 2 * self.cfg.expt.ramsey_freq:
+                print('WARNING: Fit frequency >2*wR, you may be too far from the qubit frequency!')
+            print(f'T2 Echo from fit {label} [us]: {r["decay"]}')
         plt.tight_layout()
         plt.show()
 

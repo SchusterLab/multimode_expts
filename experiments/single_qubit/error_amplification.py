@@ -6,7 +6,8 @@ import numpy as np
 from slab import AttrDict, Experiment
 from tqdm import tqdm_notebook as tqdm
 
-import fitting.fitting as fitter
+from fitting.contract import curve, result_scalars
+from fitting.error_amplification import ea_product, fit_error_amplification
 from experiments.MM_base import MMRAveragerProgram, MMAveragerProgram, MM_base
 
 
@@ -389,7 +390,7 @@ class ErrorAmplificationExperiment(Experiment):
         self.data=data
         return data
 
-    def analyze(self, data=None, fit=True, state_fin=None, periodic=None, **kwargs):
+    def analyze(self, data=None, fit=True, state_fin=None, periodic=None, drop_spike=False, **kwargs):
         """
         use the fitting process implemented by MIT https://arxiv.org/abs/2406.08295
         for avgi, avgq, amp and phase take the product of the raws and
@@ -402,6 +403,7 @@ class ErrorAmplificationExperiment(Experiment):
             expected_final_state(cfg.expt). If neither gives one (custom sweep pulses), warn
             and skip the product and the fit, so the worker still saves the data.
         periodic: None -> cfg.expt.periodic, else False (gain and frequency scans do not wrap).
+        drop_spike: leave out an isolated first-point spike (autocal's guard; fitting.error_amplification).
         """
         if data is None:
             data=self.data
@@ -416,29 +418,18 @@ class ErrorAmplificationExperiment(Experiment):
         if periodic is None:
             periodic = self.cfg.expt.get('periodic', False)
 
-        Ie = self.cfg.device.readout.Ie[0]
-        Ig = self.cfg.device.readout.Ig[0]
-
-        # rescale avgi so that when equal to v_e it is 0 and when equal to v_g it is 1
-        if state_fin == 'g':
-            data_avgi_scaled = (data['avgi'] - Ie) / (Ig - Ie)
-        elif state_fin == 'e':
-            data_avgi_scaled = (data['avgi'] - Ig) / (Ie - Ig)
-        else:
-            raise ValueError("Invalid state_fin. Must be 'g' or 'e'.")
-
-        prod_avgi = np.prod(data_avgi_scaled, axis=0)/ np.prod(data_avgi_scaled, axis=0).max()  # normalize the product
-        data['prod_avgi'] = prod_avgi  # normalize the product
-
+        levels = (self.cfg.device.readout.Ig[0], self.cfg.device.readout.Ie[0])
+        # the rows scaled so that the right state reads 1, multiplied and normalised; a Gaussian fit of the peak
+        # (fitting.error_amplification); self.estimate keeps the result, the data dict its numbers as ea_<name>
+        data['prod_avgi'] = ea_product(data['avgi'], levels, state_fin)
         if fit:
-            # periodic=True rolls the peak to the centre first: right for a phase
-            # scan, biased near the scan edges for frequency and gain.
-            p_avgi, pCov_avgi = fitter.fitgaussian(data['x_pts'], data['prod_avgi'],
-                                                   periodic=periodic)
-            data['prod_avgi_fit'] = fitter.gaussianfunc(data['x_pts'], *p_avgi)
-            # add the fit parameters to the data dictionary
-            data['fit_avgi'] = p_avgi
-            data['fit_prod_avgi_err'] = np.sqrt(np.diag(pCov_avgi))
+            r = fit_error_amplification(data['x_pts'], data['prod_avgi'], periodic=periodic, drop_spike=drop_spike)
+            self.estimate = r
+            data.update(result_scalars(r, 'ea_'))
+            data['prod_avgi_fit'] = curve(r, data['x_pts'])
+            # the old positional layout [offset, height, centre, sigma] for the Floquet autocal readers
+            data['fit_avgi'] = np.array([r['offset'], r['height'], r['center'], r['sigma']])
+            data['fit_prod_avgi_err'] = np.array([r['offset_err'], r['height_err'], r['center_err'], r['sigma_err']])
         return data
 
     def display(self, data=None, fit=True, **kwargs):
@@ -480,8 +471,8 @@ class ErrorAmplificationExperiment(Experiment):
         fig.colorbar(ax[1].imshow(np.flip(avgq, 0), cmap='viridis', extent=[x_sweep[0], x_sweep[-1], y_sweep[0], y_sweep[-1]], aspect='auto'), ax=ax[1], label='Q [ADC level]')
 
         if fit and 'prod_avgi' in data:
-            if 'fit_avgi' in data:
-                x_opt = data['fit_avgi'][2]
+            x_opt = data.get('ea_center', np.nan)
+            if np.isfinite(x_opt):
                 ax[0].axvline(x_opt, color='black', linestyle='--')
 
             fig2, ax2 = plt.subplots(figsize=(6, 4))
@@ -490,7 +481,6 @@ class ErrorAmplificationExperiment(Experiment):
             if 'prod_avgi_fit' in data:
                 ax2.plot(x_sweep, data['prod_avgi_fit'], label='Fit Avg I Product', color='black')
                 # add a text annotation for the optimal point if available and put it in the upper left corner
-                x_opt = data['fit_avgi'][2]
                 if self.cfg.expt.parameter_to_test == 'gain':
                     text = f"Optimal Gain: {x_opt:.2f} DAC units"
                 elif self.cfg.expt.parameter_to_test == 'frequency':

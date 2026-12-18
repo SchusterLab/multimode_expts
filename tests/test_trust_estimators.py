@@ -1,4 +1,4 @@
-"""Trust-rule estimators (fitting/single_shot.py, rabi.py, ramsey.py, decay.py, spectroscopy.py): synthetic data with
+"""Trust rules (fit + check, ``assess_<thing>`` in fitting/single_shot.py, rabi.py, ramsey.py, decay.py, spectroscopy.py): synthetic data with
 a known truth (the estimate is right and ok), failure cases (no signal, feature at the edge, unresolved scale, ...:
 not ok, with the reason of the check that failed), and the contract (never raises, flat dict, ok + reason).
 The real-run pins are in tests/test_trust_replay.py; the Experiment wiring in tests/test_trust_experiments.py.
@@ -6,13 +6,16 @@ The real-run pins are in tests/test_trust_replay.py; the Experiment wiring in te
 import numpy as np
 import pytest
 
-from fitting import fitting as fitter
-from fitting.decay import exp_decay, fit_t1, parity_decay
-from fitting.quality import noise_sigma, result_scalars, snr
-from fitting.rabi import fit_amplitude_rabi, fit_length_rabi, pi_hpi_from_phase
-from fitting.ramsey import DISPLACEMENT_RAMSEY_TRUST, fit_phase_fringe, fit_ramsey, fringe
+from fitting.contract import result_scalars
+from fitting.decay import assess_t1
+from fitting.models import exp_decay, hanger as hanger_s21, lorentzian, parity_decay
+from fitting.quality import noise_sigma, snr
+from fitting.rabi import assess_amplitude_rabi, assess_length_rabi
+from fitting.rabi import pi_hpi_from_phase
+from fitting.ramsey import DISPLACEMENT_RAMSEY_TRUST, fit_phase_fringe, fringe
+from fitting.ramsey import assess_ramsey
 from fitting.single_shot import assess_single_shot, best_threshold
-from fitting.spectroscopy import fit_lorentzian, fit_resonator
+from fitting.spectroscopy import assess_lorentzian, assess_resonator
 from theory.cavity_kerr import rigid_ramsey_p0
 
 RNG = np.random.default_rng
@@ -31,11 +34,11 @@ def test_snr_and_noise_sigma():
 
 @pytest.mark.parametrize("fn,args", [
     (assess_single_shot, ([1, 2], [1, 2], [3, 4], [3, 4])),
-    (fit_amplitude_rabi, ([1, 2, 3], [1, 2, 3])),
-    (fit_ramsey, (np.arange(20.0), np.zeros(20), 0.5)),
-    (fit_t1, (np.arange(20.0), np.full(20, np.nan))),
-    (fit_lorentzian, ("a", "b")),
-    (fit_resonator, (np.arange(5.0), np.arange(6.0))),
+    (assess_amplitude_rabi, ([1, 2, 3], [1, 2, 3])),
+    (assess_ramsey, (np.arange(20.0), np.zeros(20), 0.5)),
+    (assess_t1, (np.arange(20.0), np.full(20, np.nan))),
+    (assess_lorentzian, ("a", "b")),
+    (assess_resonator, (np.arange(5.0), np.arange(6.0))),
 ])
 def test_bad_input_never_raises(fn, args):
     r = fn(*args)
@@ -117,7 +120,7 @@ def test_pi_hpi_from_phase():
 
 
 def test_rabi_known_truth():
-    r = fit_amplitude_rabi(*rabi())
+    r = assess_amplitude_rabi(*rabi())
     assert r["ok"], r["reason"]
     assert r["pi_gain"] == pytest.approx(7000, rel=0.01)
     assert r["hpi_gain"] == pytest.approx(3500, rel=0.02)
@@ -130,13 +133,13 @@ def test_rabi_known_truth():
     (dict(phase0=np.pi / 2), "does not start at an extremum"),
 ])
 def test_rabi_failures(kw, reason):
-    r = fit_amplitude_rabi(*rabi(**kw))
+    r = assess_amplitude_rabi(*rabi(**kw))
     assert not r["ok"] and reason in r["reason"]
 
 
 def test_rabi_noise_only():
     g = np.linspace(0, 24000, 61)
-    r = fit_amplitude_rabi(g, RNG(3).standard_normal(61))
+    r = assess_amplitude_rabi(g, RNG(3).standard_normal(61))
     assert not r["ok"]
 
 
@@ -150,7 +153,7 @@ def ramsey(f=0.53, rf=0.5, t2=8.0, n=201, step=0.05, amp=3.0, noise=0.15, seed=4
 def test_ramsey_known_truth_and_pull():
     pulls = []
     for seed in range(8):
-        r = fit_ramsey(*ramsey(seed=seed))
+        r = assess_ramsey(*ramsey(seed=seed))
         assert r["ok"], r["reason"]
         pulls.append((r["freq"] - 0.53) / r["freq_err"])
         assert r["f_adjust"] == pytest.approx(0.5 - 0.53, abs=5e-3)
@@ -162,19 +165,19 @@ def test_ramsey_long_scan_many_fringes():
     (2026-12-13), so the storage Ramsey runs of 12-12 did not fit; the cap is now the Nyquist frequency."""
     t = 8.0 * np.arange(376)
     y = -2 + 2 * np.cos(2 * np.pi * 0.032 * t) * np.exp(-t / 900) + 0.3 * RNG(5).standard_normal(t.size)
-    r = fit_ramsey(t, y, 0.02)
+    r = assess_ramsey(t, y, 0.02)
     assert r["ok"], r["reason"]
     assert r["freq"] == pytest.approx(0.032, rel=1e-3)
 
 
 def test_decaysin_frequency_bound_unchanged_for_short_scans():
-    from fitting.fitting import _max_freq
+    from fitting.oscillation import max_freq
     x = np.linspace(0, 10, 101)
-    assert _max_freq(x, 10.0) == pytest.approx(5.0)      # 50 / span = Nyquist at 101 points
+    assert max_freq(x) == pytest.approx(5.0)      # 50 / span = Nyquist at 101 points
     x = np.linspace(0, 10, 41)
-    assert _max_freq(x, 10.0) == pytest.approx(5.0)      # 50 / span wins below 101 points
+    assert max_freq(x) == pytest.approx(5.0)      # 50 / span wins below 101 points
     x = np.linspace(0, 10, 401)
-    assert _max_freq(x, 10.0) == pytest.approx(20.0)     # Nyquist above
+    assert max_freq(x) == pytest.approx(20.0)     # Nyquist above
 
 
 @pytest.mark.parametrize("kw,reason", [
@@ -184,21 +187,21 @@ def test_decaysin_frequency_bound_unchanged_for_short_scans():
     (dict(f=0.04, rf=0.04, n=101, step=0.1, t2=200.0), "fringe periods"),   # 0.4 periods in 10 us: no turning point
 ])
 def test_ramsey_failures(kw, reason):
-    r = fit_ramsey(*ramsey(**kw))
+    r = assess_ramsey(*ramsey(**kw))
     assert not r["ok"] and reason in r["reason"], r["reason"]
 
 
 def test_ramsey_past_the_first_turning_point():
     """0.75 fringe periods with a slow decay (the ladder Ramsey scans of autocal): the turning point is in the scan,
     the frequency is resolved, the rule passes and finds the true frequency."""
-    r = fit_ramsey(*ramsey(f=0.075, rf=0.1, n=101, step=0.1, t2=200.0))
+    r = assess_ramsey(*ramsey(f=0.075, rf=0.1, n=101, step=0.1, t2=200.0))
     assert r["ok"], r["reason"]
     assert 0.5 < r["periods"] < 1 and abs(r["freq"] - 0.075) < 3 * r["freq_err"]
 
 
 def test_ramsey_zero_detuning():
     t, y, _ = ramsey()
-    r = fit_ramsey(t, y, 0.0)
+    r = assess_ramsey(t, y, 0.0)
     assert not r["ok"] and "ramsey_freq = 0" in r["reason"]
 
 
@@ -208,12 +211,12 @@ def test_displacement_ramsey_white_snr():
     t = 0.05 + 0.04 * np.arange(125)
     p0 = rigid_ramsey_p0(t, 2.5, -1.0, 0.3)                     # fringe at 1 MHz, |alpha|^2 = 2.5
     y = -6 + 7 * p0 + 0.25 * RNG(6).standard_normal(t.size)
-    plain = fit_ramsey(t, y, 1.0)
-    white = fit_ramsey(t, y, 1.0, **DISPLACEMENT_RAMSEY_TRUST)
+    plain = assess_ramsey(t, y, 1.0)
+    white = assess_ramsey(t, y, 1.0, **DISPLACEMENT_RAMSEY_TRUST)
     assert white["ok"], white["reason"]
-    assert white["snr"] > plain["snr"]
+    assert white["snr_white"] > plain["snr"]
     assert white["freq"] == pytest.approx(1.0, abs=0.02)
-    noise = fit_ramsey(t, -6 + 0.25 * RNG(7).standard_normal(t.size), 1.0, **DISPLACEMENT_RAMSEY_TRUST)
+    noise = assess_ramsey(t, -6 + 0.25 * RNG(7).standard_normal(t.size), 1.0, **DISPLACEMENT_RAMSEY_TRUST)
     assert not noise["ok"]
 
 
@@ -226,7 +229,7 @@ def t1_trace(T=100.0, stop=500.0, n=51, model="exp", fock=1, noise=0.1, seed=8):
 
 @pytest.mark.parametrize("model,fock", [("exp", 1), ("parity", 1), ("parity", 2)])
 def test_t1_known_truth(model, fock):
-    r = fit_t1(*t1_trace(model=model, fock=fock), model=model, fock=fock)
+    r = assess_t1(*t1_trace(model=model, fock=fock), model=model, fock=fock)
     assert r["ok"], r["reason"]
     assert abs(r["T1"] - 100) < 4 * r["T1_err"] and r["T1_err"] < 10
 
@@ -236,7 +239,7 @@ def test_t1_known_truth(model, fock):
     (dict(noise=4.0), ""),                                 # buried in noise
 ])
 def test_t1_failures(kw, reason):
-    r = fit_t1(*t1_trace(**kw))
+    r = assess_t1(*t1_trace(**kw))
     assert not r["ok"] and reason in r["reason"], r["reason"]
 
 
@@ -244,24 +247,24 @@ def test_t1_failures(kw, reason):
 def test_t1_unresolved_long_decay(seed):
     """True T1 10 x the scan: the trace is nearly a line, amp and T1 are degenerate. Either T1 runs out of the scan
     or its error is large; some noise draws gave T1 = 300 +- 135 us, which a 50 % error limit let through."""
-    r = fit_t1(*t1_trace(T=5000.0, seed=seed))
+    r = assess_t1(*t1_trace(T=5000.0, seed=seed))
     assert not r["ok"]
 
 
 def test_t1_bad_model():
-    assert "model" in fit_t1(*t1_trace(), model="gauss")["reason"]
-    assert "fock" in fit_t1(*t1_trace(), model="parity", fock=3)["reason"]
+    assert "model" in assess_t1(*t1_trace(), model="gauss")["reason"]
+    assert "fock" in assess_t1(*t1_trace(), model="parity", fock=3)["reason"]
 
 
 # ------------------------------------------------------------------------------------------------------- spectroscopy
 def line(f0=3563.0, w=0.2, height=1.5, lo=3553.0, hi=3573.0, n=201, noise=0.08, seed=9):
     f = np.linspace(lo, hi, n)
-    return f, -6 + fitter.lorfunc(f, 0, height, f0, w) + noise * RNG(seed).standard_normal(n)
+    return f, -6 + lorentzian(f, 0, height, f0, w) + noise * RNG(seed).standard_normal(n)
 
 
 @pytest.mark.parametrize("height", [1.5, -1.5])
 def test_lorentzian_known_truth(height):
-    r = fit_lorentzian(*line(height=height))
+    r = assess_lorentzian(*line(height=height))
     assert r["ok"], r["reason"]
     assert abs(r["f0"] - 3563.0) < 4 * r["f0_err"] and r["f0_err"] < 0.05
     assert r["width"] == pytest.approx(0.2, rel=0.15) and np.sign(r["height"]) == np.sign(height)
@@ -273,39 +276,39 @@ def test_lorentzian_known_truth(height):
     (dict(w=6.0), "width"),
 ])
 def test_lorentzian_failures(kw, reason):
-    r = fit_lorentzian(*line(**kw))
+    r = assess_lorentzian(*line(**kw))
     assert not r["ok"] and reason in r["reason"], r["reason"]
 
 
 def test_lorentzian_one_point_spike():
     f, y = line(height=0.0)
     y[100] += 3.0                       # one glitch, no line
-    r = fit_lorentzian(f, y)
+    r = assess_lorentzian(f, y)
     assert not r["ok"]
 
 
 def hanger(f0=750.3, qi=5000.0, qe=1500.0, phi=0.6, lo=745.0, hi=757.0, n=101, noise=0.05, seed=10):
     f = np.linspace(lo, hi, n)
-    y = fitter.hangerS21func_sloped(f, f0, qi, qe, phi, 4.0, 6.0, -0.15)
+    y = hanger_s21(f, f0, qi, qe, phi, 4.0, 6.0, -0.15)
     return f, y + noise * RNG(seed).standard_normal(n)
 
 
 def test_resonator_known_truth():
-    r = fit_resonator(*hanger())
+    r = assess_resonator(*hanger())
     assert r["ok"], r["reason"]
     assert r["f0"] == pytest.approx(750.3, abs=0.05)
     assert r["width"] == pytest.approx(750.3 * (1 / 5000 + 1 / 1500), rel=0.15)
 
 
 def test_resonator_off_window():
-    r = fit_resonator(*hanger(f0=744.0))
+    r = assess_resonator(*hanger(f0=744.0))
     assert not r["ok"]
 
 
 def test_t1_beyond_three_scans_even_when_precise():
     """Low noise: T1 = 6 x the scan is fitted with a small error, but the scan does not cover it (the extrapolated
     T1 depends on the model being exactly exponential); only the 3 x scan limit refuses it."""
-    r = fit_t1(*t1_trace(T=3000.0, noise=0.002))
+    r = assess_t1(*t1_trace(T=3000.0, noise=0.002))
     assert r["T1_err"] < 0.25 * r["T1"]
     assert not r["ok"] and "not resolved" in r["reason"], r["reason"]
 
@@ -314,10 +317,10 @@ def test_resonator_half_line_in_the_scan():
     """An asymmetric hanger (Fano: dip, then peak 0.67 MHz higher) whose peak lies in the last 5 % of the scan.
     The fit puts f0 between dip and peak, inside the trusted window, so the centre test alone passes; but the
     line is not covered (12-11 run cx2tv). The model-extremum test refuses it."""
-    full = fit_resonator(*hanger(phi=-0.9, noise=0.03))
+    full = assess_resonator(*hanger(phi=-0.9, noise=0.03))
     assert full["ok"], full["reason"]
     assert full["_extrema"] == pytest.approx([750.06, 750.73], abs=0.02)
-    r = fit_resonator(*hanger(phi=-0.9, lo=745.0, hi=750.9, n=60, noise=0.03))
+    r = assess_resonator(*hanger(phi=-0.9, lo=745.0, hi=750.9, n=60, noise=0.03))
     assert r["f0"] == pytest.approx(750.3, abs=0.05) and r["f0"] < r["hi"] - 0.05 * (r["hi"] - r["lo"])
     assert not r["ok"] and "part of the line is outside the scan" in r["reason"], r["reason"]
 
@@ -326,11 +329,11 @@ def test_line_features_fit_off_the_feature():
     """The data's largest feature must be at a model extremum: a model line 5 MHz away from the data's peak fails."""
     from fitting.spectroscopy import _feature_checks, line_features
     f, y = line()
-    ext, dev, f_data = line_features(f[1:-1], y[1:-1], lambda u: fitter.lorfunc(u, -6, 1.5, 3568.0, 0.2), 0.4)
+    ext, dev, f_data = line_features(f[1:-1], y[1:-1], lambda u: lorentzian(u, -6, 1.5, 3568.0, 0.2), 0.4)
     assert f_data == pytest.approx(3563.0, abs=0.1) and ext == pytest.approx([3568.0], abs=0.01)
     checks = _feature_checks(ext, f_data, 0.4, f[1], f[-2], f[1] - f[0], 0.05)
     assert [ok for ok, _ in checks] == [True, True, False]
-    ext, dev, f_data = line_features(f[1:-1], y[1:-1], lambda u: fitter.lorfunc(u, -6, 1.5, 3563.0, 0.2), 0.4)
+    ext, dev, f_data = line_features(f[1:-1], y[1:-1], lambda u: lorentzian(u, -6, 1.5, 3563.0, 0.2), 0.4)
     assert all(ok for ok, _ in _feature_checks(ext, f_data, 0.4, f[1], f[-2], f[1] - f[0], 0.05))
 
 
@@ -340,7 +343,7 @@ def test_lorentzian_single_outlier_does_not_take_the_fit():
     f, y = line(w=0.4)
     y = y.copy()
     y[np.argmin(np.abs(f - 3569.0))] -= 3.0
-    r = fit_lorentzian(f, y)
+    r = assess_lorentzian(f, y)
     assert r["ok"], r["reason"]
     assert r["f0"] == pytest.approx(3563.0, abs=0.05)
 
@@ -349,9 +352,9 @@ def test_lorentzian_line_two_points_wide():
     """A deep line about two scan points wide next to a broad shallow dip (12-13 storage spectrum c9ced): the data
     feature is the deep line (3-point running mean; a running median would remove it), the fit sits on it."""
     f = np.linspace(870.0, 890.0, 251)                       # step 0.08 MHz; line on the point 878.96
-    y = (-0.3 + fitter.lorfunc(f, 0, -3.0, 878.96, 0.045) + fitter.lorfunc(f, 0, -1.2, 878.2, 0.3)
+    y = (-0.3 + lorentzian(f, 0, -3.0, 878.96, 0.045) + lorentzian(f, 0, -1.2, 878.2, 0.3)
          + 0.1 * RNG(3).standard_normal(f.size))
-    r = fit_lorentzian(f, y)
+    r = assess_lorentzian(f, y)
     assert r["ok"], r["reason"]
     assert r["f0"] == pytest.approx(878.96, abs=0.02) and abs(r["feature_f"] - 878.96) <= 0.08
 
@@ -366,7 +369,7 @@ def length_rabi(pi=0.5, phase_deg=90.0, step=0.025, n=61, amp=3.0, noise=0.1, de
 def test_length_rabi_known_truth_and_pull():
     pulls = []
     for seed in range(8):
-        r = fit_length_rabi(*length_rabi(seed=seed))
+        r = assess_length_rabi(*length_rabi(seed=seed))
         assert r["ok"], r["reason"]
         assert r["pi_length"] == pytest.approx(0.5, abs=0.01) and r["hpi_length"] == pytest.approx(0.25, abs=0.01)
         pulls.append((r["freq"] - 1.0) / r["freq_err"])
@@ -380,7 +383,7 @@ def test_length_rabi_known_truth_and_pull():
     (dict(pi=3.0), "outside the scan"),                             # pi beyond the 1.5 us scan
 ])
 def test_length_rabi_failures(kw, reason):
-    r = fit_length_rabi(*length_rabi(**kw))
+    r = assess_length_rabi(*length_rabi(**kw))
     assert not r["ok"] and reason in r["reason"], r["reason"]
 
 
@@ -388,12 +391,12 @@ def test_length_rabi_depth_against_readout_levels():
     """A full swap (amp 3, depth 6) between levels 7 apart is ok (depth 0.86); the same clean oscillation at half the
     amplitude (a detuned swap, cr9wd / c8bht) is not; without levels the depth is not checked."""
     levels = (-6.0, 1.0)
-    full = fit_length_rabi(*length_rabi(), levels=levels)
+    full = assess_length_rabi(*length_rabi(), levels=levels)
     assert full["ok"] and full["depth"] == pytest.approx(6 / 7, abs=0.02), full["reason"]
-    half = fit_length_rabi(*length_rabi(amp=1.5), levels=levels)
+    half = assess_length_rabi(*length_rabi(amp=1.5), levels=levels)
     assert not half["ok"] and "swap too shallow" in half["reason"] and half["depth"] == pytest.approx(3 / 7, abs=0.02)
-    assert fit_length_rabi(*length_rabi(amp=1.5))["ok"]
-    assert np.isnan(fit_length_rabi(*length_rabi(amp=1.5))["depth"])
+    assert assess_length_rabi(*length_rabi(amp=1.5))["ok"]
+    assert np.isnan(assess_length_rabi(*length_rabi(amp=1.5))["depth"])
 
 
 # ---- Ramsey phase fringe (CavityModeRamsey sweep='phase') ----------------------------------------------------------
@@ -432,13 +435,13 @@ def narrow_line(glitch=False, seed=61):
     if glitch:
         y[200] -= 4.0
     else:
-        y = y + fitter.lorfunc(f, 0, -6.0, 0.5 * (f[200] + f[201]), 0.03)
+        y = y + lorentzian(f, 0, -6.0, 0.5 * (f[200] + f[201]), 0.03)
     return f, y
 
 
 def test_unresolved_line_is_ok_with_width_bound():
     f, y = narrow_line()
-    r = fit_lorentzian(f, y)
+    r = assess_lorentzian(f, y)
     assert r["ok"], r["reason"]
     assert r["width_resolved"] is False and r["width"] == pytest.approx(0.04) and r["width_fit"] < 0.04
     assert "width not resolved" in r["note"] and r["line_points"] >= 2
@@ -448,13 +451,13 @@ def test_unresolved_line_is_ok_with_width_bound():
 def test_one_point_glitch_is_not_an_unresolved_line():
     """cv4th / c5and: one point, the fit takes it for a line narrower than the step. One point cannot be told from
     a glitch, however deep; the rule asks for 2 points beyond 3 sigma of the white noise."""
-    r = fit_lorentzian(*narrow_line(glitch=True))
+    r = assess_lorentzian(*narrow_line(glitch=True))
     assert not r["ok"] and "cannot be told from a glitch" in r["reason"], r["reason"]
     assert r["line_points"] == 1
 
 
 def test_resolved_line_keeps_its_width():
-    r = fit_lorentzian(*line())
+    r = assess_lorentzian(*line())
     assert r["ok"] and r["width_resolved"] is True and r["width"] == pytest.approx(r["width_fit"])
 
 

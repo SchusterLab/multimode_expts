@@ -23,12 +23,12 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from fitting.decay import decay_curve, fit_t1  # noqa: E402
-from fitting.rabi import fit_amplitude_rabi, fit_length_rabi  # noqa: E402
-from fitting.ramsey import DISPLACEMENT_RAMSEY_TRUST, fit_phase_fringe, fit_ramsey, fringe, ramsey_curve  # noqa: E402
+from fitting.contract import curve  # noqa: E402
+from fitting.decay import assess_t1  # noqa: E402
+from fitting.rabi import assess_amplitude_rabi, assess_length_rabi  # noqa: E402
+from fitting.ramsey import DISPLACEMENT_RAMSEY_TRUST, assess_ramsey, fit_phase_fringe, fringe  # noqa: E402
 from fitting.single_shot import assess_single_shot  # noqa: E402
-from fitting.spectroscopy import fit_lorentzian, fit_resonator  # noqa: E402
-from fitting import fitting as fitter  # noqa: E402
+from fitting.spectroscopy import assess_lorentzian, assess_resonator  # noqa: E402
 
 CACHE = ROOT / ".trust_cache"
 OUT = ROOT / "docs" / "log" / "2026-12-13_trust-rules"
@@ -60,24 +60,24 @@ def estimate(experiment, arrays, expt, levels=None):
         k = "_rot" if "Ig_rot" in a else ""
         return assess_single_shot(a["Ig" + k], a["Qg" + k], a["Ie" + k], a["Qe" + k])
     if experiment == "AmplitudeRabi":
-        return fit_amplitude_rabi(a["xpts"], a["avgi"])
+        return assess_amplitude_rabi(a["xpts"], a["avgi"])
     if experiment in RAMSEYS:
         if expt.get("sweep", "wait") == "phase":
             return fit_phase_fringe(a["xpts"], a["avgi"])
         kw = DISPLACEMENT_RAMSEY_TRUST if experiment == "CavityDisplacementRamsey" else {}
-        return fit_ramsey(ramsey_time(a, expt), a["avgi"], expt["ramsey_freq"], **kw)
+        return assess_ramsey(ramsey_time(a, expt), a["avgi"], expt["ramsey_freq"], **kw)
     if experiment == "T1":
-        return fit_t1(a["xpts"], a["avgi"], drop_last=True)
+        return assess_t1(a["xpts"], a["avgi"], drop_last=True)
     if experiment == "CavityModeT1":
         readout = expt.get("readout", "map")
-        return fit_t1(a["xpts"], a["avgi"], model="exp" if readout == "map" else "parity",
+        return assess_t1(a["xpts"], a["avgi"], model="exp" if readout == "map" else "parity",
                       fock=int(expt.get("fock", 1)))
     if experiment in ("PulseProbeSpectroscopy", "PulseProbeF0g1Spectroscopy"):
-        return fit_lorentzian(a["xpts"], a["avgi"])
+        return assess_lorentzian(a["xpts"], a["avgi"])
     if experiment == "ResonatorSpectroscopy":
-        return fit_resonator(a["xpts"], a["amps"])
+        return assess_resonator(a["xpts"], a["amps"])
     if experiment == "LengthRabiGeneralF0g1":
-        return fit_length_rabi(a["xpts"], a["avgi"], levels=levels)
+        return assess_length_rabi(a["xpts"], a["avgi"], levels=levels)
     return None
 
 
@@ -119,8 +119,7 @@ def plot_run(ax, experiment, a, expt, r):
     if experiment == "ResonatorSpectroscopy":
         x, y = np.asarray(a["xpts"], float), np.asarray(a["amps"], float)
         ax.plot(x, y, ".", ms=2)
-        if r.get("_p") is not None and np.all(np.isfinite(r["_p"])) and len(r["_p"]) == 7:
-            ax.plot(x[1:-1], fitter.hangerS21func_sloped(x[1:-1], *r["_p"]), "-", lw=1)
+        ax.plot(x[1:-1], curve(r, x[1:-1]), "-", lw=1)
         if np.isfinite(r["f0"]):
             ax.axvline(r["f0"], color="k", lw=0.6, ls="--")
         ax.set_xlabel("MHz")
@@ -134,22 +133,11 @@ def plot_run(ax, experiment, a, expt, r):
     y = np.asarray(a["avgi"], float)
     x = ramsey_time(a, expt) if experiment in RAMSEYS else np.asarray(a["xpts"], float)
     ax.plot(x, y, ".", ms=2)
-    p = r.get("_p")
-    if p is None or not np.all(np.isfinite(p)):
-        return
     xx = np.linspace(x.min(), x.max(), 2000)
-    if experiment in RAMSEYS:
-        ax.plot(xx, ramsey_curve(xx, p, r["envelope"]), "-", lw=0.8)
-    elif experiment in ("AmplitudeRabi", "LengthRabiGeneralF0g1"):
-        ax.plot(xx, fitter.decaysin(xx, *p), "-", lw=1)
-        pi = r.get("pi_gain", r.get("pi_length"))
-        if np.isfinite(pi):
-            ax.axvline(pi, color="k", lw=0.6, ls="--")
-    elif experiment in ("T1", "CavityModeT1"):
-        ax.plot(xx, decay_curve(xx, p, r["model"], r["fock"]), "-", lw=1)
-    else:
-        ax.plot(xx, fitter.lorfunc(xx, *p), "-", lw=1)
-        ax.axvline(r["f0"], color="k", lw=0.6, ls="--")
+    ax.plot(xx, curve(r, xx), "-", lw=0.8)
+    for k in ("pi_gain", "pi_length", "f0"):
+        if np.isfinite(r.get(k, np.nan)):
+            ax.axvline(r[k], color="k", lw=0.6, ls="--")
 
 
 def replay(cache=CACHE, out=OUT):

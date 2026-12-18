@@ -5,7 +5,8 @@ import numpy as np
 import pytest
 from slab import AttrDict
 
-from fitting import fitting as fitter
+from fitting.error_amplification import fit_error_amplification
+from fitting.models import gaussian
 from experiments.autocal import _floquet, _walk
 from theory.qsim.agp_ensemble import ensemble_populations
 
@@ -30,10 +31,10 @@ class FakeEA:
     def __init__(self, x, prod, xkey='x_pts'):
         self.data = {xkey: x, '_prod': prod}; self.xkey = xkey
 
-    def analyze(self, data=None, **kw):
+    def analyze(self, data=None, periodic=False, **kw):
         d = self.data; prod = d['_prod'] / np.max(d['_prod'])
-        p, cov = fitter.fitgaussian(d[self.xkey], prod)
-        d.update(prod_avgi=prod, fit_avgi=p, fit_prod_avgi_err=np.sqrt(np.abs(np.diag(cov))))
+        d.update(prod_avgi=prod)
+        self.estimate = fit_error_amplification(d[self.xkey], prod, periodic=periodic)
 
 
 def test_plan_names_are_unique_and_the_phase_steps_carry_their_program():
@@ -51,10 +52,10 @@ def test_ea_accepts_a_clean_peak_and_moves_the_window_for_an_edge_peak():
     st = SimpleNamespace(ds_floquet=FakeFloquetDataset())
     ev = _floquet._ea_eval('M1-S4', 'frequency')
     x = np.linspace(868.30, 868.40, 50)
-    good = fitter.gaussianfunc(x, 0.02, 1.0, 868.356, 0.006) + 0.02 * RNG.standard_normal(x.size)
+    good = gaussian(x, 0.02, 1.0, 868.356, 0.006) + 0.02 * RNG.standard_normal(x.size)
     out = ev(st, FakeEA(x, np.abs(good)), {})
     assert out.ok and abs(out.changes[0].new - 868.356) < 0.002 and not out.recentre
-    edge = fitter.gaussianfunc(x, 0.02, 1.0, 868.396, 0.006) + 0.02 * RNG.standard_normal(x.size)
+    edge = gaussian(x, 0.02, 1.0, 868.396, 0.006) + 0.02 * RNG.standard_normal(x.size)
     out = ev(st, FakeEA(x, np.abs(edge)), {})
     assert out.recentre or out.ok
     flat = np.abs(1 + 0.01 * RNG.standard_normal(x.size))
@@ -66,7 +67,7 @@ def test_ea_accepts_a_clean_peak_and_moves_the_window_for_an_edge_peak():
 def test_phase_fit_needs_a_small_error():
     st = SimpleNamespace(ds_floquet=FakeFloquetDataset())
     x = np.linspace(-1.6, 4.4, 51)
-    y = fitter.gaussianfunc(x, 0.02, 1.0, 1.9, 0.4) + 0.01 * RNG.standard_normal(x.size)
+    y = gaussian(x, 0.02, 1.0, 1.9, 0.4) + 0.01 * RNG.standard_normal(x.size)
     out = _floquet._stark_eval(4, 5, 'fine')(st, FakeEA(x, np.abs(y), xkey='xpts'), {})
     assert out.ok and abs(out.changes[0].new - 1.9) < 0.1
     out.changes[0].set(); assert abs(st.ds_floquet.get_phase_from('M1-S4', 'M1-S5') - 1.9) < 0.1

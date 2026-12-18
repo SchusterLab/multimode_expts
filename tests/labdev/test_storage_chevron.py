@@ -70,24 +70,26 @@ def test_chevron_eval_applies_freq_and_pi_and_moves_the_window():
 
 
 def test_swap_rabi_rejects_fast_oscillation_starting_low():
-    """0.40 mA M1-S6 cc75h: full-contrast oscillation at ~4 points per period, starting low; rabi() alone passed it."""
-    from fitting.fitting import decaysin
+    """0.40 mA M1-S6 cc75h: full-contrast oscillation at ~4 points per period, starting low; rabi() alone passed it.
+    The fit is the storage step's own (fitting.rabi.fit_length_rabi, start phase 0)."""
+    from fitting.models import decaysin
+    from fitting.rabi import fit_length_rabi
     x = 0.02 + 0.05 * np.arange(60)
     rng = np.random.default_rng(4)
-    def params(period, start_high):                  # the phase (+-90 deg) that starts the curve high or low
+    def trace(period, start_high):                   # the phase (+-90 deg) that starts the curve high or low
         for ph in (90.0, -90.0):
             p = [2.8, 1 / period, ph, 50.0, -2.5, x[0]]
             if (decaysin(x[:3], *p).mean() > -2.5) == start_high:
-                return p
-    low = params(0.246, False)
-    ok, info = chk.swap_rabi(x, decaysin(x, *low) + rng.normal(0, 0.1, x.size), low, 0.123)
-    assert not ok and ("photon-in-M1" in info["reason"] or "too fast" in info["reason"]), info
-    high = params(0.246, True)                                                        # starts high, still too fast
-    ok, info = chk.swap_rabi(x, decaysin(x, *high) + rng.normal(0, 0.1, x.size), high, 0.123)
-    assert not ok and "too fast" in info["reason"], info
-    slow = params(2.2, True)                                                          # a real swap passes
-    ok, info = chk.swap_rabi(x, decaysin(x, *slow) + rng.normal(0, 0.1, x.size), slow, 1.1)
+                return decaysin(x, *p) + rng.normal(0, 0.1, x.size)
+    for period, high in ((0.246, False), (0.246, True)):
+        y = trace(period, high)
+        ok, info = chk.swap_rabi(fit_length_rabi(x, y, start=dict(phase_deg=0)), y)
+        assert not ok and ("photon-in-M1" in info["reason"] or "too fast" in info["reason"]
+                           or "outside the scan" in info["reason"] or "signal-to-noise" in info["reason"]), info
+    y = trace(2.2, True)                                                              # a real swap passes
+    ok, info = chk.swap_rabi(fit_length_rabi(x, y, start=dict(phase_deg=0)), y)
     assert ok, info
+    assert info["pi"] == pytest.approx(1.1, rel=0.03)
 
 
 def test_ea_baseline_flags_no_swap_window():
@@ -174,9 +176,9 @@ class _FakeEA:
     def __init__(self, x, prod):
         self.data = dict(x_pts=x, prod_avgi=prod, avgi=np.tile(prod, (3, 1)), N_pts=np.arange(3))
 
-    def analyze(self, data, state_fin, periodic):
-        from fitting import fitting as fitter
-        data['fit_avgi'], _ = fitter.fitgaussian(data['x_pts'], data['prod_avgi'], periodic=False)
+    def analyze(self, data, state_fin, periodic, drop_spike=False):
+        from fitting.error_amplification import fit_error_amplification
+        self.estimate = fit_error_amplification(data['x_pts'], data['prod_avgi'], periodic=periodic, drop_spike=drop_spike)
 
 
 @pytest.mark.parametrize("plateau", [False, True])
