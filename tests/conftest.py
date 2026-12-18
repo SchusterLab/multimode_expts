@@ -164,3 +164,18 @@ def _mock_data_per_xdist_worker():
     station.MOCK_DATA_ROOT = default / worker
     yield
     station.MOCK_DATA_ROOT = default
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _jobs_db_per_xdist_worker(tmp_path_factory):
+    """Under pytest-xdist, one job database per worker. Without it, every worker opens the checkout's
+    job_server/jobs.db, and on a fresh file two workers race in `create_all` ("table config_versions already exists";
+    tests/test_acquire_golden.py errored at setup). A MULTIMODE_JOBS_DB set by the caller wins."""
+    from job_server.runtime_paths import JOBS_DB_VAR
+    worker = os.environ.get("PYTEST_XDIST_WORKER")
+    if not worker or os.environ.get(JOBS_DB_VAR):
+        yield
+        return
+    os.environ[JOBS_DB_VAR] = str(tmp_path_factory.mktemp("jobs_db") / "jobs.db")
+    yield
+    os.environ.pop(JOBS_DB_VAR, None)
