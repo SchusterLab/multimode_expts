@@ -48,7 +48,6 @@ def flat_top_cfg(cfg, tmp_path_factory):
     df.to_csv(d / "floquet_flat_top.csv", index=False)
     c = with_expt(cfg)
     c.device.storage._ds_floquet = FloquetStorageSwapDataset("floquet_flat_top.csv", d)
-    c._multiphoton = cfg._multiphoton
     return c
 
 
@@ -348,7 +347,6 @@ def test_gauss_rows(cfg, tmp_path):
     df.to_csv(tmp_path / "g.csv", index=False)
     c = with_expt(cfg)
     c.device.storage._ds_floquet = FloquetStorageSwapDataset("g.csv", tmp_path)
-    c._multiphoton = cfg._multiphoton
     p = build(Scramble, c, swap_stors=[1, 2], floquet_cycle=3, scramble_sync_cycles=1)
     pulses = floquet_pulses(p)
     assert [o.wave["phase"] for o in pulses] == v1_scramble(p)[0]
@@ -415,7 +413,6 @@ def short_pulse_cfg(cfg, tmp_path_factory):
     df.to_csv(d / "short.csv", index=False)
     c = with_expt(cfg)
     c.device.storage._ds_floquet = FloquetStorageSwapDataset("short.csv", d)
-    c._multiphoton = cfg._multiphoton
     return c
 
 
