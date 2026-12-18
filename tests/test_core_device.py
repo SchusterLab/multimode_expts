@@ -386,3 +386,87 @@ def test_real_branch_m1_pins():
     assert d.M1.freq == 4981.602672896113 and d.M1.revival_time == 1.5060905362953152
     assert d.M1.displace(1.0).gain == pytest.approx(1 / 40.13769317310058)
     assert len([o for o in d.prep_fock("M1", 3).ops if hasattr(o, "pulse")]) == 9
+
+
+# ---- storage modes and pairs (phase 3) ----------------------------------------------------------------------------------
+PAIR = {"swap.freq": 878.81, "swap.gain": 0.2956, "swap.pi": 1.682, "swap.hpi": 0.841,
+        "floquet.pi_frac": 40, "floquet.freq": 878.4, "floquet.gain": 0.12, "floquet.length": 0.06,
+        "floquet.ramp_sigma": 0.002, "floquet.waveform": "preload_flattop", "floquet.phase_from.M1-S5": 1.35,
+        "floquet.gauss_sigma": -1.0, "floquet.gauss_n_sigma": 4.0}
+
+
+@pytest.fixture
+def sdev():
+    v = values()
+    v[""]["storage.ramp_sigma"] = 0.005
+    v["M1-S4"] = dict(PAIR)
+    v["M1-S6"] = {**PAIR, "swap.freq": 1900.0, "swap.pi": -1.0, "floquet.waveform": "gauss", "floquet.gauss_sigma": 0.01,
+                  "floquet.phase_from.M1-S4": -0.4}
+    v["M1-S5"] = {**PAIR, "floquet.phase_from.M1-S4": -2.0}
+    v["S4"] = {"idling_freq": -1.84, "idling_phase.S4": -154.1, "idling_phase.S5": 7.68}
+    v["S5"] = {"idling_freq": -3.23, "idling_phase.S4": -1.6, "idling_phase.S5": -91.2}
+    return Device.from_values(v, MM_HW, strict=True)
+
+
+def test_swap_is_a_flat_top_on_the_flux_line(sdev):
+    p = sdev["M1-S4"].swap.pi()
+    assert p == Pulse("flux_low", 878.81, 0.2956, 1.682, Envelope("flat_top", sigma=0.005), name="M1-S4.swap.pi")
+    assert p.reads == ("M1-S4:swap.freq", "M1-S4:swap.gain", "M1-S4:swap.pi", ":storage.ramp_sigma")
+    h = sdev.pair(4).swap.hpi(phase=90, gain=Sweep(0.2, 0.3, 11))
+    assert (h.length, h.phase, h.gain, "M1-S4:swap.gain" in h.reads) == (0.841, 90, Sweep(0.2, 0.3, 11), False)
+    with pytest.raises(Missing):                                   # -1: v1's "not set"
+        sdev["M1-S6"].swap.pi()
+    assert sdev["M1-S6"].swap.hpi().line == "flux_high"            # 1900 MHz >= 1800 MHz
+    v = dict(sdev.values)
+    v["M1-S4"] = {**PAIR, "swap.ramp_sigma": 0.008}
+    own = Device.from_values({t: dict(kv) for t, kv in v.items()}, MM_HW).pair("S4").swap.pi()
+    assert own.envelope.sigma == 0.008 and ":storage.ramp_sigma" not in own.reads
+
+
+def test_floquet_pulse(sdev):
+    f = sdev["M1-S4"].floquet
+    p = f.pulse()
+    assert p == Pulse("flux_low", 878.4, 0.12, 0.06, Envelope("preload_flattop", sigma=0.002), name="M1-S4.floquet")
+    assert f.pi_frac == 40 and f.frame == "M1-S4" and f.phase_from("S5") == 1.35
+    assert f.pulse(frac=1 / 20).gain == pytest.approx(0.24)       # twice the angle: twice the gain
+    with pytest.raises(ValueError, match="full scale"):
+        f.pulse(frac=0.5)
+    g = sdev["M1-S6"].floquet.pulse()
+    assert g.envelope == Envelope("gauss", sigma=0.01) and g.length == pytest.approx(0.04)
+
+
+def test_frames_as_data(sdev):
+    fl = sdev.floquet_frames([4, "S5", "M1-S6"])
+    assert fl["frames"] == {"M1-S4": 0.0, "M1-S5": 0.0, "M1-S6": 0.0}
+    # a pulse on B shifts A by A's phase_from.B; no self term; a missing entry is 0
+    assert Device.from_values({"M1-S4": {}, "M1-S7": {}}, MM_HW).floquet_frames([4, 7])["couplings"]["M1-S7"] == \
+        {"M1-S4": 0.0}
+    assert fl["couplings"]["M1-S5"] == {"M1-S4": 1.35, "M1-S6": 1.35}
+    assert fl["couplings"]["M1-S4"] == {"M1-S5": -2.0, "M1-S6": -0.4}
+    st = sdev.storage_frames([4, 5])
+    assert st["frames"] == {"S4": -1.84, "S5": -3.23}
+    assert st["couplings"] == {"S4": {"S4": -154.1, "S5": -1.6}, "S5": {"S4": 7.68, "S5": -91.2}}
+    assert sdev["S4"].idling_phase("M1-S5") == 7.68 and sdev.storage(4).idling_freq == -1.84
+    assert sdev["M1-S4"].swap.frame == "S4"
+
+
+def test_prep_storage(sdev):
+    v = {t: dict(kv) for t, kv in sdev.values.items()}
+    v["M1"] = {"ladder.f0-g1.pi.freq": 1997.27, "ladder.f0-g1.pi.gain": 0.24, "ladder.f0-g1.pi.sigma": 0.005,
+               "ladder.f0-g1.pi.length": 0.52, "ladder.f0-g1.pi.shape": "flat_top"}
+    d = Device.from_values(v, MM_HW, strict=True)
+    tl = d.prep_storage("S4", "1")
+    plays = [o.pulse for o in tl.ops if hasattr(o, "pulse")]
+    assert [p.name for p in plays] == ["q.ge.pi", "q.ef.pi", "M1.f0-g1.pi", "M1-S4.swap.pi"]
+    assert [type(o).__name__ for o in tl.ops[:3]] == ["Delay", "Play", "Delay"] and tl.ops[0].t == 0.01
+    x = d.prep_storage(4, "-y")
+    assert x.ops[1].pulse.name == "q.ge.hpi" and x.ops[1].pulse.phase == 270.0
+    assert d.prep_storage(4, "0").ops == ()
+    with pytest.raises(ValueError):
+        d.prep_storage(4, "2")
+
+
+def test_getitem_dispatch(sdev):
+    assert sdev["q"].f_ge == 3563.0 and sdev["S4"].target == "S4" and sdev["M1-S4"].storage == "S4"
+    with pytest.raises(KeyError):
+        sdev["M1-D2"]

@@ -156,3 +156,85 @@ def test_measure_takes_the_core_readout_only():
         measure({"freq": 750.0})
     with pytest.raises(TypeError, match="Readout"):
         branch(object(), play(PI))
+
+
+# ---- frame coupling and hardware repeats (phase 3, storage) ------------------------------------------------------------
+FT = Envelope("preload_flattop", sigma=0.002)
+FA = Pulse("flux_low", 868.35, 0.12, 0.06, FT, name="A")
+FB = Pulse("flux_low", 1044.5, 0.13, 0.06, FT, name="B")
+
+
+def _phases(tl):
+    out = []
+    for s in lower(tl).steps:
+        out += [(i.pulse.name, i.pulse.phase) for i in getattr(s, "items", (s,)) if isinstance(i, LPlay)]
+    return out
+
+
+def test_a_pulse_in_one_frame_shifts_the_coupled_frames():
+    """A play in frame B adds 1.5 deg to frame A and -0.25 deg to itself; plays of A shift nothing. Worked by hand."""
+    tl = Timeline(play(FA, "A"), play(FB, "B"), play(FB, "B"), play(FA, "A"), play(FA.with_(phase=90.0), "A"),
+                  couplings={"B": {"A": 1.5, "B": -0.25}})
+    assert tl.frames == {"A": 0.0, "B": 0.0}                    # declared by the coupling
+    got = [(n, float(p)) for n, p in _phases(tl)]
+    assert got == [("A", 0.0), ("B", 0.0), ("B", -0.25), ("A", 3.0), ("A", 93.0)]
+    final = lower(tl).frames
+    assert float(final["A"]) == 3.0 and float(final["B"]) == -0.5
+
+
+def test_coupling_with_detuning_and_parallel_and_sweep():
+    """Delays still advance a frame at its detuning; pulses in parallel take the phases from before the step; a
+    swept coupling is affine on its axis (the Stark amplification scan)."""
+    tl = Timeline(play(FA, "A"), delay(1.0), parallel(play(FB, "B"), play(FB.with_(name="B2"), "B")), play(FA, "A"),
+                  frames={"A": 0.1}, couplings={"B": {"A": 2.0}})
+    got = [(n, float(p)) for n, p in _phases(tl)]
+    assert got == [("A", 0.0), ("B", 0.0), ("B2", 0.0), ("A", 36.0 + 4.0)]
+    sw = Timeline(play(FB, "B"), play(FB, "B"), play(FA, "A"), couplings={"B": {"A": Sweep(-3, 3, 7, "adv")}})
+    low = lower(sw)
+    a = [s.pulse for s in low.steps][-1]
+    assert low.axes == {"adv": 7}
+    assert [a.phase.at({"adv": k}, low.axes) for k in (0, 3, 6)] == [-6.0, 0.0, 6.0]
+
+
+def test_couplings_in_json_and_in_nested_timelines():
+    inner = Timeline(play(FB, "B"), couplings={"B": {"A": 1.0}})
+    tl = Timeline(inner, play(FA, "A"), repeat(3, play(FB, "B"), hw=True), couplings={"A": {"B": Sweep(0, 1, 2, "x")}})
+    assert tl.couplings == {"B": {"A": 1.0}, "A": {"B": Sweep(0, 1, 2, "x")}}
+    back = Timeline.from_json(tl.to_json())
+    assert back == tl and back.ops[-1].hw
+    with pytest.raises(ValueError, match="two values"):
+        Timeline(inner, Timeline(couplings={"B": {"A": 2.0}}))
+
+
+def test_a_conditional_pulse_may_not_shift_coupled_frames():
+    with pytest.raises(ValueError, match="measurement result"):
+        lower(Timeline(branch(RO, play(FB, "B")), couplings={"B": {"A": 1.0}}))
+
+
+def test_hardware_repeat_is_the_unrolled_train_with_affine_phases():
+    """A two-row Floquet train with coupling and a detuned frame: the hardware loop's pulse k has the phase of the
+    unrolled train's pulse k (each pass advances by the same amount), and the frames after the loop agree."""
+    body = [play(FA, "A"), delay(0.0225), play(FB, "B"), delay(0.0225)]
+    kw = dict(frames={"A": 0.05, "B": 0.0}, couplings={"A": {"B": -1.2}, "B": {"A": 2.2}})
+    head = [play(FA, "A")]                                    # frame A starts before the loop
+    un = lower(Timeline(*head, repeat(6, *body), play(FA, "A"), **kw))
+    hw = lower(Timeline(*head, repeat(6, *body, hw=True), play(FA, "A"), **kw))
+    loop = [s for s in hw.steps if type(s).__name__ == "LRepeat"][0]
+    assert hw.inner == {loop.axis: 6} and hw.axes == {}
+    unrolled = [s.pulse.phase.c for s in un.steps if isinstance(s, LPlay)]
+    looped = [unrolled[0]] + [s.pulse.phase.at({loop.axis: k}, hw.all_axes)
+                              for k in range(6) for s in loop.steps if isinstance(s, LPlay)] + \
+             [[s for s in hw.steps if isinstance(s, LPlay)][-1].pulse.phase.c]
+    assert looped == pytest.approx(unrolled, abs=1e-9)
+    assert {f: float(v) for f, v in hw.frames.items()} == pytest.approx({f: float(v) for f, v in un.frames.items()})
+
+
+def test_hardware_repeat_refusals():
+    with pytest.raises(TypeError, match="no readout"):
+        repeat(3, play(FA), measure(RO), hw=True)
+    with pytest.raises(ValueError, match="depends on a sweep"):          # the advance per pass is swept
+        lower(Timeline(play(FA, "A"), repeat(3, play(FB, "B"), hw=True), couplings={"B": {"A": Sweep(0, 1, 2)}}))
+    with pytest.raises(ValueError, match="same phase in every pass"):    # frame A starts inside the body
+        lower(Timeline(repeat(3, delay(1.0), play(FA, "A"), hw=True), frames={"A": 0.1}))
+    one = lower(Timeline(repeat(1, play(FA), hw=True)))                  # one pass: no loop
+    assert one.inner == {} and len(one.steps) == 1

@@ -194,7 +194,7 @@ SWAP_ROW = [
       "every row; no v1 column)", lo=0.0),
     K("swap.rate_poly_g", "MHz", f"beam-splitter rate vs gain, qubit in g: {POLY_NOTE} (v1 `bs_rate_coeffs_g`)",
       type="list"),
-    K("swap.rate_poly_e", "MHz", f"the same, qubit in e (v1 `bs_rate_coeffs_e`)", type="list"),
+    K("swap.rate_poly_e", "MHz", "the same, qubit in e (v1 `bs_rate_coeffs_e`)", type="list"),
     K("swap.freq_poly_g", "MHz", f"swap frequency vs gain, qubit in g: {POLY_NOTE} (v1 `freq_coeffs_g`)", type="list"),
     K("swap.freq_poly_e", "MHz", "the same, qubit in e (v1 `freq_coeffs_e`)", type="list"),
     K("swap.poly_range_g", "fs", "[min, max] gain (fraction) over which the polynomials were fitted, qubit in g (v1 "

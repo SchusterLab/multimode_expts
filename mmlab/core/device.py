@@ -12,6 +12,18 @@ validated values (`dev.get`).
     dev.M1.sideband(0).pi()                       # f0-g1 on the sideband line (flat_top)
     dev.M1.displace(0.5, phase=90)                # a displacement: |alpha| -> gain through M1:gain_to_alpha
     dev.prep_fock("M1", 2), dev.parity("M1")      # composites: Timelines (mmlab/core/timeline.py)
+    dev["M1-S4"].swap.pi(), .swap.hpi(phase=90)   # the M1-S4 swap (flat_top on a flux line)
+    dev["M1-S4"].floquet.pulse()                  # the calibrated Floquet pulse (a pi / pi_frac swap)
+    dev.prep_storage("S4", "+x")                  # a storage state, prepared through M1
+    dev.floquet_frames(["M1-S4", "M1-S5"])        # the Floquet phase matrix as frame coupling (timeline data)
+    dev.storage_frames([4, 5])                    # the storage idling frames and phases
+
+Storage frames (phase 3). Two families of frames, as v1 kept two ledgers (experiments/qsim/floquet_phase_frame.py):
+  * the Floquet frames, one per pair ("M1-S4"): a Floquet pulse on row B plays in frame B and shifts frame A by
+    M1-S<A>:floquet.phase_from.M1-S<B> (A != B: the pulse carries its own phase);
+  * the storage frames, one per storage ("S4"): detuning S<k>:idling_freq, and a swap on M1-S<j> (played in frame
+    "S<j>") shifts frame S<k> by S<k>:idling_phase.S<j> (the diagonal too).
+Both are dictionaries for `Timeline(frames=..., couplings=...)`; the compiler applies them (mmlab/core/timeline.py).
 
 The M1 frames are data here: the qubit frequency with n photons in M1 is the ladder rung g<n>-e<n> (or, where the rung
 is not calibrated, f_ge + n chi_ge: `dev.qubit_freq("ge", n=n)`), and M1's own n -> n+1 frequency is freq + n kerr
@@ -415,6 +427,181 @@ class Mode:
                      phase=phase, name=over.get("name", f"{self.target}.displace"), reads=tuple(dict.fromkeys(r.reads)))
 
 
+# ---- the storage modes and the M1-S<k> pairs ------------------------------------------------------------------------
+FLUX_HIGH_MHZ = 1800.0        # wiring rule: a flux pulse below this frequency goes on flux_low, else flux_high
+FLOQUET_SHAPES = {"preload_flattop": "preload_flattop", "flat_top": "flat_top", "gauss": "gauss", "gaussian": "gauss",
+                  "arb": "gauss"}
+
+
+def flux_line(freq) -> str:
+    """The flux line (wiring role) of a pulse at `freq` MHz (v1 prepulse_creator2.storage and qsim: < 1800 MHz on
+    flux_low). A Sweep goes by its start."""
+    f = freq.start if isinstance(freq, Sweep) else float(freq)
+    return "flux_low" if f < FLUX_HIGH_MHZ else "flux_high"
+
+
+def pair_name(stor) -> str:
+    """4, 'S4' or 'M1-S4' -> 'M1-S4'."""
+    if isinstance(stor, int):
+        return f"M1-S{stor}"
+    s = str(stor)
+    if re.fullmatch(r"S\d+", s):
+        return f"M1-{s}"
+    if re.fullmatch(r"M\d+-S\d+", s):
+        return s
+    raise ValueError(f"{stor!r} is not a storage (4, 'S4') or a pair ('M1-S4')")
+
+
+def stor_name(stor) -> str:
+    """4, 'S4' or 'M1-S4' -> 'S4'."""
+    return pair_name(stor).split("-")[1]
+
+
+@dataclass(frozen=True)
+class Swap:
+    """The M1-S<k> swap (beam splitter through the coupler): a flat_top on a flux line, plateau swap.pi (full swap)
+    or swap.hpi (half), gain swap.gain, ramps of swap.ramp_sigma (not set: "":storage.ramp_sigma, as v1)."""
+    target: str
+    values: Mapping[str, Any] = field(repr=False)
+    setup: Mapping[str, Any] = field(repr=False)
+
+    @property
+    def freq(self) -> float:
+        return _Reader(self.target, self.values).get("swap.freq")
+
+    @property
+    def gain(self) -> float:
+        return _Reader(self.target, self.values).get("swap.gain")
+
+    @property
+    def frame(self) -> str:
+        """The storage frame this swap plays in ("S4")."""
+        return stor_name(self.target)
+
+    def _pulse(self, which: str, phase: Value = 0.0, **over) -> Pulse:
+        bad = set(over) - set(_PULSE_FIELDS) - {"line"}
+        if bad:
+            raise TypeError(f"{self.target}.swap.{which}(): unknown override(s) {sorted(bad)}; fields: {_PULSE_FIELDS}")
+        r = _Reader(self.target, self.values)
+        rs = _Reader("", self.setup)
+        freq = over["freq"] if "freq" in over else r.get("swap.freq")
+        gain = over["gain"] if "gain" in over else r.get("swap.gain")
+        length = over["length"] if "length" in over else r.get(f"swap.{which}")
+        if "sigma" in over:
+            sigma = over["sigma"]
+        else:
+            sigma = r.get("swap.ramp_sigma", required=False)
+            if sigma is None:
+                sigma = rs.get("storage.ramp_sigma")
+        if isinstance(sigma, Sweep):
+            raise TypeError("sigma is a waveform property: it cannot be a hardware sweep (use ctx.sweep)")
+        shape = over.get("shape", "flat_top")
+        env = CONST if shape == "const" else Envelope(shape, sigma=float(sigma))
+        if not isinstance(length, Sweep) and float(length) <= 0 and "length" not in over:
+            raise NotCalibrated(f"{self.target}:swap.{which} is {length} (not calibrated)")
+        return Pulse(line=over.get("line", flux_line(freq)), freq=freq, gain=gain, length=length, envelope=env,
+                     phase=phase, name=over.get("name", f"{self.target}.swap.{which}"),
+                     reads=tuple(dict.fromkeys([*r.reads, *rs.reads])))
+
+    def pi(self, phase: Value = 0.0, **over) -> Pulse:
+        """The full swap (M1 photon <-> storage photon); overrides freq, gain, length, sigma, shape, line, name."""
+        return self._pulse("pi", phase=phase, **over)
+
+    def hpi(self, phase: Value = 0.0, **over) -> Pulse:
+        """The half swap (plateau swap.hpi)."""
+        return self._pulse("hpi", phase=phase, **over)
+
+
+@dataclass(frozen=True)
+class Floquet:
+    """The Floquet (Trotter) pulse of an M1-S<k> pair: a pi / pi_frac swap at floquet.freq and floquet.gain, the
+    envelope of floquet.waveform (preload_flattop: ramps of floquet.ramp_sigma, 6 sigma in all, plateau
+    floquet.length; gauss: floquet.gauss_sigma, gauss_n_sigma long; flat_top: ramps of floquet.ramp_sigma)."""
+    target: str
+    values: Mapping[str, Any] = field(repr=False)
+
+    def _get(self, key, required=True):
+        return _Reader(self.target, self.values).get(key, required=required)
+
+    pi_frac = property(lambda self: int(self._get("floquet.pi_frac")), doc="Floquet pulses per full swap")
+    freq = property(lambda self: self._get("floquet.freq"), doc="MHz")
+    gain = property(lambda self: self._get("floquet.gain"), doc="fraction of full scale")
+
+    @property
+    def frame(self) -> str:
+        """The Floquet frame this pulse plays in (the pair's name)."""
+        return self.target
+
+    def pulse(self, frac: float | None = None, phase: Value = 0.0, **over) -> Pulse:
+        """The calibrated pulse (a pi / pi_frac swap). frac: another swap fraction (of a full swap), made by scaling
+        the gain (the swap rate is linear in the gain; the resonance moves with the gain squared, so a frac far
+        from 1 / pi_frac needs its own frequency: pass freq=). Overrides freq, gain, length, sigma, line, name."""
+        bad = set(over) - {"freq", "gain", "length", "sigma", "line", "name"}
+        if bad:
+            raise TypeError(f"{self.target}.floquet.pulse(): unknown override(s) {sorted(bad)}")
+        r = _Reader(self.target, self.values)
+        freq = over["freq"] if "freq" in over else r.get("floquet.freq")
+        if "gain" in over:
+            gain = over["gain"]
+        else:
+            gain = r.get("floquet.gain")
+            if frac is not None:
+                gain = gain * float(frac) * int(r.get("floquet.pi_frac"))
+                if abs(gain) > 1.0:
+                    raise ValueError(f"{self.target}.floquet.pulse(frac={frac}): gain {gain:.4g} above full scale")
+        wf = FLOQUET_SHAPES.get(r.get("floquet.waveform", "flat_top"), "flat_top")
+        if wf == "gauss":
+            sigma = over.get("sigma", r.get("floquet.gauss_sigma"))
+            length = over.get("length", float(sigma) * r.get("floquet.gauss_n_sigma"))
+        else:
+            sigma = over.get("sigma", r.get("floquet.ramp_sigma"))
+            length = over["length"] if "length" in over else r.get("floquet.length")
+        return Pulse(line=over.get("line", flux_line(freq)), freq=freq, gain=gain, length=length,
+                     envelope=Envelope(wf, sigma=float(sigma)), phase=phase,
+                     name=over.get("name", f"{self.target}.floquet"), reads=tuple(dict.fromkeys(r.reads)))
+
+    def phase_from(self, row: str) -> float:
+        """deg: the phase this pair's frame takes from one Floquet pulse on `row` (the phase matrix)."""
+        return self._get(f"floquet.phase_from.{pair_name(row)}")
+
+
+@dataclass(frozen=True)
+class Pair:
+    """An M1-S<k> pair (a row of the v1 swap tables): its swap and its Floquet pulse."""
+    target: str
+    values: Mapping[str, Any] = field(repr=False)
+    setup: Mapping[str, Any] = field(repr=False)
+
+    @property
+    def swap(self) -> Swap:
+        return Swap(self.target, self.values, self.setup)
+
+    @property
+    def floquet(self) -> Floquet:
+        return Floquet(self.target, self.values)
+
+    @property
+    def storage(self) -> str:
+        return stor_name(self.target)
+
+
+@dataclass(frozen=True)
+class Storage:
+    """A storage mode S<k>: its frequency (optional), idling frame rate and idling phases."""
+    target: str
+    values: Mapping[str, Any] = field(repr=False)
+
+    def _get(self, key, required=True):
+        return _Reader(self.target, self.values).get(key, required=required)
+
+    freq = property(lambda self: self._get("freq"), doc="MHz (optional key)")
+    idling_freq = property(lambda self: self._get("idling_freq"), doc="MHz: the frame rate while idle")
+
+    def idling_phase(self, of) -> float:
+        """deg: the phase this storage takes from one swap on M1-<of> (of: 4, 'S4' or 'M1-S4')."""
+        return self._get(f"idling_phase.{stor_name(of)}")
+
+
 # ---- the device ----------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Device:
@@ -457,6 +644,48 @@ class Device:
     def M2(self) -> Mode:
         return self.mode("M2")
 
+    def pair(self, name) -> Pair:
+        """An M1-S<k> pair: 4, 'S4' or 'M1-S4'."""
+        p = pair_name(name)
+        return Pair(p, self.values.get(p, MappingProxyType({})), self.values.get("", MappingProxyType({})))
+
+    def storage(self, name) -> Storage:
+        """A storage mode: 4, 'S4' or 'M1-S4'."""
+        st = stor_name(name)
+        return Storage(st, self.values.get(st, MappingProxyType({})))
+
+    def __getitem__(self, name: str):
+        """dev["q"], dev["M1"], dev["S4"], dev["M1-S4"]."""
+        k = K.kind(name)
+        if k == "qubit":
+            return self.q
+        if k == "mode":
+            return self.mode(name)
+        if k == "storage":
+            return self.storage(name)
+        if k == "row" and re.fullmatch(r"M1-S\d+", name):
+            return self.pair(name)
+        raise KeyError(f"{name!r}: dev[...] takes q, M1, M2, S<k>, M1-S<k>")
+
+    # ---- the storage frames as data --------------------------------------------------------------------------------
+    def floquet_frames(self, rows) -> dict:
+        """The Floquet phase matrix of `rows` (4, 'S4' or 'M1-S4') as timeline frame coupling: {"frames": {row: 0},
+        "couplings": {B: {A: M1-S<A>:floquet.phase_from.M1-S<B>}}} for A != B (a missing entry is 0, as v1's
+        dataset read an empty cell). Use as Timeline(..., **dev.floquet_frames(rows))."""
+        names = [pair_name(r) for r in rows]
+        couplings = {b: {a: float(self.get(a, f"floquet.phase_from.{b}", 0.0) or 0.0) for a in names if a != b}
+                     for b in names}
+        return dict(frames={n: 0.0 for n in names}, couplings=couplings)
+
+    def storage_frames(self, stors) -> dict:
+        """The storage idling frames of `stors` as timeline data: {"frames": {S<k>: S<k>:idling_freq}, "couplings":
+        {S<j>: {S<k>: S<k>:idling_phase.S<j>}}} (a swap played in frame S<j> shifts every storage frame, the diagonal
+        too). Missing values are 0."""
+        names = [stor_name(s) for s in stors]
+        frames = {n: float(self.get(n, "idling_freq", 0.0) or 0.0) for n in names}
+        couplings = {j: {k: float(self.get(k, f"idling_phase.{j}", 0.0) or 0.0) for k in names} for j in names}
+        return dict(frames=frames, couplings=couplings)
+
     # ---- the M1 frames as data -------------------------------------------------------------------------------------
     def qubit_freq(self, leg: str = "ge", n: int = 0, mode: str = "M1") -> float:
         """The qubit's g-e (leg 'ge') or e-f ('ef') frequency with n photons in `mode`: the calibrated ladder rung,
@@ -498,6 +727,26 @@ class Device:
             phase2 = (second_phase + off) % 360
         keys = (f"{mode}:revival_time_fast", f"{mode}:revival_stark_shift") if fast else (f"{mode}:revival_time",)
         return Timeline(play(hp.hpi()), delay(wait), play(hp.hpi(phase=phase2)), name=f"parity_{mode}", keys=keys)
+
+    def prep_storage(self, stor, state: str = "1", mode: str = "M1", gap: float = TABLE_GAP) -> Timeline:
+        """A storage state from |g, 0, 0>, through M1 (v1 qsim init_fock and prep tables): the qubit pulse, e-f pi,
+        the f0-g1 sideband (M1:ladder.f0-g1.pi), then the M1-S<k> swap pi; each pulse with `gap` before and after
+        (v1 custom_pulse). state: "0" (nothing), "1" (ge pi), "+x"/"-x"/"+y"/"-y" (ge pi/2 at 0, 180, 90, 270 deg:
+        (|0> + e^(i phi)|1>) / sqrt(2) in the storage, up to the phases of the later pulses). The qubit ends in g."""
+        phases = {"+x": 0.0, "+": 0.0, "-x": 180.0, "-": 180.0, "+y": 90.0, "-y": 270.0}
+        if state == "0":
+            return Timeline(name=f"prep_storage_{stor_name(stor)}_0")
+        if state == "1":
+            first = self.q.ge.pi()
+        elif state in phases:
+            first = self.q.ge.hpi(phase=phases[state])
+        else:
+            raise ValueError(f"state must be '0', '1', '+x', '-x', '+y' or '-y', got {state!r}")
+        m = self.mode(mode)
+        ops = []
+        for p in (first, self.q.ef.pi(), m.sideband(0).pi(), self.pair(stor).swap.pi()):
+            ops += [delay(gap), play(p), delay(gap)]
+        return Timeline(*ops, name=f"prep_storage_{stor_name(stor)}_{state}")
 
     def get(self, target: str, key: str, default=None):
         return self.values.get(target, {}).get(key, default)
