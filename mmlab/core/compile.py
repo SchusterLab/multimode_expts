@@ -19,7 +19,12 @@ What it decides, in one place (each choice is in `report`):
     (EnvelopeMemoryError names the envelopes and pulses).
   * pulses: one declared pulse per distinct (line, shape, envelope, freq, gain, length, phase); a swept field is a
     QickParam on its axis.
-  * loops: one per sweep axis, in `timeline.lower` order, inside the repetitions.
+  * loops: one per sweep axis, in `timeline.lower` order, inside the repetitions. A hardware repeat
+    (`repeat(n, ..., hw=True)`) is a tProc loop inside the shot (open_loop / close_loop); its pulses with a phase
+    affine in the pass index are qick sweeps on that loop (qick steps the waveform memory at the end of each pass and
+    restores it after the loop).
+  * preload_flattop: one arb envelope per (line, plateau, sigma): a 6-sigma Gaussian split around a full-scale plateau,
+    as v1 add_preloaded_flat_top (mmlab/base.py _preload_flattop_env), played as style arb.
   * readout: the window is declared on the ADC role's readout channel; the tone is a const pulse on the readout line
     with the readout's phase; the readout config (demodulation frequency) is sent once at the start, or before every
     readout when the frequency is swept.
@@ -38,7 +43,9 @@ equivalence tests compare a port and a timeline with it, and the compile goldens
 """
 from __future__ import annotations
 
+import numpy as np
 from qick.asm_v2 import AveragerProgramV2, QickParam
+from qick.helpers import gauss as _qick_gauss
 
 from .timeline import (
     LBranch,
@@ -49,6 +56,7 @@ from .timeline import (
     LParallel,
     LPlay,
     LRaw,
+    LRepeat,
     Timeline,
     axis_values,
     lower,
@@ -137,8 +145,9 @@ class TimelineProgram(AveragerProgramV2):
     def _walk(self, steps):
         for s in steps:
             yield s
-            if isinstance(s, (LParallel, LBranch)):
-                yield from self._walk(s.ops if isinstance(s, LBranch) else s.items)
+            if isinstance(s, (LParallel, LBranch, LRepeat)):
+                yield from self._walk(s.items if isinstance(s, LParallel) else s.ops if isinstance(s, LBranch)
+                                      else s.steps)
 
     def _initialize(self, cfg):
         low = self.low
@@ -165,6 +174,7 @@ class TimelineProgram(AveragerProgramV2):
         self.report = dict(
             lines={line: ch for line, (ch, _) in self._lines.items()},
             loops=list(low.axes.items()),
+            hw_repeats=dict(low.inner),
             reads=list(low.reads),
             pulses=len(self._pulses),
             envelopes={ch: dict(used=int(self.envelopes[ch]["next_addr"]), maxlen=int(self.soccfg["gens"][ch]["maxlen"]),
@@ -217,7 +227,34 @@ class TimelineProgram(AveragerProgramV2):
         r = lr.readout
         return self._ro[(r.line, r.adc, _key(lr.freq), r.gain, r.length, r.phase, r.window_us)]
 
+    def _preload_env(self, ch: int, env, length: Lin, pname: str) -> str:
+        """v1 add_preloaded_flat_top: a 6-sigma Gaussian (qick's helper, in generator samples) split around a
+        full-scale plateau; one envelope per (generator, plateau, sigma)."""
+        if length.swept:
+            raise ValueError(f"pulse {pname!r}: a preload_flattop's plateau is part of its waveform; it cannot be swept")
+        key = ("pft", ch, round(env.sigma, 12), round(float(length), 12))
+        if key not in self._envs:
+            gen = self.soccfg["gens"][ch]
+            spc = int(gen["samps_per_clk"])
+            s_cyc = int(self.us2cycles(env.sigma, gen_ch=ch))
+            f_cyc = int(self.us2cycles(float(length), gen_ch=ch))
+            if s_cyc < 1:
+                raise ValueError(f"pulse {pname!r}: preload_flattop sigma {env.sigma} us is below one generator cycle")
+            maxv = self.soccfg.get_maxv(ch)
+            n_ramp, sig = 6 * s_cyc * spc, s_cyc * spc
+            ramp = _qick_gauss(mu=n_ramp / 2 - 0.5, si=sig, length=n_ramp, maxv=maxv)
+            idata = np.concatenate((ramp[: n_ramp // 2], np.full(f_cyc * spc, maxv), ramp[n_ramp // 2:]))
+            name = f"env{len(self._envs)}"
+            self.add_envelope(ch=ch, name=name, idata=idata, qdata=np.zeros_like(idata))
+            self._envs[key] = name
+            self._env_users[name] = []
+            self._check_memory(ch, name, pname)
+        self._env_users[self._envs[key]].append(pname)
+        return self._envs[key]
+
     def _envelope(self, ch: int, line: str, env, length: Lin, pname: str) -> str:
+        if env.kind == "preload_flattop":
+            return self._preload_env(ch, env, length, pname)
         if env.kind == "gauss":
             key = ("g", ch, round(env.sigma, 12), round(float(length), 12))
             sig, ln = float(env.sigma), float(length)
@@ -255,7 +292,7 @@ class TimelineProgram(AveragerProgramV2):
         common = dict(ch=ch, name=pname, freq=_qp(p.freq), phase=_qp(p.phase), gain=_qp(p.gain))
         if kind == "const":
             self.add_pulse(style="const", length=_qp(_gen_snap(p.length, ch, self.soccfg, self.low.axes)), **common)
-        elif kind == "gauss":
+        elif kind in ("gauss", "preload_flattop"):
             self.add_pulse(style="arb", envelope=self._envelope(ch, p.line, p.envelope, p.length, pname), **common)
         elif kind == "flat_top":
             self.add_pulse(style="flat_top", envelope=self._envelope(ch, p.line, p.envelope, p.length, pname),
@@ -325,6 +362,14 @@ class TimelineProgram(AveragerProgramV2):
                     for i in ((b,) if isinstance(b, LPlay) else b.items):
                         self._play(i)
                 self.label(label)
+            elif isinstance(s, LRepeat):
+                self.open_loop(int(s.n), s.axis)
+                self._pending = False
+                self._emit(s.steps)
+                self._sync()             # every pass ends with every line idle: the passes are alike
+                self.close_loop()
+                self._pending = False
+                continue
             elif isinstance(s, LRaw):
                 s.fn(self)
             else:
@@ -384,54 +429,78 @@ def _param(prog, pname: str, par: str):
 def schedule(prog, index: dict | None = None, roles: dict | None = None) -> list[dict]:
     """The pulses and readout triggers of one shot of a compiled AveragerProgramV2, in physical units, at loop
     indices `index` ({loop: k}, default all 0). Times are from the start of the shot body (after the last loop
-    opens). Pulses inside a feedback branch carry `cond` (the jump label). `roles` maps generator -> line name
-    (default: generator numbers as text)."""
+    opens). Pulses inside a feedback branch carry `cond` (the jump label). A loop inside the shot (a hardware repeat)
+    is unrolled: each pass at its own loop index. `roles` maps generator -> line name (default: generator numbers as
+    text)."""
     from qick.asm_v2 import CloseLoop, CondJump, Delay, Label, OpenLoop, Pulse, Trigger
     index = dict(index or {})
     loops = {k: int(v) for k, v in getattr(prog, "loop_dict", {}).items()}
     roles = roles or {}
-    out: list = []
-    t_ref = 0.0
-    recording = False
-    cond = None
-    for m in prog.macro_list:
+    macros = list(prog.macro_list)
+    n_shot_loops = len(getattr(prog, "loops", None) or [("reps",)])   # the repetitions and the sweep loops wrap the body
+    k, opened = 0, 0
+    while k < len(macros) and opened < n_shot_loops:
+        if isinstance(macros[k], OpenLoop):
+            opened += 1
+        k += 1
+    body, depth = [], 0
+    for m in macros[k:]:
         if isinstance(m, OpenLoop):
-            t_ref, recording, out = 0.0, True, []
-            continue
-        if isinstance(m, CloseLoop):
-            break
-        if not recording:
-            continue
-        if isinstance(m, Delay):
-            t = m.t_params.get("t")
-            if t is not None:
-                t_ref += _at(t.get_rounded() if isinstance(t, QickParam) else t, index, loops)
-        elif isinstance(m, Pulse):
-            t = m.t_params["t"]
-            tt = t_ref + _at(t.get_rounded() if isinstance(t, QickParam) else t, index, loops)
-            pd = prog.pulses[m.name]
-            style = pd.params.get("style") if hasattr(pd, "params") else None
-            row = dict(kind="pulse", line=roles.get(m.ch, str(m.ch)), ch=int(m.ch), t=tt, name=m.name, style=style,
-                       cond=cond)
-            for par in ("freq", "gain", "phase", "length"):
-                v = _param(prog, m.name, par)
-                if v is None and par == "length":           # an arb pulse: its envelope's length
-                    try:
-                        v = pd.get_length()
-                    except Exception:      # noqa: BLE001
-                        v = None
-                row[par] = None if v is None else _at(v, index, loops)
-            out.append(row)
-        elif isinstance(m, Trigger):
-            t = m.t_params["t"]
-            tt = t_ref + _at(t.get_rounded() if isinstance(t, QickParam) else t, index, loops)
-            out.append(dict(kind="trigger", ros=list(m.ros or []), t=tt, cond=cond))
-        elif isinstance(m, CondJump):
-            out.append(dict(kind="branch", t=t_ref, test=m.test, op=getattr(m, "op", None), arg1=m.arg1,
-                            threshold=getattr(m, "arg2", None), cond=None))
-            cond = m.label
-        elif isinstance(m, Label) and cond is not None and m.label == cond:
-            cond = None
+            depth += 1
+        elif isinstance(m, CloseLoop):
+            if depth == 0:
+                break
+            depth -= 1
+        body.append(m)
+    out: list = []
+    st = dict(t_ref=0.0, cond=None)
+
+    def t_of(m, idx):
+        t = m.t_params["t"]
+        return st["t_ref"] + _at(t.get_rounded() if isinstance(t, QickParam) else t, idx, loops)
+
+    def run(ms, idx):
+        j = 0
+        while j < len(ms):
+            m = ms[j]
+            if isinstance(m, OpenLoop):          # a loop inside the shot: find its end, play each pass
+                d, e = 0, j + 1
+                while not (isinstance(ms[e], CloseLoop) and d == 0):
+                    d += isinstance(ms[e], OpenLoop) - isinstance(ms[e], CloseLoop)
+                    e += 1
+                for p in range(int(m.n)):
+                    run(ms[j + 1:e], {**idx, m.name: p})
+                j = e + 1
+                continue
+            if isinstance(m, Delay):
+                t = m.t_params.get("t")
+                if t is not None:
+                    st["t_ref"] += _at(t.get_rounded() if isinstance(t, QickParam) else t, idx, loops)
+            elif isinstance(m, Pulse):
+                pd = prog.pulses[m.name]
+                style = pd.params.get("style") if hasattr(pd, "params") else None
+                row = dict(kind="pulse", line=roles.get(m.ch, str(m.ch)), ch=int(m.ch), t=t_of(m, idx), name=m.name,
+                           style=style, cond=st["cond"])
+                for par in ("freq", "gain", "phase", "length"):
+                    v = _param(prog, m.name, par)
+                    if v is None and par == "length":           # an arb pulse: its envelope's length
+                        try:
+                            v = pd.get_length()
+                        except Exception:      # noqa: BLE001
+                            v = None
+                    row[par] = None if v is None else _at(v, idx, loops)
+                out.append(row)
+            elif isinstance(m, Trigger):
+                out.append(dict(kind="trigger", ros=list(m.ros or []), t=t_of(m, idx), cond=st["cond"]))
+            elif isinstance(m, CondJump):
+                out.append(dict(kind="branch", t=st["t_ref"], test=m.test, op=getattr(m, "op", None), arg1=m.arg1,
+                                threshold=getattr(m, "arg2", None), cond=None))
+                st["cond"] = m.label
+            elif isinstance(m, Label) and st["cond"] is not None and m.label == st["cond"]:
+                st["cond"] = None
+            j += 1
+
+    run(body, index)
     return out
 
 

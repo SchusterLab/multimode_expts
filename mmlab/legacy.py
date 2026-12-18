@@ -86,6 +86,22 @@ class Elementwise:
         return [self.conv.back(x) for x in n]
 
 
+class Poly:
+    """A polynomial in np.polyval order (highest power first) in the v1 DAC gain -> the same polynomial in the gain
+    fraction: the coefficient of power p is multiplied by 32766**p (exact inverse per coefficient, as Linear)."""
+
+    def fwd(self, v):
+        n = len(v)
+        return [Linear(float(K.MAXV) ** (n - 1 - i), "mul").fwd(c) for i, c in enumerate(v)]
+
+    def back(self, v):
+        n = len(v)
+        return [Linear(float(K.MAXV) ** (n - 1 - i), "mul").back(c) for i, c in enumerate(v)]
+
+
+POLY = Poly()
+
+
 # ---- the hardware config tree --------------------------------------------------------------------------------------
 W = True                    # the v1 leaf is a one-element list (indexed by qubit)
 _QUBIT_PULSES = {"pi_ge": "pi", "hpi_ge": "hpi", "pi_ef": "pi_ef", "hpi_ef": "hpi_ef", "pi_ge_broadband": "pi_broadband",
@@ -268,7 +284,8 @@ def native_to_hardware(values: dict) -> dict:
     tree: dict = {}
     for target, kv in values.items():
         for key, value in kv.items():
-            if value is None or _is_dataset_key(target, key) or K.is_legacy(target, key) or key in _NATIVE_ONLY:
+            if value is None or _is_dataset_key(target, key) or K.is_legacy(target, key) or key in _NATIVE_ONLY or \
+                    (K.kind(target), key) in _NATIVE_ONLY_BY_KIND:
                 continue
             path, idx, v1 = key_to_v1(target, key, value)
             _put(tree, path, idx, v1)
@@ -279,6 +296,7 @@ def native_to_hardware(values: dict) -> dict:
 
 
 _NATIVE_ONLY = {"mmlab.schema", "active_reset.settle", "active_reset.margin", "active_reset.wait", "qubit.T2r", "qubit.T2e"}
+_NATIVE_ONLY_BY_KIND = {("storage", "freq")}      # (target kind, key): no v1 value (swap.ramp_sigma: a dataset key)
 
 
 def _holes(v) -> bool:
@@ -319,8 +337,9 @@ FLOQUET_ROWS = [f"M1-S{i}" for i in range(1, 8)]
 _STORAGE_COLS = {"freq (MHz)": ("swap.freq", None), "precision (MHz)": ("swap.precision", None),
                  "pi (mus)": ("swap.pi", None), "h_pi (mus)": ("swap.hpi", None),
                  "gain (DAC units)": ("swap.gain", GAIN), "dr_ac_stark_rate": ("swap.dr_ac_stark_rate", None)}
-_STORAGE_JSON = {c: f"swap.{c}" for c in ("bs_rate_coeffs_g", "bs_rate_coeffs_e", "freq_coeffs_g", "freq_coeffs_e",
-                                         "gain_range_g", "gain_range_e")}
+_STORAGE_JSON = {f"bs_rate_coeffs_{s}": (f"swap.rate_poly_{s}", POLY) for s in "ge"} | \
+    {f"freq_coeffs_{s}": (f"swap.freq_poly_{s}", POLY) for s in "ge"} | \
+    {f"gain_range_{s}": (f"swap.poly_range_{s}", Elementwise(GAIN)) for s in "ge"}
 _JOINT_PARITY = ("freq", "gain", "length", "wait")
 _FLOQUET_COLS = {"pi_frac": ("floquet.pi_frac", None), "freq (MHz)": ("floquet.freq", None),
                  "gain (DAC units)": ("floquet.gain", GAIN), "len (mus)": ("floquet.length", None),
@@ -354,7 +373,8 @@ def cell_to_native(dataset: str, row: str, column: str, value) -> list[tuple[str
             return [(row, k, _fwd(conv, value))]
         if column in _STORAGE_JSON:
             v = json.loads(value) if isinstance(value, str) else value
-            return [] if v == [] else [(row, _STORAGE_JSON[column], v)]
+            k, conv = _STORAGE_JSON[column]
+            return [] if v == [] else [(row, k, conv.fwd(v))]
         if column == "joint_parity":
             v = json.loads(value) if isinstance(value, str) else value
             if v == []:
@@ -411,9 +431,9 @@ def storage_text(values: dict) -> str:
         for k, (c, conv) in back.items():
             if k in kv:
                 cells[c] = _fmt(_back(conv, kv[k]))
-        for c, k in _STORAGE_JSON.items():
+        for c, (k, conv) in _STORAGE_JSON.items():
             if k in kv:
-                cells[c] = json.dumps(kv[k])
+                cells[c] = json.dumps(conv.back(kv[k]))
         if any(f"joint_parity.{n}" in kv for n in _JOINT_PARITY):
             jp = [kv.get(f"joint_parity.{n}") for n in _JOINT_PARITY]
             if any(x is None for x in jp):
@@ -506,7 +526,9 @@ def _plain(x):
 
 def to_v1(values: dict, wiring: dict | None) -> AttrDict:
     """Native values {target: {key: value}} -> the v1 cfg AttrDict the ports take (mmlab.config's shape): the hardware
-    tree, `hw.soc` = the setup's wiring (mm_hw), the swap datasets in memory."""
+    tree, `hw.soc` = the setup's wiring (mm_hw), the swap datasets in memory. Refuses (keys.StaleKeys) a configuration
+    with keys of an older native shape: run mmlab.migrate:storage_keys on it first."""
+    K.check_retired(values)
     tree = native_to_hardware(values)
     tree.setdefault("hw", {})["soc"] = copy.deepcopy(dict(wiring or {}))
     cfg = AttrDict(tree)

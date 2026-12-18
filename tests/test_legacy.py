@@ -210,7 +210,7 @@ def test_from_v1_changed_leaves_and_cells():
                  ("M2", "kerr", -0.005), ("", "coupler.current", 0.00015), ("M1-S4", "swap.gain", 9000 / 32766),
                  ("M1-S5", "floquet.phase_from.M1-S4", 1.5), ("M1-S2", "joint_parity.freq", 512.4),
                  ("M1-S2", "joint_parity.gain", 4000 / 32766), ("M1-S2", "joint_parity.length", 1.6),
-                 ("M1-S2", "joint_parity.wait", 3.3), ("M1-S3", "swap.freq_coeffs_g", None),
+                 ("M1-S2", "joint_parity.wait", 3.3), ("M1-S3", "swap.freq_poly_g", None),
                  *[("M1-S3", f"joint_parity.{n}", None) for n in ("freq", "gain", "length", "wait")]]
 
 
@@ -268,3 +268,36 @@ def test_back_on_non_integer_values():
         if not any(t / 430.08 == v / 430.08 for t in twins):
             assert b == v
     assert not math.isnan(legacy.GAIN.back(0.0))
+
+
+# ---- storage keys (phase 3) -----------------------------------------------------------------------------------------
+def test_swap_polynomials_are_in_the_gain_fraction():
+    """The v1 polynomial of the rate vs DAC gain, evaluated at a DAC gain, equals the native polynomial at the same
+    gain as a fraction (known truth on a made-up polynomial and real data: flux-0.15mA M1-S1), and the range is in
+    fractions."""
+    c = [2e-10, 3e-5, 0.004]
+    nat = legacy.POLY.fwd(c)
+    assert nat == pytest.approx([2e-10 * 32766 ** 2, 3e-5 * 32766, 0.004])
+    assert legacy.POLY.back(nat) == c
+    x, _ = CFGS["flux-0.15mA"]
+    n = legacy.native(x)["M1-S1"]
+    ds = x.device.storage._ds_storage
+    for s in "ge":
+        for dac in (3000, 5000, 9000):
+            assert np.polyval(n[f"swap.rate_poly_{s}"], dac / 32766) == pytest.approx(
+                ds.get_bs_rate_at_gain("M1-S1", dac, s), rel=1e-12)
+            assert np.polyval(n[f"swap.freq_poly_{s}"], dac / 32766) == pytest.approx(
+                ds.get_freq_at_gain("M1-S1", dac, s), rel=1e-12)
+        lo, hi = ds.get_gain_range("M1-S1", s)
+        assert n[f"swap.poly_range_{s}"] == [lo / 32766, hi / 32766]
+    assert not any(k.startswith(("swap.bs_rate", "swap.freq_coeffs", "swap.gain_range")) for k in n)
+
+
+def test_storage_freq_and_swap_ramp_sigma_are_native_only():
+    """S<k>:freq and M1-S<k>:swap.ramp_sigma have no v1 value: to_v1 leaves them out, the rest is unchanged."""
+    x, wiring = CFGS["flux-0.40mA"]
+    n = legacy.native(x)
+    more = {t: dict(kv) for t, kv in n.items()}
+    more["S4"]["freq"] = 5860.0
+    more["M1-S4"]["swap.ramp_sigma"] = 0.006
+    assert not legacy.mismatches(legacy.to_v1(n, wiring), legacy.to_v1(more, wiring))

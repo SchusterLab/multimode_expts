@@ -7,7 +7,7 @@ keys are (docs/labdev/rebuild.md decision 2, docs/labdev/keys.md):
   q        qubit   the transmon with its readout: qubit.*, readout.*, active_reset.*
   M1, M2   mode    manipulate modes: freq, chi, Kerr, displacement scale, the M1 photon ladder (ladder.*), and the row of
                    the swap dataset with the same name (swap.*: the f0-g1 sideband as v1 stores it)
-  S1..S7   mode    storage modes: idling_freq, idling_phase.S<k>
+  S1..S7   storage storage modes: freq, idling_freq, idling_phase.S<k>
   M1+M2    joint   the v1 multiphoton_joint tables (qubit and M2 pulses that depend on the photons in M1 and M2)
   M1-S1..  row     a row of the v1 swap datasets: swap.*, joint_parity.*, floquet.*. Any other row name of the
                    v1 datasets (M2-S1, M1-D2, M1-C, M1_ce, S1-S3, ...) is a row target too
@@ -19,7 +19,7 @@ qmeas spelling where the meaning is the same (`qubit.f_ge`, `qubit.pi_gain`, `qu
 `readout.gain`, `readout.length`, `readout.trig_offset`, `readout.threshold`), our own names for the rest.
 Experiment defaults (reps, spans) are not keys.
 
-Keys flagged `v1=True` are carried over in their v1 shape or v1 units (a list, a polynomial in DAC units, a value read
+Keys flagged `v1=True` are carried over in their v1 shape or v1 units (a list, a value read
 by nothing). They pass through losslessly so the ports keep working; each becomes native (or is deleted) when the
 phase that owns it is rebuilt (rebuild.md decision 7). `docs/labdev/keys.md` lists them.
 
@@ -42,6 +42,7 @@ Type = Literal["number", "str", "list"]
 MAXV = 32766      # v1 DAC full scale: v2 gain = DAC units / MAXV (mmlab/hw.py)
 LINES = ("qubit", "readout", "sideband", "manipulate_in", "storage_in", "flux_low", "flux_high")  # mm_hw roles
 SHAPES = ("gauss", "flat_top", "const")
+FLOQUET_WAVEFORMS = ("flat_top", "preload_flattop", "gauss", "gaussian", "arb")   # v1 FloquetStorageSwapDataset
 SCHEMA_NAME = "mmlab-native-1"     # value of "":mmlab.schema in a native configuration
 LEGACY_ROOTS = ("mm", "hw")        # "" keys of the v1 form (mm.*) and a stray hw.* key: never native, ignored
 
@@ -181,33 +182,41 @@ LADDER_FIELDS = [
     _shape("ladder.<transition>.<pi|hpi>.shape", "M1 photon ladder: envelope"),
 ]
 
+POLY_NOTE = ("polynomial in the gain fraction (np.polyval order: highest power first); the v1 column held it in DAC "
+             "units, coefficient of power p x 32766**p here")
 SWAP_ROW = [
     K("swap.freq", "MHz", "swap (sideband) frequency; v1 swap dataset `freq (MHz)`"),
     K("swap.precision", "MHz", "v1 swap dataset `precision (MHz)`"),
-    K("swap.pi", "us", "full-swap length; v1 `pi (mus)`"),
-    K("swap.hpi", "us", "half-swap length; v1 `h_pi (mus)`"),
+    K("swap.pi", "us", "full-swap length (the flat part of the flat_top; v1 rows use -1 for not set); v1 `pi (mus)`"),
+    K("swap.hpi", "us", "half-swap length (flat part); v1 `h_pi (mus)`"),
     _gain("swap.gain", "swap gain; v1 `gain (DAC units)`"),
-    K("swap.bs_rate_coeffs_g", "v1", "beam-splitter rate vs DAC gain, polynomial (np.polyval order), qubit in g",
-      type="list", v1=True),
-    K("swap.bs_rate_coeffs_e", "v1", "the same, qubit in e", type="list", v1=True),
-    K("swap.freq_coeffs_g", "v1", "swap frequency vs DAC gain, polynomial, qubit in g", type="list", v1=True),
-    K("swap.freq_coeffs_e", "v1", "the same, qubit in e", type="list", v1=True),
-    K("swap.gain_range_g", "v1", "[min, max] DAC gain of the polynomials, qubit in g", type="list", v1=True),
-    K("swap.gain_range_e", "v1", "the same, qubit in e", type="list", v1=True),
+    K("swap.ramp_sigma", "us", "ramp sigma of the swap's flat_top; not set: \"\":storage.ramp_sigma (what v1 used for "
+      "every row; no v1 column)", lo=0.0),
+    K("swap.rate_poly_g", "MHz", f"beam-splitter rate vs gain, qubit in g: {POLY_NOTE} (v1 `bs_rate_coeffs_g`)",
+      type="list"),
+    K("swap.rate_poly_e", "MHz", "the same, qubit in e (v1 `bs_rate_coeffs_e`)", type="list"),
+    K("swap.freq_poly_g", "MHz", f"swap frequency vs gain, qubit in g: {POLY_NOTE} (v1 `freq_coeffs_g`)", type="list"),
+    K("swap.freq_poly_e", "MHz", "the same, qubit in e (v1 `freq_coeffs_e`)", type="list"),
+    K("swap.poly_range_g", "fs", "[min, max] gain (fraction) over which the polynomials were fitted, qubit in g (v1 "
+      "`gain_range_g`, DAC units / 32766)", type="list"),
+    K("swap.poly_range_e", "fs", "the same, qubit in e (v1 `gain_range_e`)", type="list"),
     K("swap.dr_ac_stark_rate", "MHz", "dual-rail pair idle rotation rate"),
     K("swap.dr_jp_phase.<pair>", "deg", "dual-rail phase this pair takes when a joint parity is measured on <pair>"),
     K("joint_parity.freq", "MHz", "joint parity pulse: beam-splitter frequency"),
     _gain("joint_parity.gain", "joint parity pulse: gain"),
     K("joint_parity.length", "us", "joint parity pulse: length (2 x the swap pi)", lo=0.0),
     K("joint_parity.wait", "us", "joint parity pulse: wait after the pulse", lo=0.0),
-    K("floquet.pi_frac", "1", "Floquet: number of Floquet pulses per full swap"),
+    K("floquet.pi_frac", "1", "Floquet: number of Floquet pulses per full swap (the calibrated pulse is a pi/pi_frac "
+      "swap)", lo=1.0),
     K("floquet.freq", "MHz", "Floquet pulse frequency"),
     _gain("floquet.gain", "Floquet pulse gain"),
-    K("floquet.length", "us", "Floquet pulse length; v1 `len (mus)`", lo=0.0),
-    K("floquet.ramp_sigma", "us", "Floquet pulse ramp sigma", lo=0.0),
-    K("floquet.phase_from.<row>", "deg", "phase this mode takes from a Floquet pulse on <row> (the phase matrix)"),
+    K("floquet.length", "us", "Floquet pulse length (flat part); v1 `len (mus)`", lo=0.0),
+    K("floquet.ramp_sigma", "us", "Floquet pulse ramp sigma (preload_flattop rows; v1 flat_top rows used "
+      "\"\":manipulate.ramp_sigma)", lo=0.0),
+    K("floquet.phase_from.<row>", "deg", "phase this mode takes from a Floquet pulse on <row> (the phase matrix; the "
+      "device model applies it as frame coupling)"),
     K("floquet.gauss_n_sigma", "1", "Floquet gauss waveform: length in sigmas"),
-    K("floquet.waveform", "", "Floquet waveform kind (v1 `waveform`: flat_top, preload_flattop, gauss, ...)", type="str"),
+    K("floquet.waveform", "", "Floquet waveform kind (v1 `waveform`)", type="str", choices=FLOQUET_WAVEFORMS),
     K("floquet.gauss_sigma", "us", "Floquet gauss waveform: sigma (-1: not used)"),
 ]
 
@@ -232,8 +241,11 @@ MODE = [
 ]
 
 STORAGE = [
-    K("idling_freq", "MHz", "v1 device.storage.idling_freq"),
-    K("idling_phase.<mode>", "deg", "v1 device.storage.idling_phase[this][<mode>]"),
+    K("freq", "MHz", "storage mode frequency (no v1 value; the swap M1-S<k> is at |freq - M1:freq|)"),
+    K("idling_freq", "MHz", "frame rate of this storage while it idles (v1 device.storage.idling_freq): its phase "
+      "advances by 360 x idling_freq x t"),
+    K("idling_phase.<mode>", "deg", "phase this storage takes from one swap on M1-<mode> (v1 "
+      "device.storage.idling_phase[this][<mode>]; the diagonal: from its own swap)"),
 ]
 
 JOINT = [
@@ -303,8 +315,30 @@ def is_legacy(target: str, key: str) -> bool:
     return target == "" and key.split(".")[0] in LEGACY_ROOTS
 
 
+# Keys renamed after the first native migration (their old value is in other units): a configuration that still holds
+# one is refused, so a job never reads it silently. mmlab.migrate:storage_keys moves them.
+RETIRED = {f"swap.bs_rate_coeffs_{s}": f"swap.rate_poly_{s}" for s in "ge"} | \
+    {f"swap.freq_coeffs_{s}": f"swap.freq_poly_{s}" for s in "ge"} | \
+    {f"swap.gain_range_{s}": f"swap.poly_range_{s}" for s in "ge"}
+
+
+class StaleKeys(ValueError):
+    """The configuration holds keys of an older native key shape (RETIRED)."""
+
+
+def check_retired(values: dict) -> None:
+    """StaleKeys if any target holds a RETIRED key with a value."""
+    bad = sorted(f"{t}:{k}" for t, kv in values.items() if not str(t).startswith("@")
+                 for k, v in (kv or {}).items() if k in RETIRED and v is not None)
+    if bad:
+        raise StaleKeys(f"this configuration holds keys of an older shape ({', '.join(bad[:4])}"
+                        f"{' ...' if len(bad) > 4 else ''}): run the job mmlab.migrate:storage_keys on it first")
+
+
 def validate(values: dict) -> tuple[dict, list[str]]:
-    """-> (values without legacy keys and without None, [unknown 'target:key']). Raises ValueError on a bad value."""
+    """-> (values without legacy keys and without None, [unknown 'target:key']). Raises ValueError on a bad value and
+    StaleKeys on a key of an older shape (RETIRED)."""
+    check_retired(values)
     out, unknown = {}, []
     for target, kv in values.items():
         if target.startswith("@"):

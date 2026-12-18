@@ -95,3 +95,63 @@ def test_refuses_when_the_ports_would_see_a_change(monkeypatch):
     with pytest.raises(migrate.MigrationRefused, match="device.qubit.f_ge"):
         migrate.native(ctx)
     assert ctx.params == []
+
+
+# ---- native -> native: the storage key shapes (phase 3) ---------------------------------------------------------------
+def _old_native(name="flux-0.15mA"):
+    """A native document as mmlab.migrate:native wrote it before 2026-12-18: the polynomials under their v1 names, in
+    DAC units."""
+    fx = json.loads((DATA / f"bf5-{name}.json").read_text())
+    new = legacy.values_from_mm(migrate._nest(fx["values"][""])["mm"])
+    old = {t: dict(kv) for t, kv in new.items()}
+    for oldk, (newk, conv) in migrate.RENAMED.items():
+        for t, kv in old.items():
+            if newk in kv:
+                kv[oldk] = conv.back(kv.pop(newk))
+    return new, old, fx["mm_hw"]
+
+
+def test_upgrade_plan_moves_the_old_polynomial_keys_exactly():
+    new, old, _ = _old_native()
+    p = migrate.upgrade_plan(old)
+    assert p["writes"] and len(p["writes"]) == len(p["retire"]) == 6
+    up = {t: dict(kv) for t, kv in old.items()}
+    for t, k in p["retire"]:
+        up[t].pop(k)
+    for t, k, v in p["writes"]:
+        up[t][k] = v
+    assert up == new
+    assert migrate.upgrade_plan(new)["writes"] == []                 # nothing to do on the current shapes
+    both = {t: dict(kv) for t, kv in old.items()}
+    both["M1-S1"]["swap.rate_poly_g"] = [1.0]
+    with pytest.raises(migrate.MigrationRefused):
+        migrate.upgrade_plan(both)
+
+
+def test_storage_keys_job_on_a_fake_ctx():
+    new, old, mm_hw = _old_native()
+    ctx = Ctx(old, mm_hw)
+    r = migrate.storage_keys(ctx, dry_run=True)
+    assert r["renamed"] == 6 and ctx.params == []
+    r = migrate.storage_keys(ctx)
+    assert r["renamed"] == 6
+    doc = {t: {k: v for k, v in kv.items() if v is not None} for t, kv in ctx.doc.items()}
+    assert doc == new
+    assert Device.from_values(doc, mm_hw).unknown == ()
+
+
+def test_a_job_on_a_branch_with_the_old_key_names_is_refused_at_start():
+    """New code on a native branch written before the rename: Device.from_values (every timeline job and node) and
+    legacy.to_v1 (every port job through LabdevStation) refuse with the migration to run; after it, both work."""
+    from mmlab.core.keys import StaleKeys
+    new, old, mm_hw = _old_native()
+    with pytest.raises(StaleKeys, match="mmlab.migrate:storage_keys"):
+        Device.from_values(old, mm_hw)
+    with pytest.raises(StaleKeys, match="mmlab.migrate:storage_keys"):
+        legacy.to_v1(old, mm_hw)
+    ctx = Ctx(old, mm_hw)
+    with pytest.raises(StaleKeys):
+        Device.from_ctx(ctx)
+    migrate.storage_keys(ctx)
+    assert Device.from_ctx(ctx).unknown == ()
+    assert legacy.mismatches(legacy.to_v1(new, mm_hw), legacy.to_v1(values_of(ctx.device()), mm_hw)) == []

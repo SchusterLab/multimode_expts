@@ -48,6 +48,8 @@ The M1 keys (phase 2, 2026-12-17): the ladder, chi, Kerr, parity timing and disp
 
 `Device.from_values` checks every value against the schema (a bad value is an error; an unknown key is listed in `dev.unknown`, or refused with `strict=True`). A factory records the keys it read; an overridden field is not read and not recorded. `line` is a wiring role (`mm_hw`: qubit, readout, sideband, manipulate_in, storage_in, flux_low, flux_high), never a generator number.
 
+The storage keys (phase 3, 2026-12-18). The pair targets `M1-S<k>` hold the swap (`swap.freq`, `swap.gain`, `swap.pi`, `swap.hpi`; `swap.ramp_sigma` is new and optional: not set, the swap ramps use `"":storage.ramp_sigma` as v1 did for every row) and the Floquet pulse (`floquet.*`, with the phase matrix `floquet.phase_from.<row>`). The storage targets `S<k>` hold `idling_freq`, `idling_phase.S<j>` and the new optional `freq`. The swap-table polynomials were v1 pass-through in DAC units; they are now native, in the gain fraction, under new names (`swap.rate_poly_<g|e>`, `swap.freq_poly_<g|e>`, `swap.poly_range_<g|e>`). A branch that was made native before this change holds the old names: `mmlab.migrate:storage_keys` moves them (run it only on a `rebuild-storage-*` branch). `Device.from_values` lists the old names in `dev.unknown` until then; only a v1 QEC notebook reads them. How the device model uses the storage keys: `docs/labdev/sequencer.md`, "Storage".
+
 ## The ports: `mmlab/legacy.py`
 
 The ports still take the v1 cfg. `LabdevStation.from_ctx` sees `mmlab.schema` and builds that cfg with `legacy.to_v1(values, mm_hw)`: the same tree `mmlab/config.py` builds from `mm.*`, with the two swap datasets held in memory (no CSV file). After a port or an autocal step, `LabdevStation.calibration_writes` compares the calibration before and after (`legacy.native`) and writes the native keys that changed. On a configuration in the v1 form both work as before.
@@ -71,7 +73,7 @@ The map, v1 to native (all of it is in `mmlab/legacy.py`, as tables):
 | `aliases.soc`, `data_management.*`, `device.multiphoton_config.file` | `"":v1.*` (v1 pass-through) |
 | `hw.soc.*` | not a value: the wiring is the setup's `mm_hw` |
 | swap table row `R`, column `freq (MHz)`, `precision (MHz)`, `pi (mus)`, `h_pi (mus)`, `gain (DAC units)`, `dr_ac_stark_rate` | `R:swap.{freq, precision, pi, hpi, gain, dr_ac_stark_rate}` |
-| swap table `bs_rate_coeffs_*`, `freq_coeffs_*`, `gain_range_*` (JSON) | `R:swap.<column>` lists (v1 pass-through: polynomials in DAC units) |
+| swap table `bs_rate_coeffs_<s>`, `freq_coeffs_<s>`, `gain_range_<s>` (JSON; s = g, e) | `R:swap.rate_poly_<s>`, `R:swap.freq_poly_<s>` (polynomials in the gain fraction: coefficient of power p x 32766**p), `R:swap.poly_range_<s>` (fractions) |
 | swap table `joint_parity` `[freq, gain, length, wait]` | `R:joint_parity.{freq, gain, length, wait}` |
 | swap table `dr_jp_phase` `{pair: deg}` | `R:swap.dr_jp_phase.<pair>` |
 | Floquet table row `R`: `pi_frac`, `freq (MHz)`, `gain (DAC units)`, `len (mus)`, `ramp_sigma (mus)`, `phase_from_<R2> (deg)`, `gauss_n_sigma`, `waveform`, `gauss_sigma (mus)` | `R:floquet.{pi_frac, freq, gain, length, ramp_sigma, phase_from.<R2>, gauss_n_sigma, waveform, gauss_sigma}` |
@@ -192,8 +194,9 @@ The job converts, checks that the ports would get exactly the same cfg (it refus
 
 | key | unit | type | notes |
 |---|---|---|---|
-| `idling_freq` | MHz | number | v1 device.storage.idling_freq |
-| `idling_phase.<mode>` | deg | number | v1 device.storage.idling_phase[this][<mode>] |
+| `freq` | MHz | number | storage mode frequency (no v1 value; the swap M1-S<k> is at |freq - M1:freq|) |
+| `idling_freq` | MHz | number | frame rate of this storage while it idles (v1 device.storage.idling_freq): its phase advances by 360 x idling_freq x t |
+| `idling_phase.<mode>` | deg | number | phase this storage takes from one swap on M1-<mode> (v1 device.storage.idling_phase[this][<mode>]; the diagonal: from its own swap) |
 
 ### `M1+M2` (joint M1/M2 tables)
 
@@ -211,29 +214,30 @@ The job converts, checks that the ports would get exactly the same cfg (it refus
 |---|---|---|---|
 | `swap.freq` | MHz | number | swap (sideband) frequency; v1 swap dataset `freq (MHz)` |
 | `swap.precision` | MHz | number | v1 swap dataset `precision (MHz)` |
-| `swap.pi` | us | number | full-swap length; v1 `pi (mus)` |
-| `swap.hpi` | us | number | half-swap length; v1 `h_pi (mus)` |
+| `swap.pi` | us | number | full-swap length (the flat part of the flat_top; v1 rows use -1 for not set); v1 `pi (mus)` |
+| `swap.hpi` | us | number | half-swap length (flat part); v1 `h_pi (mus)` |
 | `swap.gain` | fs | number | swap gain; v1 `gain (DAC units)`; range [-1.0, 1.0] |
-| `swap.bs_rate_coeffs_g` | v1 | list | beam-splitter rate vs DAC gain, polynomial (np.polyval order), qubit in g; **v1 pass-through** |
-| `swap.bs_rate_coeffs_e` | v1 | list | the same, qubit in e; **v1 pass-through** |
-| `swap.freq_coeffs_g` | v1 | list | swap frequency vs DAC gain, polynomial, qubit in g; **v1 pass-through** |
-| `swap.freq_coeffs_e` | v1 | list | the same, qubit in e; **v1 pass-through** |
-| `swap.gain_range_g` | v1 | list | [min, max] DAC gain of the polynomials, qubit in g; **v1 pass-through** |
-| `swap.gain_range_e` | v1 | list | the same, qubit in e; **v1 pass-through** |
+| `swap.ramp_sigma` | us | number | ramp sigma of the swap's flat_top; not set: "":storage.ramp_sigma (what v1 used for every row; no v1 column); range [0.0, ] |
+| `swap.rate_poly_g` | MHz | list | beam-splitter rate vs gain, qubit in g: polynomial in the gain fraction (np.polyval order: highest power first); the v1 column held it in DAC units, coefficient of power p x 32766**p here (v1 `bs_rate_coeffs_g`) |
+| `swap.rate_poly_e` | MHz | list | the same, qubit in e (v1 `bs_rate_coeffs_e`) |
+| `swap.freq_poly_g` | MHz | list | swap frequency vs gain, qubit in g: polynomial in the gain fraction (np.polyval order: highest power first); the v1 column held it in DAC units, coefficient of power p x 32766**p here (v1 `freq_coeffs_g`) |
+| `swap.freq_poly_e` | MHz | list | the same, qubit in e (v1 `freq_coeffs_e`) |
+| `swap.poly_range_g` | fs | list | [min, max] gain (fraction) over which the polynomials were fitted, qubit in g (v1 `gain_range_g`, DAC units / 32766) |
+| `swap.poly_range_e` | fs | list | the same, qubit in e (v1 `gain_range_e`) |
 | `swap.dr_ac_stark_rate` | MHz | number | dual-rail pair idle rotation rate |
 | `swap.dr_jp_phase.<pair>` | deg | number | dual-rail phase this pair takes when a joint parity is measured on <pair> |
 | `joint_parity.freq` | MHz | number | joint parity pulse: beam-splitter frequency |
 | `joint_parity.gain` | fs | number | joint parity pulse: gain; range [-1.0, 1.0] |
 | `joint_parity.length` | us | number | joint parity pulse: length (2 x the swap pi); range [0.0, ] |
 | `joint_parity.wait` | us | number | joint parity pulse: wait after the pulse; range [0.0, ] |
-| `floquet.pi_frac` | 1 | number | Floquet: number of Floquet pulses per full swap |
+| `floquet.pi_frac` | 1 | number | Floquet: number of Floquet pulses per full swap (the calibrated pulse is a pi/pi_frac swap); range [1.0, ] |
 | `floquet.freq` | MHz | number | Floquet pulse frequency |
 | `floquet.gain` | fs | number | Floquet pulse gain; range [-1.0, 1.0] |
-| `floquet.length` | us | number | Floquet pulse length; v1 `len (mus)`; range [0.0, ] |
-| `floquet.ramp_sigma` | us | number | Floquet pulse ramp sigma; range [0.0, ] |
-| `floquet.phase_from.<row>` | deg | number | phase this mode takes from a Floquet pulse on <row> (the phase matrix) |
+| `floquet.length` | us | number | Floquet pulse length (flat part); v1 `len (mus)`; range [0.0, ] |
+| `floquet.ramp_sigma` | us | number | Floquet pulse ramp sigma (preload_flattop rows; v1 flat_top rows used "":manipulate.ramp_sigma); range [0.0, ] |
+| `floquet.phase_from.<row>` | deg | number | phase this mode takes from a Floquet pulse on <row> (the phase matrix; the device model applies it as frame coupling) |
 | `floquet.gauss_n_sigma` | 1 | number | Floquet gauss waveform: length in sigmas |
-| `floquet.waveform` | - | str | Floquet waveform kind (v1 `waveform`: flat_top, preload_flattop, gauss, ...) |
+| `floquet.waveform` | - | str | Floquet waveform kind (v1 `waveform`); one of flat_top, preload_flattop, gauss, gaussian, arb |
 | `floquet.gauss_sigma` | us | number | Floquet gauss waveform: sigma (-1: not used) |
 
 ### `""` (the whole setup)
