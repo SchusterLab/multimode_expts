@@ -14,6 +14,8 @@ from fitting.fit_display_classes import (
 )
 from experiments.MM_base import *
 from experiments.cavity_kerr_analysis import CavityKerrRamseyAnalysis
+from experiments.trust import TrustRule
+from fitting.contract import result_scalars
 from experiments.MM_dual_rail_base import MM_dual_rail_base
 from fitting.fit_display import *
 
@@ -364,7 +366,7 @@ class CavityRamseyProgram(MMRAveragerProgram):
         # self.sync_all(self.us2cycles(0.01))
 
 
-class CavityRamseyExperiment(Experiment):
+class CavityRamseyExperiment(TrustRule, Experiment):
     """
     Ramsey experiment
     Experimental Config:
@@ -427,28 +429,26 @@ class CavityRamseyExperiment(Experiment):
         
         return data
 
-    def analyze(self, data=None, fit=True, fitparams = None, **kwargs):
+    def analyze(self, data=None, fit=True, fitparams=None, **kwargs):
+        """fitting.ramsey.assess_ramsey per channel (RamseyFitting; ``self.estimates``). The I channel is the trust
+        rule (labdev ok) and its f_adjust the correction of the mode frequency (autocal manipulate.cavity_ramsey).
+        fitparams: start values {amp, freq, phase_deg, decay, offset}."""
         if data is None:
             data = self.data
-
-        if fit:
-            cavity_ramsey_analysis = RamseyFitting(
-                data, config=self.cfg,
-            )
-
-            cavity_ramsey_analysis.analyze(start=fitparams)
-
-        return cavity_ramsey_analysis.data
-
+        if not fit:
+            self.trust_result = None
+            return data
+        analysis = RamseyFitting(data, config=self.cfg)
+        analysis.analyze(start=fitparams)
+        self.estimates = analysis.estimates
+        self.trust_result = analysis.estimates['avgi']
+        analysis.data.update(result_scalars(self.trust_result, 'ramsey_'))
+        return analysis.data
 
     def display(self, data=None, fit=True, **kwargs):
         if data is None:
-            data=self.data
-
-        cavity_ramsey_analysis = RamseyFitting(
-            data, config=self.cfg,
-        )
-        cavity_ramsey_analysis.display()
+            data = self.data
+        RamseyFitting(data, config=self.cfg).display(fit=fit, estimates=getattr(self, 'estimates', None))
 
 
     def save_data(self, data=None):

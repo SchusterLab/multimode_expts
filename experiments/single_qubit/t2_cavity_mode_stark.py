@@ -368,6 +368,7 @@ class CavityModeStarkExperiment(Experiment):
         if fit:
             analysis = RamseyFitting(data, config=self._fitting_cfg())
             analysis.analyze(start=fitparams)
+            self.estimates = analysis.estimates          # fitting.ramsey named results per channel
             return analysis.data
         return data
 
@@ -375,7 +376,7 @@ class CavityModeStarkExperiment(Experiment):
         if data is None:
             data = self.data
         analysis = RamseyFitting(data, config=self._fitting_cfg())
-        analysis.display()
+        analysis.display(fit=fit, estimates=getattr(self, 'estimates', None))
 
     def save_data(self, data=None):
         if data is None:

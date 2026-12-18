@@ -10,7 +10,7 @@ import numpy as np
 from scipy.fft import rfft, rfftfreq
 
 import fitting.fitting as fitter
-from fitting.decaysin_analysis import plot_envelope_overlay
+from fitting.contract import curve
 from fitting.oscillation import positional
 from fitting.rabi import assess_amplitude_rabi
 from fitting.ramsey import assess_ramsey
@@ -552,47 +552,41 @@ class RamseyFitting(GeneralFitting):
         }
         return data
 
-    def _draw_ramsey_overlay(self, data, channel, label_axis, f_pi_test,
-                              print_drive_line):
-        """Draw the winning-envelope curve + envelopes and print fit summary."""
-        p = data.get(f'fit_{channel}')
-        if not isinstance(p, (list, np.ndarray)):
+    def _draw_ramsey_overlay(self, data, r, label_axis, f_pi_test, print_drive_line):
+        """Draw the fitted curve of the named result r (``fitting.contract.curve``) with its envelope, and print the
+        fit summary."""
+        if not r or not np.all(np.isfinite([r.get('freq', np.nan), r.get('decay', np.nan)])):
+            print(f'Fit failed ({label_axis}): {r.get("reason", "no fit") if r else "no fit"}')
             return
-        envelope = data.get(f'fit_envelope_{channel}', 'exp')
-        pCov = data[f'fit_err_{channel}']
-        x = np.asarray(data['xpts'][:-1], dtype=float)
-        t2_label = '$T_2^*$ (Gauss)' if envelope == 'gauss' else '$T_2$ (Exp)'
-
-        ssr_exp = data.get(f'fit_ssr_{channel}_exp', np.nan)
-        ssr_gau = data.get(f'fit_ssr_{channel}_gauss', np.nan)
-        try:
-            captionStr = (f'{t2_label} fit [us]: {p[3]:.3} $\\pm$ '
-                          f'{np.sqrt(pCov[3][3]):.3}')
-        except Exception:
-            print('Fit Failed ; aborting')
-            captionStr = None
-
-        plot_envelope_overlay(x, p, envelope=envelope, label=captionStr)
+        t = np.asarray(data['xpts'], dtype=float)
+        tt = np.linspace(t.min(), t.max(), 1000)
+        gauss = r['envelope'] == 'gauss'
+        t2_label = '$T_2^*$ (Gauss)' if gauss else '$T_2$ (Exp)'
+        env = np.exp(-(((tt - r['x0']) / r['decay']) ** 2 if gauss else (tt - r['x0']) / r['decay']))
+        plt.plot(tt, curve(r, tt), label=f"{t2_label} fit [us]: {r['decay']:.3} $\\pm$ {r['decay_err']:.3}")
+        for sgn in (1, -1):
+            plt.plot(tt, r['offset'] + sgn * r['amp'] * env, color='0.2', linestyle='--')
         plt.legend()
-
         if print_drive_line:
             print(f'Current pi pulse frequency: {f_pi_test}')
-        print(f'Envelope chosen ({label_axis}): {envelope}  '
-              f'(SSR exp={ssr_exp:.4g}, gauss={ssr_gau:.4g})')
-        print(f'Fit frequency from {label_axis} [MHz]: {p[1]} +/- '
-              f'{np.sqrt(pCov[1][1])}')
-        if p[1] > 2 * self.cfg.expt.ramsey_freq:
+        print(f"Envelope chosen ({label_axis}): {r['envelope']}  (SSR exp={r['ssr_exp']:.4g}, gauss={r['ssr_gauss']:.4g})")
+        print(f"Fit frequency from {label_axis} [MHz]: {r['freq']} +/- {r['freq_err']}")
+        if r['freq'] > 2 * self.cfg.expt.ramsey_freq:
             print('WARNING: Fit frequency >2*wR, you may be too far from the real pi pulse frequency!')
-        adj = data[f'f_adjust_ramsey_{channel}']
         print(f'Suggested new pi pulse frequency from fit {label_axis} [MHz]:\n',
-              f'\t{f_pi_test + adj[0]}\n',
-              f'\t{f_pi_test + adj[1]}')
-        print(f'T2 Ramsey from fit {label_axis} [us]: {p[3]}  '
-              f'(envelope={envelope})')
+              f"\t{f_pi_test + r['f_adjust']}\n",
+              f"\t{f_pi_test + r['f_adjust_other']}")
+        print(f"T2 Ramsey from fit {label_axis} [us]: {r['decay']}  (envelope={r['envelope']})")
 
-    def display(self, data=None, fit=True, f_test=None, save_fig=False, title_str='Ramsey', **kwargs):
+    def display(self, data=None, fit=True, f_test=None, save_fig=False, title_str='Ramsey', estimates=None, **kwargs):
+        """I and Q with the fit of each channel. estimates: {'avgi': result, 'avgq': result} (named results of
+        ``fitting.ramsey``); default the ones of this object's analyze(), else fitted here on the data as they are
+        (xpts already scaled for echoes: the data dict is not changed)."""
         if data is None:
             data = self.data
+        if fit:
+            estimates = estimates or getattr(self, 'estimates', None) or {
+                ch: assess_ramsey(data['xpts'], data[ch], self.cfg.expt.ramsey_freq) for ch in ('avgi', 'avgq')}
 
         qubits = self.cfg.expt.qubits
         checkEF = self.cfg.expt.checkEF
@@ -624,16 +618,14 @@ class RamseyFitting(GeneralFitting):
         plt.subplot(211,
                     title=f"{title} (Ramsey Freq: {self.cfg.expt.ramsey_freq} MHz)",
                     ylabel="I [ADC level]")
-        plt.plot(data["xpts"][:-1], data["avgi"][:-1], 'o-')
+        plt.plot(data["xpts"], data["avgi"], 'o-')
         if fit:
-            self._draw_ramsey_overlay(data, channel='avgi', label_axis='I',
-                                      f_pi_test=f_pi_test,
+            self._draw_ramsey_overlay(data, estimates['avgi'], label_axis='I', f_pi_test=f_pi_test,
                                       print_drive_line=True)
         plt.subplot(212, xlabel="Wait Time [us]", ylabel="Q [ADC level]")
-        plt.plot(data["xpts"][:-1], data["avgq"][:-1], 'o-')
+        plt.plot(data["xpts"], data["avgq"], 'o-')
         if fit:
-            self._draw_ramsey_overlay(data, channel='avgq', label_axis='Q',
-                                      f_pi_test=f_pi_test,
+            self._draw_ramsey_overlay(data, estimates['avgq'], label_axis='Q', f_pi_test=f_pi_test,
                                       print_drive_line=False)
 
         plt.tight_layout()

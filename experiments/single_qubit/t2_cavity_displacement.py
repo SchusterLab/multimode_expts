@@ -308,6 +308,7 @@ class CavityDisplacementRamseyExperiment(TrustRule, Experiment):
         if fit:
             analysis = RamseyFitting(data, config=self.cfg)
             analysis.analyze(start=fitparams, limits=DISPLACEMENT_RAMSEY_TRUST)
+            self.estimates = analysis.estimates
             self.trust_result = analysis.estimates['avgi']
             analysis.data.update(result_scalars(self.trust_result, 'ramsey_'))
             return analysis.data
@@ -318,7 +319,7 @@ class CavityDisplacementRamseyExperiment(TrustRule, Experiment):
         if data is None:
             data = self.data
         analysis = RamseyFitting(data, config=self.cfg)
-        analysis.display()
+        analysis.display(fit=fit, estimates=getattr(self, 'estimates', None))
 
     def save_data(self, data=None):
         print(f'Saving {self.fname}')

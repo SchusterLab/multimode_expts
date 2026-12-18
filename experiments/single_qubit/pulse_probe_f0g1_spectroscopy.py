@@ -10,7 +10,7 @@ import fitting.fitting as fitter
 from experiments.MM_base import MM_base, MMAveragerProgram, MMRAveragerProgram
 from experiments.single_qubit.pulse_probe_ef_spectroscopy import PulseProbeEFSpectroscopyProgram
 from experiments.trust import TrustRule
-from fitting.contract import result_scalars
+from fitting.contract import curve, result_scalars
 from fitting.spectroscopy import assess_lorentzian
 
 class PulseProbeF0g1SpectroscopyProgram(MMRAveragerProgram):
@@ -150,13 +150,28 @@ class PulseProbeF0g1SpectroscopyExperiment(TrustRule, Experiment):
         if data is None:
             data=self.data
 
-        # Delegate to the newer implementation in fit_display_classes
-        from fitting.fit_display_classes import Spectroscopy
-        spec_analysis = Spectroscopy(data, signs=signs, config=self.cfg, station=None)
-
-        # Extract vlines from kwargs if provided
-        vlines = kwargs.get('vlines', None)
-        spec_analysis.display(title=title, vlines=vlines, fit=fit)
+        r = getattr(self, 'trust_result', None)
+        if fit and r is None:
+            self.analyze(data)
+            r = self.trust_result
+        f = np.asarray(data['xpts'], float)
+        fig, axs = plt.subplots(3, 1, figsize=(9, 11), sharex=True)
+        for ax, ch, lab in zip(axs, ('amps', 'avgi', 'avgq'), ('Amplitude', 'I', 'Q')):
+            ax.plot(f, data[ch], 'o-', ms=3)
+            ax.set_ylabel(f'{lab} [ADC units]')
+            for v in kwargs.get('vlines') or []:
+                ax.axvline(v, c='k', ls='--')
+        if fit and r is not None:
+            # the named result of fitting.spectroscopy.assess_lorentzian on I (the trust rule)
+            ff = np.linspace(f.min(), f.max(), 1000)
+            axs[1].plot(ff, curve(r, ff), label=f"f0 {r['f0']:.4f} +/- {r['f0_err']:.2g} MHz, HWHM {r['width']:.3g} MHz "
+                                                f"({r['reason'] or 'ok'})")
+            axs[1].legend(fontsize=8)
+        axs[0].set_title(title)
+        axs[2].set_xlabel('Pulse Frequency (MHz)')
+        fig.tight_layout()
+        plt.show()
+        return fig
 
     def save_data(self, data=None):
         print(f'Saving {self.fname}')
