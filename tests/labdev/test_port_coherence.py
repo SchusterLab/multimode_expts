@@ -1,6 +1,7 @@
-"""Ports: T1, Ramsey, Ramsey echo, error amplification. Compile on the pinned config with the expt keys of
-experiments/autocal (_qubit T1GE/GERAMSEY/EFRAMSEY, _ladder RAMSEY/ERRAMP, _storage EA_STOR) and
-configs/experiment_config.yml (RamseyEchoExperiment), acquire on MockQickSocV2, check swept values and data shapes."""
+"""Ports: error amplification (and the wait-sweep helper of the coherence ports). Compile on the pinned config with
+the expt keys of experiments/autocal (_storage EA_STOR; the old ladder's ERRAMP), acquire on MockQickSocV2, check swept
+values and data shapes. The T1 and Ramsey ports were deleted by stream G (12-18; their schedules are frozen in
+tests/data/m1_port_frozen.json, tests/labdev/test_sequencer_equivalence.py)."""
 from __future__ import annotations
 
 import numpy as np
@@ -35,92 +36,15 @@ def snap(step_us):
     return np.round(step_us * F2) / F2
 
 
-def test_wait_step_below_a_cycle_fails(cfg):
-    from mmlab.experiments.single_qubit.t1 import T1Experiment
-    x = make(T1Experiment, cfg, qubit_only=True, start=0, step=0.001, expts=5, qubit=0, qubit_ef=False, normalize=False)
+def test_wait_step_below_a_cycle_fails():
+    from types import SimpleNamespace
+
+    from mmlab.experiments.single_qubit._sweeps import wait_sweep
+    prog = SimpleNamespace(cycles2us=SOCCFG.cycles2us)
     with pytest.raises(ValueError, match="half a tProc cycle"):
-        x.acquire()
-
-
-# ---- T1 (autocal _qubit.T1GE / T1EF) ---------------------------------------------------------------------------
-@pytest.mark.parametrize("qubit_ef", [False, True])
-def test_t1(cfg, qubit_ef):
-    from mmlab.experiments.single_qubit.t1 import T1Experiment
-    n = 12
-    x = make(T1Experiment, cfg, qubit_only=True, start=0.3, step=0.0123, expts=n, qubit=0, qubit_ef=qubit_ef,
-             normalize=False, relax_delay=2500)
-    d = x.acquire()
-    assert d["avgi"].shape == (n,) and d["I"].shape == (REPS * n,)
-    assert np.allclose(d["xpts"], 0.3 + 0.0123 * np.arange(n))                    # nominal, as v1
-    w = x.prog.get_time_param("wait", "t", as_array=True)
-    assert np.allclose(w, np.round(0.3 * F2) / F2 + snap(0.0123) * np.arange(n))
-    names = [m.name for m in x.prog.macro_list if type(m).__name__ == "Pulse"]
-    assert names == (["pi_qubit_ge", "pi_qubit_ef", "pi_qubit_ge"] if qubit_ef else ["pi_qubit_ge"]) + ["readout"]
-
-
-# ---- Ramsey (autocal _qubit.GERAMSEY / EFRAMSEY, _ladder.RAMSEY) -------------------------------------------------
-RAMSEY = dict(ramsey_freq=0.2, start=0.01, step=0.2, expts=25, user_defined_freq=[False, 3568.2038290468167, 5304, 0.035],
-              f0g1_cavity=0, normalize=False, active_reset=False, man_reset=True, storage_reset=False,
-              prepulse=(False,), postpulse=(False,), pre_sweep_pulse=None, post_sweep_pulse=None,   # notebook preproc tuples
-              pre_active_reset_pulse=False, gate_based=False, advance_phase=0, echoes=[False, 0], relax_delay=200,
-              checkEF=False, qubit_ge_init=False, qubit_ge_after=False)
-
-
-def ramsey(cfg, **kw):
-    from mmlab.experiments.single_qubit.t2_ramsey import RamseyExperiment
-    x = make(RamseyExperiment, cfg, **dict(RAMSEY, **kw))
-    return x, x.acquire()
-
-
-@pytest.mark.parametrize("v1_clock", [True, False])
-def test_ramsey_wait_and_phase(cfg, v1_clock):
-    x, d = ramsey(cfg, ramsey_v1_wait_clock=v1_clock)
-    n, e = 25, x.cfg.expt
-    assert d["avgi"].shape == (n,) and d["idata"].shape == (REPS * n,)
-    assert np.allclose(d["xpts"], 0.01 + 0.2 * np.arange(n))
-    w = x.prog.get_time_param("wait", "t", as_array=True)
-    if v1_clock:   # v1: us2cycles on the 399.36 MHz qubit generator clock, counted by the 430.08 MHz tProc
-        t0, dt = np.round(0.01 * 399.36) / V1_TPROC_MHZ, np.round(0.2 * 399.36) / V1_TPROC_MHZ
-        assert np.allclose(w, np.round(t0 * F2) / F2 + snap(dt) * np.arange(n))
-        assert abs(snap(dt) - dt) <= 0.5 / F2
-    else:
-        assert np.allclose(w, np.round(0.01 * F2) / F2 + snap(0.2) * np.arange(n))
-    ph = x.prog.get_pulse_param("pi2_test_ram_2", "phase", as_array=True)
-    assert np.allclose(ph, 360 * e.ramsey_freq * e.step * np.arange(n), atol=1e-3)
-    assert x.prog.get_pulse_param("pi2_test_ram", "phase") == 0
-    q = x.cfg.device.qubit
-    assert x.prog.get_pulse_param("pi2_test_ram", "freq") == pytest.approx(q.f_ge[0], abs=1e-3)
-    assert x.prog.get_pulse_param("pi2_test_ram", "gain") == pytest.approx(q.pulses.hpi_ge.gain[0] / 32766, abs=1e-4)
-
-
-def test_ramsey_ef_large_phase_step(cfg):
-    x, d = ramsey(cfg, checkEF=True, qubit_ge_init=True, qubit_ge_after=True, ramsey_freq=3, step=0.5, expts=11)
-    q = x.cfg.device.qubit
-    assert x.prog.get_pulse_param("pi2_test_ram", "freq") == pytest.approx(q.f_ef[0], abs=1e-3)
-    assert x.prog.get_pulse_param("pi2_test_ram", "gain") == pytest.approx(q.pulses.hpi_ef.gain[0] / 32766, abs=1e-4)
-    ph = x.prog.get_pulse_param("pi2_test_ram_2", "phase", as_array=True)
-    assert np.allclose(ph, 540 * np.arange(11), atol=1e-3)                        # 540 deg per step, wraps in hardware
-    names = [m.name for m in x.prog.macro_list if type(m).__name__ == "Pulse" and m.ch == 2]
-    assert names[-4:] == ["pi_qubit_ge", "pi2_test_ram", "pi2_test_ram_2", "pi_qubit_ge"]
-
-
-def test_ramsey_active_reset_and_echoes(cfg):
-    x, d = ramsey(cfg, active_reset=True, echoes=[True, 2], user_defined_freq=[True, 3568.2, 5304, 0.035])
-    n = 25
-    assert x.prog.get_raw()[0].shape == (REPS, n, 3, 2)                          # ge reset, ef reset, final
-    assert d["avgi"].shape == (n,) and d["idata"].shape == (REPS * n * 3,)
-    assert x.prog.get_pulse_param("pi2_test_ram", "freq") == pytest.approx(3568.2, abs=1e-3)
-    w = x.prog.get_time_param("wait", "t", as_array=True)
-    for tag in ("wait_echo0", "wait_echo1"):
-        assert np.allclose(x.prog.get_time_param(tag, "t", as_array=True), w)
-    names = [m.name for m in x.prog.macro_list if type(m).__name__ == "Pulse" and m.name.startswith("pi2_test")]
-    assert names == ["pi2_test_ram"] * 5 + ["pi2_test_ram_2"]
-
-
-def test_ramsey_shot_order_is_v1(cfg):
-    from mmlab.experiments.single_qubit._sweeps import v1_shot_order
-    x = np.arange(2 * 3 * 4).reshape(2, 3, 4)        # (reps, expts, reads)
-    assert np.array_equal(v1_shot_order(x).reshape(3, 2, 4), x.transpose(1, 0, 2))
+        wait_sweep(prog, "wait", 0.0, 0.001, 5)
+    sw = wait_sweep(prog, "wait", 0.0, 0.2, 5)            # 0.2 us snaps to 80 cycles of the 399.36 MHz tProc
+    assert sw.spans["wait"] == pytest.approx(4 * snap(0.2), abs=1e-9)
 
 
 # ---- error amplification (autocal _ladder.ERRAMP, _storage.EA_STOR) ----------------------------------------------
@@ -133,7 +57,9 @@ def _tested(prog):
 
 
 def erramp(cfg, **kw):
-    from mmlab.experiments.single_qubit.error_amplification import ErrorAmplificationExperiment
+    from mmlab.experiments.single_qubit.error_amplification import (
+        ErrorAmplificationExperiment,
+    )
     x = make(ErrorAmplificationExperiment, cfg, **dict(ERRAMP, **kw))
     return x, x.acquire()
 

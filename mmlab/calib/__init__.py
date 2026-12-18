@@ -1,12 +1,17 @@
-"""Calibration graphs on the new core: the nodes (mmlab/calib/qubit.py) and the labdev job that runs a phase.
+"""Calibration graphs on the new core: the nodes (mmlab/calib/qubit.py: readout, qubit; mmlab/calib/m1.py: ladder,
+manipulate) and the labdev job that runs a phase.
 
     labdev submit bf5 mmlab.calib:run phase=qubit --config rebuild-graph-0.40mA
     labdev submit bf5 mmlab.calib:run phase=qubit only=t1_ge,t1_ef params='{"t1_ge": {"reps": 50}}'
+    labdev submit bf5 mmlab.calib:run phase=ladder top=2 --config rebuild-graph-m1-0.40mA
+    labdev submit bf5 mmlab.calib:run phase=manipulate rerun=q:qubit.f_ge     # only the nodes below a change
 
 One job runs one phase: one labdev run per node (experiment `node.<name>`: data, fit, verdict, proposal), every
 accepted value written with ctx.set_param (labdev records the run that set it). labdev stores a configuration version
 when the job ends, so a phase is the checkpoint; `chain(...)` queues the phases as jobs chained with after_job (a phase
-that stops ends ok=false, and labdev skips the jobs after it). docs/labdev/nodes.md.
+that stops ends ok=false, and labdev skips the jobs after it). `rerun` is worked out on the graph of all phases
+(`full_graph`), so the same `rerun` given to each job of a chain runs, in each phase, what a change upstream reaches.
+docs/labdev/nodes.md.
 """
 from __future__ import annotations
 
@@ -16,12 +21,29 @@ import time
 from mmlab.core.node import Graph, LabdevBackend, Runner
 
 ENTRY = "mmlab.calib:run"
+PHASES = ("readout", "qubit", "ladder", "manipulate")
 
 
-def graphs(res_spec: bool = False) -> dict:
+def phases(res_spec: bool = False, top: int = 2) -> dict:
+    """{phase: [nodes]} of every phase, in ladder order."""
+    from . import m1, qubit
+    return {**qubit.phases(res_spec=res_spec), **m1.phases(top=top)}
+
+
+def graphs(res_spec: bool = False, top: int = 2) -> dict:
     """{phase: Graph} of every phase, in ladder order."""
-    from . import qubit
-    return {name: Graph(nodes) for name, nodes in qubit.phases(res_spec=res_spec).items()}
+    return {name: Graph(nodes) for name, nodes in phases(res_spec=res_spec, top=top).items()}
+
+
+def full_graph(res_spec: bool = False, top: int = 2) -> Graph:
+    """One graph of every node of every phase, in run order: edges across phases (a new f_ge reaches the ladder)."""
+    return Graph([n for nodes in phases(res_spec=res_spec, top=top).values() for n in nodes])
+
+
+def rerun_by_phase(changed, res_spec: bool = False, top: int = 2) -> dict:
+    """{phase: [node names]} to run again after a change (node names or keys `target:key`), over all phases."""
+    names = set(full_graph(res_spec=res_spec, top=top).rerun(changed))
+    return {ph: [n.name for n in nodes if n.name in names] for ph, nodes in phases(res_spec=res_spec, top=top).items()}
 
 
 def _names(v) -> list[str]:
@@ -36,12 +58,13 @@ def _bool(v) -> bool:
 
 def run(ctx, phase: str = "qubit", only: str = "", start_at: str = "", stop_at: str = "", rerun: str = "",
         params: str | dict = "", coupler_A: float | str | None = None, avoid_yoko: bool | str = False,
-        res_spec: bool | str = False, max_tries: int | str = 3, sim=None) -> dict:
+        res_spec: bool | str = False, top: int | str = 2, max_tries: int | str = 3, sim=None) -> dict:
     """A labdev job: the nodes of one phase. only: node names; rerun: node names or keys `target:key` whose nodes
-    and everything below them run again; start_at / stop_at: node names; params: JSON {node: {param: value}}.
+    and everything below them run again (over all phases; the nodes of this phase); start_at / stop_at: node names;
+    params: JSON {node: {param: value}}; top: the ladder's top photon number.
     Returns {ok, stopped, error, nodes: [...], written} (ok=false with `error` when a node stopped the phase)."""
     from mmlab.qubit import set_coupler
-    gs = graphs(res_spec=_bool(res_spec))
+    gs = graphs(res_spec=_bool(res_spec), top=int(top))
     if phase not in gs:
         raise KeyError(f"no phase {phase!r}; there are {list(gs)}")
     g = gs[phase]
@@ -53,7 +76,12 @@ def run(ctx, phase: str = "qubit", only: str = "", start_at: str = "", stop_at: 
             raise RuntimeError("no coupler current: pass coupler_A (A) or avoid_yoko=true")
         set_coupler(ctx, float(amps), log=log)
     pr = json.loads(params) if isinstance(params, str) and params.strip() else dict(params or {})
-    only_ = _names(only) or (g.rerun(_names(rerun)) if _names(rerun) else None)
+    only_ = _names(only) or None
+    if only_ is None and _names(rerun):
+        only_ = rerun_by_phase(_names(rerun), res_spec=_bool(res_spec), top=int(top))[phase]
+        if not only_:
+            return dict(ok=True, stopped=None, skipped_groups=[], nodes=[], written={}, phase=phase, seconds=0.0,
+                        graph={k: v for k, v in g.edges.items()}, note=f"nothing in {phase} reads {rerun}")
     runner = Runner(g, LabdevBackend(ctx, sim=sim, log=log), max_tries=int(max_tries), log=log)
     t0 = time.time()
     rep = runner.run(only=only_, start_at=start_at or None, stop_at=stop_at or None, params=pr)

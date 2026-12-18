@@ -71,7 +71,7 @@ labdev stores a configuration version when a job ends (also when it fails or ret
 | qubit | `ef_ramsey` (0.1 MHz, 80 us, active reset) | `q:qubit.f_ef` | `qubit.ef_ramsey` |
 | qubit | `ef_amprabi` (gain 0 .. 17880 DAC) | `q:qubit.{pi_ef_gain, hpi_ef_gain}` | `qubit.ef_amprabi` |
 | qubit | `ef_ramsey_fine` (0.1 MHz, 100 us) | `q:qubit.f_ef` | `qubit.ef_ramsey_fine` |
-| qubit | `t1_ef` (0 .. 495 us) | `q:qubit.T1_ef` (indicative, see Findings) | `qubit.t1_ef` |
+| qubit | `t1_ef` (0 .. 1000 us, 1000 reps; two exponentials with `q:qubit.T1` fixed) | `q:qubit.T1_ef` | `qubit.t1_ef` |
 | qubit | `single_shot_final` (F >= 0.85) | `q:readout.{phase, threshold, Ig, Ie, confusion.plain}` | `qubit.single_shot_final` |
 | qubit | `active_reset` (heralded; F >= 0.85, herald keeps >= 50 %) | `q:readout.confusion.active_reset` | new |
 
@@ -97,7 +97,7 @@ Differences from the old autocal, on purpose:
 
 ## Findings on the device
 
-- **T1_ef is an indicative value.** The ef T1 sequence (pi_ge, pi_ef, wait, pi_ge, read) does not give one exponential: the e population that f decays into, and its slow decay to g (T1 ~ 350 us), have their own readout blobs, so a one-exponential fit on any IQ axis mixes the fast and the slow part, with weights set by the axis. Refits of the same runs (bf5 12-17, 0..495 us, 50 reps): c3ay2.11 principal axis 156 / I 67 / Q 252 us; c6by4 103 / 55 / 148; c2jw2 94 / 123 / 25; the old autocal's c28m5.11 (Q) 187 us. A two-exponential fit with T1 fixed gives 90-110 us for c3ay2.11 and c2jw2, with 40-130 us errors at 50 reps. This limits the old autocal, the timeline experiment and the node alike. Until a fixed-T1 two-exponential estimator (with more reps) replaces it, `q:qubit.T1_ef` is indicative only; no node reads it (`tests/test_calib_nodes.py`).
+- **T1_ef needs two exponentials (fixed since 12-18).** The ef T1 sequence (pi_ge, pi_ef, wait, pi_ge, read) does not give one exponential: the e population that f decays into, and its slow decay to g (T1 ~ 350 us), have their own readout blobs, so a one-exponential fit on any IQ axis mixes the fast and the slow part, with weights set by the axis. Refits of the same runs (bf5 12-17, 0..495 us, 50 reps): c3ay2.11 principal axis 156 / I 67 / Q 252 us; c6by4 103 / 55 / 148; c2jw2 94 / 123 / 25; the old autocal's c28m5.11 (Q) 187 us. A two-exponential fit with T1 fixed gives 90-110 us for c3ay2.11 and c2jw2, with 40-130 us errors at 50 reps. This limited the old autocal, the timeline experiment and the first node alike. Since stream G (12-18) the `t1_ef` node fits two exponentials with the qubit T1 fixed (`fitting.decay.fit_t1_ef`; it reads `q:qubit.T1`, so a new T1 makes it run again) on 0 .. 1000 us with 1000 reps (stream F: about 10 % error at T1_ef ~ 100 us), and keeps SCAN_TOO_SHORT (error above 30 % or T1_ef above half the scan: lengthen). On the 50-rep runs above the new estimator gives 64-177 us with 27-58 % errors: three of the four are refused as SCAN_TOO_SHORT (`tests/test_calib_m1.py`, real-data pins). `q:qubit.T1_ef` is a real value again; still no node reads it.
 - **Echo with a fringe.** A zero-detuning echo (decay of I, T1 model, 0..300 us) gave T2E 141(18) us (c3ay2.6); the fringe method (virtual detuning, exponential envelope) gave 188-246 us on 0..400 us (stream C, chdr9 / cer44). The fringe separates the decay from the drift of the offset. The echo node uses the fringe (4 periods over 600 us) since c1748c4.
 - **Relax.** T1, T1_ef and echo run with 2500 us relax (7 x T1), so the qubit starts in g.
 
@@ -123,3 +123,107 @@ Jobs and runs: G1 = c9qf8 (readout), c3ay2 .. c3ay2.13 (qubit); G2 = cqe3r, c76x
 | active reset F (herald kept) | config | 0.983 (0.988) | - | 0.980 (0.992) | - | | new node |
 
 Relax per node: ge_spec and the fine ge Ramsey 250 us, ef_spec 500 us, all others 2500 us (the old autocal's settings); echo and the active-reset check: the configuration's 2500 us. Graph job time: readout 35 s, qubit 9.6 min; old autocal readout+qubit 8.8 / 11.4 min.
+
+## The ladder and manipulate phases (`mmlab/calib/m1.py`, stream G, phase 2)
+
+Status: 2026-12-18. Branch `labdev-guan/m1-nodes`. The nodes run the M1 timelines of `mmlab/m1.py` (stream E) with the M1 estimators of `fitting/` (stream F) and autocal's limits. Settings are the old phases' (`experiments/autocal/_ladder.py`, `_manipulate.py`; rest frame), in v2 units.
+
+```
+labdev submit bf5 mmlab.calib:run phase=ladder top=2 --config rebuild-graph-m1-0.40mA
+labdev submit bf5 mmlab.calib:run phase=manipulate --config rebuild-graph-m1-0.40mA
+labdev submit bf5 mmlab.calib:run phase=ladder rerun=M1:chi_ef        # only the nodes a change reaches
+```
+
+| Phase | Node (per rung or sideband) | Scan (old autocal settings) | Writes |
+|---|---|---|---|
+| ladder | `<tr>.seed` (no scan) | photon 0: the qubit f_ge / f_ef, gain kept within 10 % of the qubit pi gain; photon 1: photon 0 + chi; photon n >= 2: linear from the two rungs below | `M1:ladder.<tr>.pi.{freq, gain}` (+ `hpi.freq` on g0-e0) |
+| ladder | `<tr>.ramsey` | 0.2 MHz, 75 x 0.05 us, 250 reps | `pi.freq` (+ `hpi.freq` on g0-e0) |
+| ladder | `<tr>.amprabi` | gain 50 + 450 k DAC to full scale (73 points), 100 reps | `pi.gain` |
+| ladder | `<tr>.ea_pi_gain` | +- 500 DAC, 25 gains, N = 1 .. 10 | `pi.gain` |
+| ladder | `g0-e0.ea_hpi_gain` | +- 2000 DAC, 25 gains, N = 1 .. 10 | `hpi.gain` |
+| ladder | `f<n>-g<n+1>.seed` (n >= 1, no scan) | energy conservation (below) | `pi.freq` |
+| ladder | `<sb>.qspec` | 1965 .. 2010 MHz, 1500 points, 20 us probe at 1000 DAC, relax 200 us; width <= 5 %, snr >= 5 (n = 0) or 3.5 | `pi.freq` |
+| ladder | `<sb>.chevron` | f - 5 .. f MHz (11) x plateau 2.0 .. 4.4 us (25), 100 reps; f0 of the rate fit (AUTOCAL_LADDER) | `pi.freq` (+ `M1:swap.freq` for f0-g1) |
+| ladder | `<sb>.lenrabi` | plateau 0.0075 + 0.045 k us (50) | `pi.length` (+ `M1:swap.pi`) |
+| ladder | `<sb>.ea_freq` | +- 0.2 MHz (50), N = 1, 4, .. 22, final state e | `pi.freq` (+ `M1:swap.freq`) |
+| ladder | `<sb>.n1_map` | +- 0.6 MHz (49) x 0.85 .. 1.15 pi (5), 250 reps; change <= 0.3 MHz | `pi.freq` (+ `M1:swap.freq`) |
+| ladder | `<sb>.lenrabi_final` | 100 points over 1.5 pi | `pi.length` (+ `M1:swap.pi`) |
+| manipulate | `revival_time` | one photon, wait 0.01 + 0.02 k us (200), 200 reps; change <= 30 % | `M1:revival_time` |
+| manipulate | `parity_freq` | M1:freq +- 30 MHz in 0.6 MHz steps (100), 0.1 us Gaussian at 1000 DAC, 500 reps; change <= 10 MHz | `M1:freq` |
+| manipulate | `cavity_ramsey` | alpha 0.38, 3 MHz, 100 x 0.01 us, 500 reps, slow qubit pi | `M1:freq` |
+| manipulate | `single_shot_ar` | 5000 shots after the M1 active reset (no ef reset, g herald, parity herald); F >= 0.85 | `q:readout.confusion.active_reset` |
+| manipulate | `gain_to_alpha` | alpha 0 .. 1.15 (41), both parity signs, M1 active reset, 2000 reps; confusion correction; VACUUM_AUTOCAL; each value within 15 % | `M1:gain_to_alpha`, `M1:alpha_scale` |
+
+All relax times are 2500 us except the sideband spectroscopy (200 us) and the chevron (the configuration's `q:readout.relax_delay`), as the old steps. Recovery: the rules of `node.RULES` by reason; `span` per node: Ramsey `scale`, amplitude Rabi and length Rabi `step`, error amplification `band`, spectroscopy `span`, chevron `width`. The error amplification nodes recentre only on a clean peak at the edge (`edge_only`, as the old `recentre`); the chevron and the parity spectroscopy recentre on the fitted line. The old `locate` rule is not carried over: recentre covers its one use (a clean peak beside the window). The old phases were not skippable, nor are these nodes.
+
+Differences from the old phases, on purpose:
+
+- Rest frame only. The old 'driven' frame (frequency error amplification of the rungs, seeds from a start-of-run table) is not carried over: `mmlab.autocal` refuses `ladder_frame=driven`.
+- The sideband seed for n >= 1 is energy conservation: f<n>-g<n+1> = f<n-1>-g<n> + (g<n>-e<n> - g<n-1>-e<n-1>) + (e<n>-f<n> - e<n-1>-f<n-1>) - kerr, from the rungs this run has just calibrated. The old rule added the offset of the start-of-run table; a node cannot read that (the lower value is overwritten before the seed runs). On the bf5 0.40 mA table the rule predicts the stored f1-g2 to 15 kHz and f2-g3 to 32 kHz. The old f0-g1 seed kept the stored value: there is no f0-g1 seed node.
+- The N = 1 map's jump limit is CHANGE_TOO_LARGE (a person looks), not a failed fit.
+- `single_shot_ar` writes only `q:readout.confusion.active_reset` (the old step also wrote the readout rotation and threshold from the active-reset shot; those belong to the qubit phase).
+- The 1D estimators read the trace on its principal IQ axis (the old steps: avg I).
+- `M1:revival_time` has its native meaning (the wait between the pi/2 pulses): 30 ns longer than the old port's number for the same physics (`docs/labdev/sequencer.md`, M1).
+- The gain-to-alpha estimator applies the confusion correction with `q:readout.confusion.active_reset`, as v1 `bin_ss_data` did (without it `alpha_scale` is lower by P(e|e) - P(e|g)).
+
+The f0-g1 pulse is stored twice (`docs/labdev/keys.md`): `M1:ladder.f0-g1.pi.*` (what `dev.M1.sideband(0)` and every node reads) and the M1 row of the v1 swap table, `M1:swap.*` (what the ports' `man` gate reads: the storage and Floquet phases). The sideband nodes read only `M1:ladder.f0-g1.pi.*` and write both: `M1:swap.freq` with the frequency (chevron, EA, N = 1 map) and `M1:swap.pi` with the length (both length Rabis), as the old steps' `ds_item` did. `M1:swap.gain` and `swap.hpi` are not written (the old steps did not either). The two copies can differ on old configuration sets until a node writes them.
+
+### On the device (bf5, coupler 0.40 mA)
+
+2026-12-17/18. The graph (G) ran on `rebuild-graph-m1-0.40mA` (from `rebuild-graph-0.40mA`), the old autocal (O, `mmlab.autocal:autocal ladder=ladder,manipulate`, the v2 ports and timelines of labdev 12cefe8) on `rebuild-graph-m1-v1-0.40mA` (from `rebuild-graph-v1-0.40mA`, v1 form). Both ran from commit 0b57113 (before the chi write of the n = 1 Ramsey; that write is tested only in the sim and the pure tests). Interleaved, one job at a time:
+
+| run | jobs (codes) | time | result |
+|---|---|---|---|
+| G1 | 14748 ladder top=2 (c6erc), 14749 manipulate (cqrb2) | 22:09-22:59 | ok; `f1-g2.qspec` needed more_reps |
+| O1 | 14750 ladder,manipulate (crz9s) | 23:01-23:31 | stopped at `ladder.f1-g2.qspec` (SNR 2.0, then 2.9 at 3x reps; limit 3.5) |
+| G2 | 14751 ladder top=2 (cp3xv), 14752 manipulate (c8psy) | 23:36-00:31 | ok; `f1-g2.qspec` and `f1-g2.ea_freq` (R^2 0.90) needed more_reps |
+| O2 | 14753 ladder,manipulate (c7ayp) | 00:33-01:03 | stopped at `ladder.f1-g2.qspec` (SNR 2.6, then 3.0) |
+| O3, O4 | 14754, 14755 ladder=manipulate (cwx7s, cc8ps) | 01:05-01:21 | revival, parity_freq, cavity_ramsey ok; stopped at `single_shot_ar`: old code broken at base (below) |
+
+O2 starts from O1's partial version (the engine stores the configuration at job end, also for a failed job), as G2 starts from G1. O3 starts from O2's partial version (f0-g1 and the photon-0/1 rungs of O2), O4 from O3's. Gains in v1 DAC units (fraction x 32766). Error: the graph's fit error of G1 (the old autocal does not store errors). Relax: 2500 us for every node and step except the sideband spectroscopy (200 us); the chevron uses the configuration's `q:readout.relax_delay` (2500 us).
+
+| value | node / step | G1 | G2 | O1 | O2 | error (G1) | verdict |
+|---|---|---|---|---|---|---|---|
+| g0-e0 freq (MHz) | g0-e0.ramsey | 3563.0036 | 3563.0105 | 3563.0138 | 3563.0069 | 2.6 kHz | agree: means 3.3 kHz apart, spread 6.9 kHz in each method |
+| g0-e0 pi gain | g0-e0.ea_pi_gain | 6880 | 6883 | 6890 | 6882 | 3 | agree: 5 DAC apart, spreads 3 / 8 |
+| g0-e0 hpi gain | g0-e0.ea_hpi_gain | 6024 | 6020 | 6021 | 6031 | <1 | agree: 4 DAC apart, spreads 4 / 10 |
+| e0-f0 freq (MHz) | e0-f0.ramsey | 3419.5912 | 3419.5919 | 3419.595 | 3419.600 | 3.6 kHz | agree within the error: 5.8 kHz apart (1.6 errors), spreads 0.8 / 5.0 kHz |
+| e0-f0 pi gain | e0-f0.ea_pi_gain | 5633 | 5631 | 5631 | 5628 | 1 | agree: 3 DAC apart |
+| f0-g1 freq (MHz) | f0-g1.n1_map | 1997.3197 | 1997.3204 | 1997.3315 | 1997.3241 | 8.1 kHz | agree: 7.7 kHz apart, within the error and the O spread (7.4 kHz) |
+| f0-g1 pi length (us) | f0-g1.lenrabi_final | 0.5397 | 0.5421 | 0.5357 | 0.5305 | 6.9 ns | 7.8 ns (1.5 %) apart: outside each repeat spread (2.3 / 5.2 ns), within the fit error. Same sign and size as stream E's timeline-vs-port gap (1.3-1.8 %). The first length Rabi too: G 0.5527 / 0.5443, O 0.5377 / 0.5334 (2.4 %). Open: which length is right (an error-amplification check of the length would decide) |
+| g1-e1 freq (MHz) | g1-e1.ramsey | 3562.7018 | 3562.7150 | 3562.702 | 3562.711 | 5.4 kHz | agree: 2 kHz apart, spreads 13 / 9 kHz |
+| g1-e1 pi gain | g1-e1.ea_pi_gain | 6847 | 6845 | 6849 | 6851 | 1 | 4 DAC (0.06 %) apart, spreads 2 each: negligible (a 0.06 % gain error is a 1e-6 population error) |
+| e1-f1 freq (MHz) | e1-f1.ramsey | 3419.3229 | 3419.3378 | 3419.335 | 3419.335 | 2.9 kHz | agree: 4.5 kHz apart, G spread 15 kHz |
+| e1-f1 pi gain | e1-f1.ea_pi_gain | 5627 | 5641 | 5631 | 5623 | 2 | agree: 7 DAC apart, spreads 14 / 8 |
+| f1-g2 freq (MHz) | f1-g2.n1_map | 1996.7869 | 1996.7739 | - | - | 5.4 kHz | graph only (old stopped). The seed (energy conservation) gave 1996.753 / 1996.774: within 34 kHz of the result |
+| f1-g2 pi length (us) | f1-g2.lenrabi_final | 0.3762 | 0.3769 | - | - | 7.1 ns | graph only; repeats to 0.7 ns |
+| | | | | **O3** | **O4** | | |
+| revival time (us, native) | revival_time | 1.5425 | 1.5304 | 1.5436 | 1.5448 | 3.5 ns | agree: 8 ns apart, G spread 12 ns. Old numbers + 30 ns (the port's convention, `docs/labdev/keys.md`; raw 1.5136 / 1.5148) |
+| M1 freq (MHz), parity spectroscopy | parity_freq | 4981.622 | 4981.640 | 4981.610 | 4981.612 | 100 kHz | agree (intermediate value; the cavity Ramsey refines it) |
+| M1 freq (MHz) | cavity_ramsey | 4981.5719 | 4981.5708 | 4981.579 | 4981.574 | 8.6 kHz | agree: 5.4 kHz apart, within the error; O spread 4.7 kHz |
+| active-reset F (1 - P(e|g) - P(g|e)) | single_shot_ar | 0.983 | 0.985 | - | - | 0.002 | graph only: the old step is broken at base (below) |
+| gain_to_alpha | gain_to_alpha | 40.51 | 40.81 | (40.16) | (40.08) | 0.21 | old step not runnable; against stream E's port runs (the old ParityGain experiment, pass 1 / pass 2, in brackets): 1.3 % higher, 1.8x the G spread. E's timeline gave 40.91. Small; the confusion correction and the M1 active reset differ from the port |
+| alpha_scale | gain_to_alpha | 0.951 | 0.947 | - | - | 0.004 | graph only |
+
+SNR per node (G1 / G2 / O1 / O2, the fits' own SNR): the graph is not noisier. Examples: g0-e0.ramsey 20.3 / 14.6 / 17.0 / 16.6; f0-g1.lenrabi 16.4 / 11.1 / 11.9 / 12.4; f0-g1.lenrabi_final 11.2 / 11.5 / 11.6 / 12.7; g1-e1.amprabi 8.1 / 8.3 / 7.9 / 9.3; revival 17.7 / 16.0 / 14.8 (O3) / 14.6 (O4); cavity_ramsey 10.0 / 8.7 / 9.1 / 9.7. Stream E's lower SNR on the timelines does not show at the nodes' settings. Job time: graph ladder 36-41 min, manipulate 13 min; old ladder (to the stop at f1-g2) 30 min, old manipulate (to the stop) 7 min.
+
+Findings on the device:
+
+- **f1-g2 spectroscopy is too weak (both codes).** At the old settings (1500 points, 20 us probe at 1000 DAC, relax 200 us) the f1-g2 line has SNR 2.0-3.0 in all four first tries (G1 2.6, O1 2.0, G2 2.7, O2 2.6), under the limit 3.5. With 3x reps the graph reaches 4.2 / 4.4 and passes; the old step reaches 2.9 / 3.0 and stops (probably because the graph reads the principal IQ axis and the old step avg I). So the graph passes this step only because of more_reps. The line sits at 2000.35-2000.59 MHz, 3.5-3.8 MHz above the seed (1996.75-1996.79) and above the chevron result (1996.73), as for f0-g1 (qspec 2000.76 vs chevron 1997.29). A shift from the strong, long probe is the likely cause (not tested). The chevron re-finds the frequency, so the spectroscopy only needs to land within its 5 MHz window. Candidates: drop the f<n>-g<n+1> spectroscopy for n >= 1 (the energy-conservation seed is within 35 kHz) or start it with 3x reps.
+- **The old manipulate phase cannot run on labdev (regression since PR #19).** Commit 284d85e removed the `min_fid` argument from `experiments.autocal._qubit._ss_eval`; `_manipulate.py` line 157 still passes it, so `single_shot_ar` raises a TypeError and `gain_to_alpha` never runs (O3, O4). This branch deletes both files.
+- **Revival time.** Native 1.53-1.54 us in both codes (above). Stream E's native 1.41 us came from a branch where `q:qubit.f_ge` was 21 kHz above the qubit; the revival pulses play at `q:qubit.f_ge`, and a detuning d moves the one-photon fringe from |chi| to |chi| + d (0.323 instead of 0.296 MHz). The graph runs the revival after the ladder's Ramsey, on resonance.
+- **chi.** The stored `M1:chi_ge` (-0.3175 MHz) is stale: the photon-1 Ramsey puts g1-e1 0.302 MHz below g0-e0 (G1 3562.7018 vs 3563.0036). Since 023c806 the n = 1 rung Ramsey writes `M1:chi_ge` / `M1:chi_ef` (new f - photon-0 f), so the revival and the seeds use the measured value.
+
+### What it replaced
+
+- `mmlab.autocal:autocal` runs readout, qubit, ladder and manipulate as graphs (`GRAPH`), in that order, in the same job; `ladder_top` gives the ladder's top; `ladder_frame` other than `rest` is refused. The v1 phases after them are storage, Floquet, acceptance (and storage_rabi on request); `experiments.autocal.default_phases` is the storage phase only.
+- Deleted: `experiments/autocal/_ladder.py`, `_manipulate.py`, `_qubit.py` (the last kept only names for the old ladder and manipulate steps and two 12-10 notebooks; those notebooks now carry a "Historical" header: check out labdev 12cefe8 to run them again), `experiments.autocal.seed_sections`, and the ports only these phases ran (`docs/labdev/sequencer.md`, "Ports: deleted or kept": `t2_ramsey`, `t1`, `pulse_probe_ef_spectroscopy`, `error_amplification_2d`, `length_rabi_f0g1_general`, `parity_delay`, `parity_gain`; their schedules frozen in `tests/data/m1_port_frozen.json`).
+
+### Findings (sim)
+
+- The final length Rabi at the old setting (100 points over 1.5 pi, 0.75 of a period) reads the pi length 3-5 % short in `fitting.rabi.fit_length_rabi`, with errors 5-10x too small; on 3 pi it is unbiased. Pinned as a strict xfail (`tests/labdev/test_calib_m1_sim.py`). The node keeps the old 1.5 pi. On the device the graph's final length is 1.5 % longer than the old one (above), not shorter, so the sim bias does not explain that gap. `span_pi=3` is still the recommended change (a separate step, with its own device check).
+
+### Tests
+
+- `tests/test_calib_m1.py` (pure): every ladder (to |3>) and manipulate node reads exactly what it declares on the bf5 configuration; a stale declaration and an undeclared read are found (mutations); the ladder order; edges within and across phases (`calib.full_graph`, `calib.rerun_by_phase`); the seed rules on known values, on the stored bf5 table and on the CavityModel's lines; the error-amplification recentre only for a clean edge peak; the N = 1 change limit; the confusion correction and the gain-to-alpha fit on synthetic shots; real-data pins (the chevron c2e3v.11, the four 12-17 ef T1 runs through the new t1_ef estimator).
+- `tests/labdev/test_calib_m1_sim.py` (labdev env, CavityModel, known truth): the ladder graph from a spoiled configuration ends with the model's rung frequencies and gains, sideband frequencies and lengths, the g0-e0 pi/2 gain, and the M1 swap row; the manipulate graph ends with the revival time, M1 frequency, gain_to_alpha and the active-reset confusion matrix; a forced failure (an N = 1 change limit nobody can meet) stops at `f0-g1.n1_map` and keeps the values written before; the rerun sets across phases.

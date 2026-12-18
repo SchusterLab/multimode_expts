@@ -1,5 +1,6 @@
-"""Ports of the experiments the autocal ladder (experiments/autocal) runs that had no v2 port: ParityGain, ParityFreq,
-CavityRamsey, PulseProbeEFSpectroscopy, FluxSpectroscopyF0g1, ErrorAmplification2D. Each compiles on the pinned
+"""Ports of the experiments the autocal ladder (experiments/autocal) ran that had no v2 port: ParityFreq, CavityRamsey,
+FluxSpectroscopyF0g1 (ParityGain, PulseProbeEFSpectroscopy and ErrorAmplification2D were deleted by stream G, 12-18,
+with the old ladder and manipulate phases; their schedules: tests/data/m1_port_frozen.json). Each compiles on the pinned
 config and acquires on MockQickSocV2; the tests check the swept pulse parameters against v1's intent and the data
 shapes v1's analysis reads. Expt settings as in experiments/autocal (reps and points cut down)."""
 from __future__ import annotations
@@ -41,62 +42,6 @@ def make(cls, cfg, soc=None, **expt):
 
 def pulses_on(prog, ch):
     return [m.name for m in prog.macro_list if type(m).__name__ == "Pulse" and m.ch == ch]
-
-
-# ---- ParityGain (autocal _manipulate.PARITY_GAIN) ------------------------------------------------------------------
-PARITY_GAIN = dict(start=0, step=112, expts=41, reps=REPS, rounds=1, qubit=0, qubits=[0], normalize=False,
-                   single_shot=False, active_reset=False, man_reset=True, storage_reset=True, prep_e=False,
-                   manipulate=MAN, displace=(True, 0.05), const_pulse=(False, 1), f0g1_cavity=0, prepulse=False,
-                   pre_sweep_pulse=None, relax_delay=2500, pulse_correction=False, parity_fast=True,
-                   scaling_amplitude=True, man_mode_no=MAN)
-
-
-def test_parity_gain(cfg):
-    from mmlab.experiments.single_qubit.parity_gain import ParityGainExperiment
-    x = make(ParityGainExperiment, cfg, **PARITY_GAIN)
-    d = x.acquire()
-    n = PARITY_GAIN["expts"]
-    for k in ("xpts", "avgi", "avgq", "amps", "phases"):
-        assert d[k].shape == (n,), k
-    assert d["idata"].shape == (n * REPS,)
-    assert np.allclose(d["xpts"], 112 * np.arange(n))
-    p = x.prog
-    g = p.get_pulse_param("cav", "gain", as_array=True)
-    assert np.allclose(g, 112 * np.arange(n) / 32766, atol=1e-5)
-    assert p.get_pulse_param("cav", "freq") == pytest.approx(cfg.device.manipulate.f_ge[0], abs=1e-3)
-    assert p.get_pulse_param("cav", "total_length") == pytest.approx(4 * 0.05, abs=0.003)
-    # parity_fast: the gn-en pi/2, the revival wait, the second pi/2 at 180 + Stark phase
-    names = pulses_on(p, p._ch(p.qubit_chs))
-    assert names[-2] == "hpi_qubit_ge_fast" and names[-1].startswith("hpi_qubit_ge_fast_ph")
-    man = cfg.device.manipulate
-    rev = man.revival_time_fast[0]
-    theta = (180 + 360 * man.revival_stark_shift[0] * rev) % 360
-    assert p.get_pulse_param(names[-1], "phase") == pytest.approx(theta, abs=1e-3)
-
-
-def test_parity_gain_correction_and_preselection(cfg):
-    from mmlab.experiments.single_qubit.parity_gain import ParityGainExperiment
-    n = 6
-    x = make(ParityGainExperiment, cfg, **dict(PARITY_GAIN, expts=n, pulse_correction=True, parity_fast=False, **AR))
-    d = x.acquire()
-    reads = 1 + MM_base.active_reset_read_num(**MM_base.get_active_reset_params(x.cfg))
-    assert d["xpts"].shape == (2 * n,) and d["avgi"].shape == (2 * n,)
-    assert d["idata"].shape == (2 * n * REPS * reads,)
-    assert x.cfg.expt.phase_second_pulse == 0          # the second run (v1 leaves it in cfg)
-    names = pulses_on(x.prog, x.prog._ch(x.prog.qubit_chs))
-    assert names[-1].startswith("hpi_qubit_ge_ph")
-    assert x.prog.get_pulse_param(names[-1], "phase") == pytest.approx(0, abs=1e-6)
-
-
-def test_parity_gain_const_and_v1_length(cfg):
-    from mmlab.experiments.single_qubit.parity_gain import ParityGainProgram
-    for v1_clock, want in ((True, round(1.0 * V1_TPROC_MHZ) / 399.36), (False, 1.0)):
-        c = ecfg(cfg, **dict(PARITY_GAIN, expts=3, displace=(True, 0.05), const_pulse=(True, 1.0),
-                                  parity_fast=False, phase_second_pulse=180, const_v1_length_clock=v1_clock))
-        p = ParityGainProgram(SOCCFG, c)
-        assert p.get_pulse_param("cav", "length") == pytest.approx(want, abs=0.003)     # const wins, as v1
-    with pytest.raises(ValueError):
-        ParityGainProgram(SOCCFG, ecfg(cfg, **dict(PARITY_GAIN, displace=(False,), phase_second_pulse=180)))
 
 
 # ---- ParityFreq (autocal _manipulate.PARITY_FREQ) ------------------------------------------------------------------
@@ -209,36 +154,15 @@ def test_cavity_ramsey_refusals(cfg):
         CavityRamseyProgram(SOCCFG, ecfg(cfg, **cav_ramsey(cfg, user_defined_pulse=[False, 0, 0, 0.05, 0, 4])))
 
 
-# ---- PulseProbeEFSpectroscopy (autocal _qubit.EFSPEC) -------------------------------------------------------------
 EFSPEC = dict(step=0.05, expts=60, reps=REPS, rounds=1, length=1, gain=100, qubit_f=False, qubit=0, cavity_drive=False,
               wait_qubit=False, relax_delay=500)
 
 
-@pytest.mark.parametrize("qubit_f", [False, True])
-def test_pulse_probe_ef(cfg, qubit_f):
-    from mmlab.experiments.single_qubit.pulse_probe_ef_spectroscopy import PulseProbeEFSpectroscopyExperiment
-    start = cfg.device.qubit.f_ef[0] - 1.5
-    x = make(PulseProbeEFSpectroscopyExperiment, cfg, **dict(EFSPEC, start=start, qubit_f=qubit_f))
-    del x.cfg.expt["qubits"]                               # as EFSPEC: `qubit` only
-    d = x.acquire()
-    n = EFSPEC["expts"]
-    for k in ("xpts", "avgi", "avgq", "amps", "phases"):
-        assert d[k].shape == (n,), k
-    p = x.prog
-    f = p.get_pulse_param("probe", "freq", as_array=True)
-    assert np.allclose(f, start + 0.05 * np.arange(n), atol=1e-3) and np.allclose(d["xpts"], f, atol=1e-3)
-    assert p.get_pulse_param("probe", "gain") == pytest.approx(100 / 32766, abs=1e-5)
-    assert p.get_pulse_param("readout_ph0", "phase") == 0                            # v1's own readout, phase 0
-    want = ["pi_qubit_ge"] + (["pi_qubit_ef"] if qubit_f else []) + ["probe", "pi_qubit_ge"]
-    assert pulses_on(p, p._ch(p.qubit_chs)) == want
-    assert pulses_on(p, p.res_ch) == ["readout_ph0"]
-    out = x.analyze(fit=True)
-    assert "spec_f0" in out and set(x.estimates) == {"amps", "avgi", "avgq"}
-
-
 # ---- FluxSpectroscopyF0g1 (autocal _storage.STOR_SPEC via stor_spec_pre), on the offline labdev station ------------
 def test_flux_spectroscopy_on_station():
-    from mmlab.experiments.single_qubit.rf_flux_spectroscopy_f0g1 import FluxSpectroscopyF0g1Experiment
+    from mmlab.experiments.single_qubit.rf_flux_spectroscopy_f0g1 import (
+        FluxSpectroscopyF0g1Experiment,
+    )
     from mmlab.station import LabdevStation
     st = LabdevStation.offline()
     cfg = st.hardware_cfg
@@ -280,7 +204,9 @@ def test_flux_spectroscopy_on_station():
 
 
 def test_flux_spectroscopy_int_line_and_reset(cfg):
-    from mmlab.experiments.single_qubit.rf_flux_spectroscopy_f0g1 import FluxSpectroscopyF0g1Experiment
+    from mmlab.experiments.single_qubit.rf_flux_spectroscopy_f0g1 import (
+        FluxSpectroscopyF0g1Experiment,
+    )
     x = make(FluxSpectroscopyF0g1Experiment, cfg, start=1000, step=0.5, expts=2, qubit=[0], flux_drive=[1, 1, 3000, 5],
              prepulse=False, postpulse=False, active_reset=True, flux_v1_length_clock=False, reps=REPS)
     d = x.acquire()
@@ -290,7 +216,6 @@ def test_flux_spectroscopy_int_line_and_reset(cfg):
     assert d["idata"].shape == (2, REPS * reads)
 
 
-# ---- ErrorAmplification2D (autocal _ladder.N1MAP / _n1_kw) --------------------------------------------------------
 def n1map(cfg, sb="f0-g1", **kw):
     from experiments.autocal._ladder import N1_HALF, N1_LEN
     mp = cfg.device.multiphoton["pi"]["fn-gn+1"]
@@ -303,35 +228,3 @@ def n1map(cfg, sb="f0-g1", **kw):
     e.update(kw)
     return e
 
-
-def test_error_amplification_2d(cfg):
-    from mmlab.experiments.single_qubit.error_amplification_2d import ErrorAmplification2DExperiment
-    e = n1map(cfg)
-    x = make(ErrorAmplification2DExperiment, cfg, **e)
-    d = x.acquire()
-    assert d["avgi"].shape == (1, 3, 9) and d["amp"].shape == (1, 3, 9)
-    assert np.allclose(d["x_pts"], e["start"] + e["step"] * np.arange(9))
-    assert np.allclose(d["y_pts"], e["y_values"]) and list(d["N_pts"]) == [1]
-    p = x.prog
-    f = p.get_pulse_param("test_0", "freq", as_array=True)
-    assert np.allclose(f, d["x_pts"], atol=1e-3)
-    assert p.get_pulse_param("test_0", "length") == pytest.approx(e["y_values"][-1], abs=0.003)   # last y
-    assert pulses_on(p, p.test_ch).count("test_0") == 1
-    x.cfg.device.readout.Ig, x.cfg.device.readout.Ie = [0.0], [1.0]
-    out = x.analyze()
-    assert out["success"].shape == (1, 3, 9) and out["best_product"].shape == (3,)
-
-
-def test_error_amplification_2d_phases_and_gain(cfg):
-    from mmlab.experiments.single_qubit.error_amplification_2d import ErrorAmplification2DExperiment
-    e = n1map(cfg, n_pulses=[3, 4], phase_step_deg=180.0, y_param="gain", y_values=[1000, 1200])
-    x = make(ErrorAmplification2DExperiment, cfg, **e)
-    d = x.acquire()
-    assert d["avgi"].shape == (2, 2, 9)
-    p = x.prog                                                 # last program: N = 4, gain 1200
-    seq = [nm for nm in pulses_on(p, p.test_ch) if nm.startswith("test_")]
-    assert len(seq) == 4
-    assert [p.get_pulse_param(nm, "phase") for nm in seq] == pytest.approx([0, 180, 0, 180], abs=1e-6)
-    assert p.get_pulse_param(seq[0], "gain") == pytest.approx(1200 / 32766, abs=1e-5)
-    with pytest.raises(ValueError):
-        make(ErrorAmplification2DExperiment, cfg, **n1map(cfg, y_param="phase")).acquire()

@@ -182,13 +182,12 @@ def test_board_busy_check():
 
 
 TRUSTED_PORTS = ["single_qubit.single_shot:HistogramExperiment", "single_qubit.amplitude_rabi:AmplitudeRabiExperiment",
-                 "single_qubit.t2_ramsey:RamseyExperiment", "single_qubit.t2_cavity_mode:CavityModeRamseyExperiment",
+                 "single_qubit.t2_cavity_mode:CavityModeRamseyExperiment",
                  "single_qubit.t2_cavity_displacement:CavityDisplacementRamseyExperiment",
-                 "single_qubit.t1:T1Experiment", "single_qubit.t1_cavity_mode:CavityModeT1Experiment",
+                 "single_qubit.t1_cavity_mode:CavityModeT1Experiment",
                  "single_qubit.pulse_probe_spectroscopy:PulseProbeSpectroscopyExperiment",
                  "single_qubit.pulse_probe_f0g1_spectroscopy:PulseProbeF0g1SpectroscopyExperiment",
-                 "single_qubit.resonator_spectroscopy:ResonatorSpectroscopyExperiment",
-                 "single_qubit.length_rabi_f0g1_general:LengthRabiGeneralF0g1Experiment"]
+                 "single_qubit.resonator_spectroscopy:ResonatorSpectroscopyExperiment"]
 
 
 @pytest.mark.parametrize("spec", TRUSTED_PORTS)

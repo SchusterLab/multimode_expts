@@ -92,43 +92,43 @@ def test_unported_class_names_it():
 # ------------------------------------------------------------------------------------------------ step selection
 def test_select_steps_and_overrides():
     st = LabdevStation.offline()
-    every = [s.name for p in autocal.default_phases(st) if p.name == "ladder" for s in p.steps]
-    want = [n for n in every if n.startswith("ladder.g0-e0.")]
-    phases = autocal.select(autocal.default_phases(st), ladder="ladder,manipulate", steps="ladder.g0-e0.*",
-                            overrides={"*": {"reps": 7}, want[0]: {"reps": 9}})
-    assert [p.name for p in phases] == ["ladder"] and [s.name for s in phases[0].steps] == want and len(want) > 1
-    assert phases[0].steps[0].kwargs(st)["reps"] == 9 and phases[0].steps[1].kwargs(st)["reps"] == 7
+    every = autocal.build_phases(st, storage_mode="4,5")
+    want = [s.name for p in every if p.name == "storage" for s in p.steps if s.name.startswith("storage.M1-S4.")]
+    phases = autocal.select(every, ladder="storage,floquet", steps="storage.M1-S4.*",
+                            overrides={"*": {"reps": 7}, want[1]: {"reps": 9}})
+    assert [p.name for p in phases] == ["storage"] and [s.name for s in phases[0].steps] == want and len(want) > 2
+    assert phases[0].steps[1].kwargs(st)["reps"] == 9 and phases[0].steps[2].kwargs(st)["reps"] == 7
     with pytest.raises(ValueError, match="no step matches"):
-        autocal.select(autocal.default_phases(st), ladder="manipulate", steps="ladder.g0-e0.*")
+        autocal.select(every, ladder="floquet", steps="storage.M1-S4.*")
     with pytest.raises(ValueError, match="unknown phase"):
-        autocal.select(autocal.default_phases(st), ladder="ladder,ladr")
-    # the readout and qubit phases are node graphs (mmlab.calib), not v1 phases any more
-    assert not {"readout", "qubit"} & {p.name for p in autocal.default_phases(st)}
+        autocal.select(every, ladder="storage,storge")
+    # the readout, qubit, ladder and manipulate phases are node graphs (mmlab.calib), not v1 phases any more
+    assert not {"readout", "qubit", "ladder", "manipulate"} & {p.name for p in every}
 
 
 # ------------------------------------------------------------------------------------------------ the job
 def test_zero_data_stops_cleanly(dev):  # noqa: F811
-    """Mock zeros: the active-reset single shot cannot calibrate (an error) -> supervise retries it once, then the
-    ladder stops there; both tries are labdev runs, nothing is written back, the job is done but not ok."""
+    """Mock zeros: the storage spectroscopy cannot fit flat data -> supervise tries its rules, then the phase stops
+    there; every try is a labdev run, nothing is written back, the job is done but not ok."""
     ctx = Ctx(dev)
-    out = jobs.autocal(ctx, ladder="manipulate", steps="manipulate.single_shot_ar", overrides='{"*": {"reps": 10}}')
-    assert [s["name"] for s in ctx.saved] == ["autocal.manipulate.single_shot_ar"] * 2
+    name = "storage.M1-S4.spec"
+    out = jobs.autocal(ctx, ladder="storage", steps=name, overrides='{"*": {"reps": 10}}')
+    assert {s["name"] for s in ctx.saved} == {f"autocal.{name}"}
     ss = ctx.saved[0]
     assert ss["result"]["ok"] is False and ss["result"]["reason"]
-    assert ss["cfg"]["port"] == "mmlab.experiments.single_qubit.single_shot:HistogramExperiment"
     assert ctx.params == []
-    assert out["ok"] is False and out["error"].startswith("stopped at manipulate.single_shot_ar")
-    assert [r["action"] for r in out["recoveries"]] == ["retry after a job error", "stop"]
-    assert [s["ok"] for s in out["steps"]] == [False, False] and out["steps"][0]["run"] == "run1"
-    assert out["n_planned"] == 1 and ctx.progressed[-1] == (2, 2)
+    assert out["ok"] is False and out["error"].startswith(f"stopped at {name}")
+    assert out["recoveries"][-1]["action"] == "stop"
+    assert all(s["ok"] is False for s in out["steps"]) and out["steps"][0]["run"] == "run1"
+    assert out["n_planned"] == 1
 
 
 def test_zero_data_no_recovery(dev):  # noqa: F811
     ctx = Ctx(dev)
-    out = jobs.autocal(ctx, ladder="manipulate", steps="manipulate.single_shot_ar", overrides='{"*": {"reps": 10}}',
-                       recover="false")
-    assert [s["name"] for s in ctx.saved] == ["autocal.manipulate.single_shot_ar"] and out["recoveries"] == []
-    assert out["ok"] is False and out["error"].startswith("stopped at manipulate.single_shot_ar")
+    name = "storage.M1-S4.spec"
+    out = jobs.autocal(ctx, ladder="storage", steps=name, overrides='{"*": {"reps": 10}}', recover="false")
+    assert [s["name"] for s in ctx.saved] == [f"autocal.{name}"] and out["recoveries"] == []
+    assert out["ok"] is False and out["error"].startswith(f"stopped at {name}")
 
 
 # ------------------------------------------------------------------------------------------------ the graph phases
@@ -151,16 +151,16 @@ class LiveCtx(Ctx):
 def test_graph_phases_need_a_native_configuration(dev):  # noqa: F811
     """On a v1-form configuration (the flux-* branches until they are migrated) the job refuses at its start: it does
     not skip readout/qubit and go on with the v1 phases; no run, no value."""
-    for ladder in ("readout,qubit", "qubit,ladder", "all"):
+    for ladder in ("readout,qubit", "qubit,ladder", "manipulate", "all"):
         ctx = Ctx(dev)
-        with pytest.raises(RuntimeError, match="readout/qubit phases need a native configuration: run "
-                                               "mmlab.migrate:native first"):
+        with pytest.raises(RuntimeError, match="readout/qubit/ladder/manipulate phases need a native configuration: "
+                                               "run mmlab.migrate:native first"):
             autocal.autocal(ctx, ladder=ladder)
         assert ctx.saved == [] and ctx.params == []
 
 
 def test_graph_phases_run_first_and_the_v1_phases_see_their_values(native_dev, monkeypatch):  # noqa: F811
-    """ladder=qubit,ladder: the qubit graph (mmlab.calib.run) runs first in the job; the v1 ladder phase after it is
+    """ladder=qubit,storage: the qubit graph (mmlab.calib.run) runs first in the job; the v1 storage phase after it is
     built from the configuration the graph wrote."""
     from experiments.autocal._core import Outcome
     from mmlab import calib
@@ -175,9 +175,9 @@ def test_graph_phases_run_first_and_the_v1_phases_see_their_values(native_dev, m
         seen.append(float(station.hardware_cfg.device.qubit.f_ge[0]))
         return Outcome(ok=True)
     monkeypatch.setattr(calib, "run", fake_run)
-    monkeypatch.setattr(autocal, "default_phases", lambda station, **k: [Phase("ladder", [Step("ladder.look", None, {},
-                                                                         lambda s: {}, look)])])
-    out = autocal.autocal(LiveCtx(native_dev), ladder="qubit,ladder")
+    monkeypatch.setattr(autocal, "default_phases", lambda station, **k: [Phase("storage", [Step("storage.look", None,
+                                                                         {}, lambda s: {}, look)])])
+    out = autocal.autocal(LiveCtx(native_dev), ladder="qubit,storage")
     assert calls == ["qubit"] and seen == [3570.125]
     assert out["ok"] and out["graph"][0]["phase"] == "qubit" and "q:qubit.f_ge" in out["updated"]
 
@@ -185,10 +185,56 @@ def test_graph_phases_run_first_and_the_v1_phases_see_their_values(native_dev, m
 def test_a_stopped_graph_phase_stops_the_job(native_dev):  # noqa: F811
     """Mock zeros: the readout node cannot fit the shots; after its recoveries the graph stops, and no v1 phase runs."""
     ctx = LiveCtx(native_dev)
-    out = autocal.autocal(ctx, ladder="readout,ladder")
+    out = autocal.autocal(ctx, ladder="readout,storage")
     assert out["ok"] is False and out["error"].startswith("graph phase readout")
     assert ctx.saved and {s["name"] for s in ctx.saved} == {"node.readout"} and ctx.params == []
     assert out["graph"][0]["stopped"] == "readout"
+
+
+def test_all_runs_the_four_graph_phases_in_order_then_the_v1_phases(native_dev, monkeypatch):  # noqa: F811
+    """ladder=all: readout, qubit, ladder (with ladder_top) and manipulate run as graphs, in that order, in this job;
+    then the v1 phases (storage, floquet, acceptance), never a v1 ladder or manipulate phase."""
+    from experiments.autocal._core import Outcome
+    from mmlab import calib
+    calls, v1 = [], []
+
+    def fake_run(ctx, phase, **kw):
+        calls.append((phase, kw.get("top")))
+        return dict(ok=True, phase=phase, stopped=None, nodes=[], written={})
+
+    def look(station, expt, kw):
+        v1.append("ran")
+        return Outcome(ok=True)
+    monkeypatch.setattr(calib, "run", fake_run)
+    monkeypatch.setattr(autocal, "build_phases", lambda station, **k: [
+        Phase(n, [Step(f"{n}.look", None, {}, lambda s: {}, look)]) for n in ("storage", "floquet", "acceptance")])
+    out = autocal.autocal(LiveCtx(native_dev), ladder="all", ladder_top=3)
+    assert calls == [("readout", 3), ("qubit", 3), ("ladder", 3), ("manipulate", 3)]
+    assert out["ok"] and [s["step"] for s in out["steps"]] == ["storage.look", "floquet.look", "acceptance.look"]
+    calls.clear()
+    out = autocal.autocal(LiveCtx(native_dev), ladder="manipulate")
+    assert calls == [("manipulate", 2)] and out["steps"] == [] and out["ok"]
+
+
+def test_a_stopped_ladder_graph_stops_before_manipulate(native_dev, monkeypatch):  # noqa: F811
+    from mmlab import calib
+    calls = []
+
+    def fake_run(ctx, phase, **kw):
+        calls.append(phase)
+        stop = phase == "ladder"
+        return dict(ok=not stop, phase=phase, stopped="f0-g1.n1_map" if stop else None, nodes=[], written={},
+                    **({"error": "stopped at f0-g1.n1_map: change_too_large"} if stop else {}))
+    monkeypatch.setattr(calib, "run", fake_run)
+    out = autocal.autocal(LiveCtx(native_dev), ladder="ladder,manipulate,storage")
+    assert calls == ["ladder"] and out["ok"] is False and out["error"].startswith("graph phase ladder")
+
+
+def test_the_driven_frame_is_refused(native_dev):  # noqa: F811
+    ctx = LiveCtx(native_dev)
+    with pytest.raises(ValueError, match="rest frame only"):
+        autocal.autocal(ctx, ladder="ladder", ladder_frame="driven")
+    assert ctx.saved == [] and ctx.params == []
 
 
 def test_dataset_write_back(dev, monkeypatch):  # noqa: F811
@@ -216,18 +262,18 @@ def test_dataset_write_back(dev, monkeypatch):  # noqa: F811
 
 def test_unported_step_stops_the_ladder(dev, monkeypatch):  # noqa: F811
     from experiments.autocal._core import Outcome
-    phases = [Phase("ladder", [
-        Step("ladder.res", "ResonatorSpectroscopyExperiment", dict(expts=5, reps=5, relax_delay=50, pulse_e=False,
+    phases = [Phase("storage", [
+        Step("storage.res", "ResonatorSpectroscopyExperiment", dict(expts=5, reps=5, relax_delay=50, pulse_e=False,
              pulse_f=False, pulse_cavity=False, cavity_pulse=[4984.37, 800, 2, 0], qubit=0, start=749.0, step=0.01),
              lambda s: {}, lambda s, e, kw: Outcome(ok=True)),
-        Step("ladder.new", "single_qubit.nowhere.NoSuchPortExperiment", {}, lambda s: {}, lambda s, e, kw: Outcome(ok=True)),
-        Step("ladder.after", None, {}, lambda s: {}, lambda s, e, kw: Outcome(ok=True)),
+        Step("storage.new", "single_qubit.nowhere.NoSuchPortExperiment", {}, lambda s: {}, lambda s, e, kw: Outcome(ok=True)),
+        Step("storage.after", None, {}, lambda s: {}, lambda s, e, kw: Outcome(ok=True)),
     ])]
     monkeypatch.setattr(autocal, "default_phases", lambda station, **k: phases)
     ctx = Ctx(dev)
-    out = autocal.autocal(ctx, ladder="ladder", recover=False)
+    out = autocal.autocal(ctx, ladder="storage", recover=False)
     assert out["unported"] == ["single_qubit.nowhere.NoSuchPortExperiment"]
-    assert [s["name"] for s in ctx.saved] == ["autocal.ladder.res", "autocal.ladder.new"]
+    assert [s["name"] for s in ctx.saved] == ["autocal.storage.res", "autocal.storage.new"]
     bad = ctx.saved[1]["result"]
     assert bad["ok"] is False and "UnportedExperiment" in bad["reason"] and "NoSuchPortExperiment" in bad["reason"]
     assert out["ok"] is False and "NoSuchPortExperiment" in out["error"]
@@ -245,12 +291,11 @@ def test_night_plan_phases_all_ported():
     """ladder=all ladder_top=3 storage_mode=4,5,6,7 is the v1 plan_b: every phase in order, M1-S4..S7, the
     Floquet steps of each mode and the 12 ordered pairs x (coarse, fine), the walk n=3; every class has a port."""
     st = LabdevStation.offline()
-    phases = autocal.select(autocal.build_phases(st, ladder_top=3, storage_mode="4,5,6,7"), ladder="all")
+    phases = autocal.select(autocal.build_phases(st, storage_mode="4,5,6,7"), ladder="all")
     names = [p.name for p in phases]
-    assert names[:3] == ["ladder", "manipulate", "storage"]          # readout, qubit: node graphs (mmlab.calib)
+    assert names[0] == "storage"                 # readout, qubit, ladder, manipulate: node graphs (mmlab.calib)
     assert names[-2:] == ["floquet", "acceptance"] and names.count("storage") == 4
     steps = [s.name for p in phases for s in p.steps]
-    assert any(s.startswith("ladder.f2-g3.") for s in steps)
     for m in (4, 5, 6, 7):
         assert f"storage.M1-S{m}.converged" in steps and f"floquet.M1-S{m}.ea_gain_fine" in steps
     assert len([s for s in steps if s.startswith("floquet.phase_")]) == 24
@@ -319,7 +364,7 @@ def test_supervise_skips_a_storage_mode(dev, monkeypatch):  # noqa: F811
 # ------------------------------------------------------------------------------------------- storage swap length Rabi
 def test_storage_rabi_runs_on_request_only():
     st = LabdevStation.offline()
-    every = autocal.build_phases(st, ladder_top=3, storage_mode="1,7")
+    every = autocal.build_phases(st, storage_mode="1,7")
     assert "storage_rabi" not in [p.name for p in autocal.select(every, ladder="all")]
     ph = autocal.select(every, ladder="storage_rabi")
     assert [s.name for p in ph for s in p.steps] == ["storage_rabi.M1-S1.len_rabi", "storage_rabi.M1-S7.len_rabi"]

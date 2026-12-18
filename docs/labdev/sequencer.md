@@ -57,17 +57,17 @@ Each experiment except resonator spectroscopy takes `relax=` (us, the wait after
 
 Deleted: `mmlab/experiments/single_qubit/length_rabi.py` and `t2_echo.py`. Only their tests used them. Their schedules on the pinned config are frozen in `tests/data/sequencer_port_frozen.json`, and the equivalence tests compare the timelines with those rows.
 
-Kept until stream D (autocal on timelines), because autocal or other ports still import them:
+Stream G (12-18, with autocal's ladder and manipulate phases) deleted `t2_ramsey.py`, `t1.py` and `pulse_probe_ef_spectroscopy.py`: after the readout, qubit, ladder and manipulate phases became node graphs nothing imported them. Their schedules on the pinned config are frozen in `tests/data/m1_port_frozen.json` (made at the parent of the deleting commit); `tests/labdev/test_sequencer_equivalence.py` compares the timelines with those rows. The port-only test of the v1 Ramsey clock (`ramsey_v1_wait_clock`) went with the port.
+
+Kept, with the reason:
 
 | Port | Used by |
 |---|---|
-| `single_shot.py` | autocal (readout steps), other ports (`active_reset_single_shot`, the cavity experiments) |
-| `pulse_probe_spectroscopy.py`, `pulse_probe_ef_spectroscopy.py` | autocal qubit and ladder steps |
-| `t2_ramsey.py` | autocal Ramsey steps |
-| `amplitude_rabi.py` | autocal amplitude Rabi steps |
-| `t1.py` | autocal T1 steps |
-| `error_amplification.py` | autocal ladder and storage steps |
-| `resonator_spectroscopy.py` | `flux_sweep`, `sequential_experiment` |
+| `single_shot.py` | other ports (`active_reset_single_shot`, `dual_rail_base`, qsim readout calibration, `_rb`, `single_shot_gain_sweep`, `readout_efficiency`), `mmlab/sequential.py` |
+| `pulse_probe_spectroscopy.py` | replaced by `mmlab.qubit.qubit_spectroscopy`; kept as the bare-name case of `mmlab.autocal.port_class` (`BARE_NAMES`, three ports define the class name) and for `mmlab.jobs:run` by name; goes with the next port clean-up |
+| `amplitude_rabi.py` | replaced by `mmlab.qubit.amplitude_rabi`; kept as the test port of the `mmlab.jobs` machinery (`test_mmlab_core`, `test_mmlab_live`, `e2e_labdev`, the `mmlab/jobs.py` example) |
+| `error_amplification.py` | autocal storage and Floquet phases |
+| `resonator_spectroscopy.py` | `flux_sweep`, `mmlab/sequential.py` |
 | `active_reset_single_shot.py` | not replaced: a different experiment (reset fidelity per stage, man and storage reset) |
 
 ## Deviations from the ports (each checked exactly in `tests/labdev/test_sequencer_equivalence.py`)
@@ -187,20 +187,19 @@ The pairs agree within about 2.5 sigma of the fits. Notes:
 
 - f1-g2 spectroscopy reads about 3.5 MHz above the stored `M1:ladder.f1-g2.pi.freq` (1996.78 MHz) in both programs. This is autocal procedure finding 4 (`docs/status/autocal.md`): the sideband qubit spectroscopy reads about 3.5 MHz above the chevron. It is not a timeline defect.
 - f0-g1 length Rabi: the timeline's pi length is 1.3 % (pass 1) and 1.8 % (pass 2) longer (1.1 and 1.5 sigma; 1.8 sigma together). No program convention explains it. The two compiled programs are the same pulse by pulse on the mock. Both use a flat_top with 6 sideband cycles of ramp on each side (sigma 0.005 us, 3 sigma per ramp). The swept value is the plateau only, in both programs, and the same ramp sigma, gain and frequency come from the two config branches. On v2 the tProc and the generators all run at 399.36 MHz, so the v1 clock flags do not apply to this port (`length_rabi_f0g1_general` has none). The only difference is the rounding of the plateau to whole cycles. The sweep asked for start 3/430.08 us and step 0.045 us. The port rounds each point (played = labelled within 0.5 cycle, 1.25 ns) and reports the labelled length. The timeline sweeps 3 + 18 k cycles (step 0.045072 us) and reports the played length. A noise-free fit with each convention gives pi lengths 0.03 % apart. The timeline's convention (x = the played plateau) is the right one physically, but the effect is negligible. The gap comes from the fitted phase, not the Rabi rate. The rates agree: 0.9127 / 0.9135 MHz (pass 1) and 0.9112 / 0.9052 MHz (pass 2, 1 sigma). The phases are -86.3 / -88.7 deg and -82.8 / -84.8 deg. The pi length comes from the phase and the rate together, so a 2 deg phase difference moves it by about 6 ns. The ramps add an area of about 12.5 ns (phase about -86 deg). Take this as fit noise in the phase, and watch it in stream G. The timeline's SNR is lower (10.2 and 10.9, against 14.2 and 13.7 for the port at the same reps); stream G can check why.
+- Parity revival: both columns are biased early. On `rebuild-native-0.40mA` the parity pi/2 pulses played at `q:qubit.f_ge` 21 kHz above the qubit, so the fringe ran at |chi| + 0.021 MHz. On resonance the native revival is 1.53 to 1.54 us (stream G, `docs/labdev/nodes.md`).
 - gain_to_alpha: pass 2 differs by 2 % (2.6 sigma of the timeline's fit); pass 1 by 0.4 %. Open.
 - Error amplification: the fits are very precise, so small gaps are 1.7 to 2.4 sigma: 0.07 % in the g1-e1 pi gain, 1 kHz in the f0-g1 frequency. The 14 kHz f0-g1 step between passes is the same on both sides (device drift).
 - Pass 1 f1-g2 spectroscopy port: the fit's SNR is 3.3 (the trust rule wants 5); pass 2 is good.
 
-### Ports: kept until stream G
+### Ports: deleted or kept after stream G
 
-No M1 port is deleted yet: autocal's ladder and manipulate phases still run them by class name (`mmlab/autocal.py`, `port_class`).
+Stream G (12-18) deleted `error_amplification_2d.py`, `length_rabi_f0g1_general.py`, `parity_delay.py` and `parity_gain.py` (and `t2_ramsey.py`, above): only autocal's old ladder and manipulate phases ran them. Their schedules are frozen in `tests/data/m1_port_frozen.json`; `tests/labdev/test_m1_equivalence.py` compares the timelines with those rows, with the same deviations.
 
-| Port | Used by |
+| Port | Kept because |
 |---|---|
-| `t2_ramsey.py`, `amplitude_rabi.py` | autocal ladder (rung Ramsey, amplitude Rabi); `mmlab/jobs.py` examples |
-| `error_amplification.py` | autocal ladder and storage phases; `error_amplification_2d.py` |
-| `error_amplification_2d.py` | autocal ladder (`n1_map`) |
-| `pulse_probe_f0g1_spectroscopy.py`, `length_rabi_f0g1_general.py` | autocal ladder (`qspec`, `chevron`, `lenrabi`) |
-| `parity_delay.py`, `parity_freq.py`, `t2_cavity.py`, `parity_gain.py` | autocal manipulate phase; `t2_cavity` also by `t2_cavity_mod.py`, `t2_cavity_mode.py` |
+| `amplitude_rabi.py`, `error_amplification.py` | see above (the `mmlab.jobs` test port; autocal storage and Floquet) |
+| `pulse_probe_f0g1_spectroscopy.py`, `parity_freq.py` | `mmlab/sequential.py` (the M1 flux sweeps `manipulate_spectroscopy_dc_flux_sweep`, `manipulate_dc_flux_sweep`) |
+| `t2_cavity.py` | `t2_cavity_mod.py`, `t2_cavity_mode.py` |
 | `t1_cavity_mode.py` | not replaced in full (storage modes, parity readout, fock 2) |
 | `t2_cavity_displacement.py` | not replaced in full (qubit-in-e traces for chi, single-gain variants) |
