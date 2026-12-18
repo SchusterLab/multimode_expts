@@ -203,3 +203,48 @@ Stream G (12-18) deleted `error_amplification_2d.py`, `length_rabi_f0g1_general.
 | `t2_cavity.py` | `t2_cavity_mod.py`, `t2_cavity_mode.py` |
 | `t1_cavity_mode.py` | not replaced in full (storage modes, parity readout, fock 2) |
 | `t2_cavity_displacement.py` | not replaced in full (qubit-in-e traces for chi, single-gain variants) |
+
+## Storage (phase 3, stream H, 2026-12-18)
+
+The storage modes S1..S7 through M1 on the same core. `mmlab/storage.py` holds the experiments; the device model gives the pulses and the frames (`docs/labdev/keys.md`, "The storage keys"):
+
+```python
+dev = Device.from_ctx(ctx)
+dev["M1-S4"].swap.pi()              # the M1-S4 swap: flat_top on a flux line (< 1800 MHz: flux_low), plateau swap.pi
+dev["M1-S4"].swap.hpi(phase=90)     # the half swap
+dev["M1-S4"].floquet.pulse()        # the calibrated Floquet pulse (a pi / pi_frac swap, preload_flattop)
+dev.prep_storage("S4", "+x")        # a storage state through M1 (ge pi/2, e-f pi, f0-g1, swap; table gaps)
+dev.floquet_frames([4, 5, 6, 7])    # {"frames": ..., "couplings": ...}: the phase matrix for Timeline(...)
+dev.storage_frames([4, 5])          # the storage idling frames (idling_freq) and idling phases
+```
+
+```
+labdev submit bf5 mmlab.storage:run name=storage_chevron stor=4 freq=878.21:879.41:11 length=0.02:4.92:50 coupler_A=0.0004 --config rebuild-storage-0.40mA
+```
+
+Frame coupling. A pulse in one frame can shift the phase of others: `Timeline(..., couplings={"M1-S5": {"M1-S4": 1.35}})` adds 1.35 deg to frame M1-S4 after each play in frame M1-S5. `timeline.lower` applies it, so the compiler and the simulator get the same phases, and a Floquet train is played against the phase ledger by construction (v1 kept the ledger by hand in each program, `experiments/qsim/floquet_phase_frame.py`). Two families of frames, as v1 had two ledgers: the Floquet frames (one per pair; a Floquet pulse on B shifts A by `M1-S<A>:floquet.phase_from.M1-S<B>`, no self term) and the storage frames (one per storage; detuning `S<k>:idling_freq`; a swap in frame S<j> shifts S<k> by `S<k>:idling_phase.S<j>`, the diagonal too). A coupling may be a Sweep: the Stark amplification scans the candidate matrix entry as a coupling.
+
+Hardware repeats. `repeat(n, *body, hw=True)` compiles to a tProc loop inside the shot (`open_loop` / `close_loop`). Each frame phase in the body must advance by the same amount in every pass; pulse k then plays at phase0 + k x advance, a qick sweep on that loop. The program does not grow with the depth (a 640-pulse Floquet train compiles to the same size as an 80-pulse one). `schedule()` unrolls such loops, so the equivalence tests compare them pulse by pulse with the ports' unrolled trains. A body holds plays, constant delays and virtual Z only; a frame whose advance per pass is swept may not be played in the body (it may be after it: the Stark amplification's B pairs).
+
+| Function | Port it replaces (autocal step) | Estimator | Value |
+|---|---|---|---|
+| `storage_spectroscopy` | `rf_flux_spectroscopy_f0g1` with `stor_spec_pre` (`storage.<row>.spec`) | `fitting.spectroscopy.fit_lorentzian` | `freq` (the weak line: seeds the chevron window) |
+| `storage_chevron` (frequency x length, one program) | `sideband_general` through SweepRunner (`storage.<row>.chevron`) | `fitting.chevron.fit_chevron`, AUTOCAL_STORAGE checks | `freq` = f0, `pi_length` |
+| `storage_length_rabi` | `sideband_general` (`storage.<row>.len_rabi`) | `fitting.rabi.fit_length_rabi` | `pi_length` -> `M1-S<k>:swap.pi` |
+| `storage_error_amplification` (frequency, gain) | `error_amplification`, pulse type storage (`storage.<row>.ea_*`) | `fitting.error_amplification` (product scaled to e) | `best` |
+| `floquet_error_amplification` (frequency, gain) | `error_amplification`, pulse type floquet (`floquet.<row>.ea_*`) | the same | `best` |
+| `stark_amplification` (phase as a hardware sweep) | `SidebandStarkAmplification` (`floquet.phase_*`) | `fit_error_amplification(periodic=True)` on the product scaled to g | `phase_from` -> `M1-S<A>:floquet.phase_from.M1-S<B>` |
+| `storage_t1` | none in autocal (`t1_cavity_mode` has a storage path) | `fitting.decay.fit_t1` | `T1` |
+| `active_reset_full`, `man_dump` (composites) | `MMProgramV2.active_reset` with man and storage reset | - | - |
+
+The estimators are wrapped from fitting/ as they are today; stream I moves the storage fits onto the contract.
+
+Deviations from the ports (each checked exactly in `tests/labdev/test_storage_equivalence.py`; the full active reset with the M1 dump at the chi-dressed offsets and the storage dumps is equal pulse by pulse):
+
+- Hardware sweeps where the port ran one program per point: the spectroscopy frequency, the chevron (frequency and plateau), the length Rabi plateau, the Stark amplification phase (one program per B pulse count). x is the played value (qick rounds a swept frequency's step: the last spectroscopy point is up to 80 Hz from nominal).
+- Flux spectroscopy: the probe is the labelled length. The port's default (`flux_v1_length_clock`) played it 7.7 % longer (v1 tProc cycles on a v2 generator).
+- The f0-g1 pulse of the 'man' gate uses its ladder sigma (`M1:ladder.f0-g1.pi.sigma`; v1: `"":manipulate.ramp_sigma`; 0.005 us in both on every stored set).
+- Floquet pulses go on the flux line of the swap rule (below 1800 MHz flux_low; v1's error-amplification gate used 1000 MHz, the qsim programs 1800). Both roles are generator 1 on bf5, so the programs are the same.
+- `swap.ramp_sigma` (new, optional) wins over `"":storage.ramp_sigma` when set; no stored set has it.
+
+Tests: `tests/labdev/test_storage_equivalence.py` (8 cases against the ports), `tests/labdev/test_storage_golden.py` (`tests/data/storage_golden.json`), `tests/labdev/test_storage_sim.py` (known truth on `mmlab.core.sim.StorageModel`: beam splitters through M1 with a gain-shifted resonance and the Stark phase of other rows; the phase matrix entry of the model is its Stark phase minus the walk of the storage's drive frame during the other pulse; no-signal cases; the job entry), `tests/test_core_sim_storage.py` (the model against physics worked by hand), `tests/labdev/test_storage_core.py` (hardware repeat = unrolled train; preload_flattop), `tests/test_core_timeline.py` (couplings and hardware repeats against hand-worked phases).
