@@ -217,69 +217,6 @@ def test_ramsey_frequency_error_limit():
     assert not ok and 'fit error' in info['reason']
 
 
-def test_photon0_seed_keeps_the_driven_frame_value_unless_far_from_the_bare_qubit():
-    from slab import AttrDict
-    from experiments.autocal import _ladder
-
-    def station(f_table, g_table):
-        rung = dict(frequency=[f_table, 3561.0], gain=[g_table, 9000], length=[0, 0], sigma=[0.035, 0.035])
-        cfg = AttrDict(dict(device=dict(qubit=dict(f_ge=[3561.52], f_ef=[3417.98], pulses=dict(pi_ge=dict(gain=[9077]))),
-                                        multiphoton=dict(pi={'gn-en': rung}, hpi={'gn-en': deepcopy_rung(rung)}))))
-        return SimpleNamespace(hardware_cfg=cfg)
-
-    def deepcopy_rung(r):
-        return {k: list(v) for k, v in r.items()}
-
-    warm = station(3562.09, 9204)                            # stored driven-frame values, 0.57 MHz / 1.4 % from bare
-    out = _ladder._seed_rung('g0-e0', {'pi': warm.hardware_cfg.device.multiphoton.pi,
-                                       'hpi': warm.hardware_cfg.device.multiphoton.hpi})(warm, None, {})
-    assert [c.new for c in out.changes][:2] == [3562.09, 9204]
-    cold = station(3566.68, 9449)                            # before the cooldown: 5.2 MHz away
-    out = _ladder._seed_rung('g0-e0', {'pi': cold.hardware_cfg.device.multiphoton.pi,
-                                       'hpi': cold.hardware_cfg.device.multiphoton.hpi})(cold, None, {})
-    assert [c.new for c in out.changes][:2] == [3561.52, 9449]      # frequency from the bare qubit; gain within 10 %: kept
-
-
-def test_ladder_rungs_use_the_rest_frame_by_default():
-    """12-10: Ramsey (rest frame) + Rabi + gain error amplification; no frequency error amplification (driven frame)."""
-    from experiments.autocal import _ladder
-    names = [s.name for s in _ladder.rung_steps('g1-e1', {})]
-    assert names == ['ladder.g1-e1.seed', 'ladder.g1-e1.ramsey', 'ladder.g1-e1.amprabi', 'ladder.g1-e1.ea_pi_gain']
-    g0 = [s.name for s in _ladder.rung_steps('g0-e0', {})]
-    assert 'ladder.g0-e0.ea_hpi_gain' in g0 and not any('freq' in n for n in g0)
-    driven = [s.name for s in _ladder.rung_steps('g1-e1', {}, frame='driven')]
-    assert driven == ['ladder.g1-e1.seed', 'ladder.g1-e1.ea_pi_freq', 'ladder.g1-e1.ea_pi_gain']
-
-
-def test_rest_frame_seeds_follow_the_qubit_and_chi():
-    from slab import AttrDict
-    from experiments.autocal import _ladder
-    rung = dict(frequency=[3566.0, 3570.0, 3570.0], gain=[9300, 9000, 9000], length=[0, 0, 0], sigma=[0.035] * 3)
-    cfg = AttrDict(dict(device=dict(qubit=dict(f_ge=[3563.03], f_ef=[3419.6], pulses=dict(pi_ge=dict(gain=[9263]))),
-                                    manipulate=dict(chi_ge=[-0.3175], chi_ef=[-0.2759]),
-                                    multiphoton=dict(pi={'gn-en': rung}, hpi={'gn-en': {k: list(v) for k, v in rung.items()}}))))
-    st = SimpleNamespace(hardware_cfg=cfg)
-    for c in _ladder._seed_rung('g0-e0', {}, 'rest')(st, None, {}).changes:
-        c.set()
-    assert rung['frequency'][0] == 3563.03 and rung['gain'][0] == 9300          # gain within 10 %: kept
-    assert cfg.device.multiphoton.hpi['gn-en']['frequency'][0] == 3563.03       # pi/2 on the pi frequency
-    for c in _ladder._seed_rung('g1-e1', {}, 'rest')(st, None, {}).changes:
-        c.set()
-    assert abs(rung['frequency'][1] - (3563.03 - 0.3175)) < 1e-9 and rung['gain'][1] == 9300
-    for c in _ladder._seed_rung('g2-e2', {}, 'rest')(st, None, {}).changes:
-        c.set()
-    assert abs(rung['frequency'][2] - (3563.03 - 2 * 0.3175)) < 1e-9
-
-
-def test_rung_ramsey_and_rabi_drive_the_rung_frequency(mock_station):
-    from experiments.autocal import _ladder
-    t = mock_station.hardware_cfg.device.multiphoton.pi['en-fn']
-    cfg = _ladder.ramsey_pre(mock_station, dict(_ladder.RAMSEY), transition='e1-f1')
-    assert cfg.user_defined_freq[:2] == [True, float(t['frequency'][1])] and cfg.user_defined_freq[2] == int(t['gain'][1]) // 2
-    cfg = _ladder.amprabi_pre(mock_station, dict(_ladder.AMPRABI), transition='e1-f1')
-    assert cfg.user_defined_freq == [True, float(t['frequency'][1])] and cfg.sigma_test == float(t['sigma'][1])
-
-
 def test_start_at_and_phase_filter(tmp_path):
     st = FakeStation()
     phases = [Phase('p1', [_config_step('p1.a', 'a', 5.0, True), _config_step('p1.b', 'b', 6.0, True)]),
@@ -319,17 +256,16 @@ def test_default_plan_builds_every_step_on_a_mock_station(mock_station, tmp_path
     run = AutocalRun(mock_station, None, default_phases(mock_station), out_dir=tmp_path)
     rows = run.budget(verbose=False)
     names = [r[1] for r in rows]
-    # the readout and qubit phases are mmlab/calib node graphs (12-17): the v1 plan starts at the ladder
-    assert names[0].startswith('ladder.') and names[-1].startswith('storage.M1-S4')
-    assert not [n for n in names if n.startswith(('readout.', 'qubit.'))]
-    assert {'ladder.f0-g1.chevron', 'ladder.f1-g2.ea_freq', 'manipulate.gain_to_alpha'} <= set(names)
-    assert 0.3 < sum(r[2] for r in rows) / 3600 < 4
+    # the readout, qubit, ladder and manipulate phases are mmlab/calib node graphs (12-17, 12-18): the v1 plan is the
+    # storage phase
+    assert names[0].startswith('storage.M1-S4') and names[-1].startswith('storage.M1-S4')
+    assert not [n for n in names if n.startswith(('readout.', 'qubit.', 'ladder.', 'manipulate.'))]
+    assert 0.1 < sum(r[2] for r in rows) / 3600 < 2
     for ph, st in run.steps():                               # every acquisition step keeps the coupler yoko ramp on
         assert st.expt is None or st.defaults.get('avoid_yoko') is False, st.name
 
 
-@pytest.mark.parametrize('name', ['ladder.f0-g1.lenrabi', 'ladder.f1-g2.n1_map', 'manipulate.single_shot_ar',
-                                  'storage.M1-S4.ea_freq_coarse'])
+@pytest.mark.parametrize('name', ['storage.M1-S4.chevron', 'storage.M1-S4.ea_freq_coarse'])
 def test_mock_acquisition_is_rejected_and_nothing_applied(mock_station, tmp_path, name):
     """Mock data is flat: the step runs end to end (compile, acquire, evaluate) and its check must reject it."""
     from experiments.autocal import default_phases
@@ -347,27 +283,11 @@ def test_mock_acquisition_is_rejected_and_nothing_applied(mock_station, tmp_path
     assert state(mock_station) == before
 
 
-def test_sideband_ends_with_the_n1_map_and_gain_to_alpha_follows_an_active_reset_shot(mock_station, tmp_path):
-    """seb 10-20: the ladder needs the single-pulse sideband optimum (10-02 drive memory); the gain-to-alpha scan the
-    active-reset confusion matrix the Wigner uses."""
-    from experiments.autocal import default_phases
-    names = [st.name for ph in default_phases(mock_station) for st in ph.steps]
-    for sb in ('f0-g1', 'f1-g2'):
-        i = names.index(f'ladder.{sb}.n1_map')
-        assert names[i - 1] == f'ladder.{sb}.ea_freq' and names[i + 1] == f'ladder.{sb}.lenrabi_final'
-    i = names.index('manipulate.gain_to_alpha')
-    assert names[i - 1] == 'manipulate.single_shot_ar'
-    run = AutocalRun(mock_station, None, default_phases(mock_station), out_dir=tmp_path)
-    kw, cfg, _ = run.build(next(st for ph in run.phases for st in ph.steps if st.name == 'manipulate.single_shot_ar'))
-    assert cfg.active_reset is True and cfg.pre_selection_reset is True and cfg.pre_selection_parity is True
-
-
 def test_vacuum_width_fit_recovers_gain_to_alpha():
     """B' (10-20): offset fixed at 0, centre at 0, on autocal's grid; the fit error matches the scatter of the
     synthetic runs (fitting.parity.fit_vacuum_width)."""
-    from experiments.autocal._manipulate import G2A_PTS, G2A_START, G2A_STEP
     from fitting.parity import fit_vacuum_width
-    x = G2A_START + G2A_STEP * np.arange(G2A_PTS)
+    x = 112 * np.arange(41)                                  # the 10-20 grid: gains 0 .. 4480 DAC
     vals = []
     for k in range(30):
         y = 0.94 * np.exp(-2 * (2.58e-4 * x) ** 2) + 0.016 * RNG.standard_normal(x.size)       # 0.032 at 500 reps -> 0.016 at 2000
@@ -377,20 +297,6 @@ def test_vacuum_width_fit_recovers_gain_to_alpha():
         assert abs(c - 0.94) < 0.03 and r['offset'] == 0.0
     vals = np.array(vals)
     assert abs(vals.mean() / 2.58e-4 - 1) < 0.004 and 0.5 * sg < vals.std() < 2 * sg and vals.std() / 2.58e-4 < 0.01
-
-
-def test_gain_to_alpha_step_uses_the_flank_grid(mock_station, tmp_path):
-    # rounds stays 1: ParityGainExperiment fails with rounds > 1 and active reset (10-20)
-    from experiments.autocal import default_phases
-    run = AutocalRun(mock_station, None, default_phases(mock_station), out_dir=tmp_path)
-    st = next(st for ph in run.phases for st in ph.steps if st.name == 'manipulate.gain_to_alpha')
-    kw, cfg, _ = run.build(st)
-    # 12-10: the grid is set in alpha (0..1.15), so the gain step follows the current gain_to_alpha
-    from experiments.autocal._manipulate import G2A_MAX_ALPHA
-    g2a = float(mock_station.hardware_cfg.device.manipulate.gain_to_alpha[0])
-    assert (cfg.start, cfg.expts, cfg.reps, cfg.rounds) == (0, 41, 2000, 1)
-    assert abs(cfg.step * 40 * g2a / G2A_MAX_ALPHA - 1) < 0.02
-    assert 6 < st.seconds(cfg, kw) / 60 < 8
 
 
 def test_supervise_widens_then_repeats_at_normal_settings(tmp_path):

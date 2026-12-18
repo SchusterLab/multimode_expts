@@ -19,7 +19,6 @@ from mmlab.calib import qubit as Cq
 from mmlab.core import node as N
 from mmlab.core.device import Device
 from mmlab.core.run import Data
-
 from tests.test_calib_nodes import bf5_device
 
 RUNS = {r["code"]: r for r in json.loads((Path(__file__).parent / "data" / "m1_fits" / "runs.json")

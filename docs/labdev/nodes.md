@@ -166,6 +166,13 @@ Differences from the old phases, on purpose:
 - `M1:revival_time` has its native meaning (the wait between the pi/2 pulses): 30 ns longer than the old port's number for the same physics (`docs/labdev/sequencer.md`, M1).
 - The gain-to-alpha estimator applies the confusion correction with `q:readout.confusion.active_reset`, as v1 `bin_ss_data` did (without it `alpha_scale` is lower by P(e|e) - P(e|g)).
 
+The f0-g1 pulse is stored twice (`docs/labdev/keys.md`): `M1:ladder.f0-g1.pi.*` (what `dev.M1.sideband(0)` and every node reads) and the M1 row of the v1 swap table, `M1:swap.*` (what the ports' `man` gate reads: the storage and Floquet phases). The sideband nodes read only `M1:ladder.f0-g1.pi.*` and write both: `M1:swap.freq` with the frequency (chevron, EA, N = 1 map) and `M1:swap.pi` with the length (both length Rabis), as the old steps' `ds_item` did. `M1:swap.gain` and `swap.hpi` are not written (the old steps did not either). The two copies can differ on old configuration sets until a node writes them.
+
+### What it replaced
+
+- `mmlab.autocal:autocal` runs readout, qubit, ladder and manipulate as graphs (`GRAPH`), in that order, in the same job; `ladder_top` gives the ladder's top; `ladder_frame` other than `rest` is refused. The v1 phases after them are storage, Floquet, acceptance (and storage_rabi on request); `experiments.autocal.default_phases` is the storage phase only.
+- Deleted: `experiments/autocal/_ladder.py`, `_manipulate.py`, `_qubit.py` (the last kept only names for the old ladder and manipulate steps and two 12-10 notebooks; those notebooks now carry a "Historical" header: check out labdev 12cefe8 to run them again), `experiments.autocal.seed_sections`, and the ports only these phases ran (`docs/labdev/sequencer.md`, "Ports: deleted or kept": `t2_ramsey`, `t1`, `pulse_probe_ef_spectroscopy`, `error_amplification_2d`, `length_rabi_f0g1_general`, `parity_delay`, `parity_gain`; their schedules frozen in `tests/data/m1_port_frozen.json`).
+
 ### Findings (sim)
 
 - The final length Rabi at the old setting (100 points over 1.5 pi, 0.75 of a period) reads the pi length 3-5 % short in `fitting.rabi.fit_length_rabi`, with errors 5-10x too small; on 3 pi it is unbiased. Pinned as a strict xfail (`tests/labdev/test_calib_m1_sim.py`). The node keeps the old 1.5 pi until the device comparison; then `span_pi=3` is the fix.

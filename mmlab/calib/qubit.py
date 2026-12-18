@@ -20,13 +20,18 @@ from __future__ import annotations
 
 import numpy as np
 
+from fitting import quality as FQ
 from fitting.decay import check_t1, fit_t1, fit_t1_ef
 from fitting.rabi import AUTOCAL as RABI_AUTOCAL
 from fitting.rabi import check_rabi, fit_amplitude_rabi
 from fitting.ramsey import AUTOCAL as RAMSEY_AUTOCAL
 from fitting.ramsey import check_ramsey, fit_echo, fit_ramsey
-from fitting import quality as FQ
-from fitting.single_shot import AUTOCAL_FINAL, AUTOCAL_FIRST, check_single_shot, fit_single_shot
+from fitting.single_shot import (
+    AUTOCAL_FINAL,
+    AUTOCAL_FIRST,
+    check_single_shot,
+    fit_single_shot,
+)
 from fitting.spectroscopy import AUTOCAL as LINE_AUTOCAL
 from fitting.spectroscopy import check_line, fit_lorentzian
 from mmlab import qubit as Q

@@ -6,7 +6,9 @@ here exactly, with the expected numbers worked out from the deviation, not taken
 
 The echo and length Rabi ports were deleted after the device comparison (docs/labdev/sequencer.md): their schedules
 on the pinned config are frozen in tests/data/sequencer_port_frozen.json (made with the ports at 86b024d), and the
-timelines are compared with those frozen rows, with the same deviations.
+timelines are compared with those frozen rows, with the same deviations. Stream G (12-18) deleted the Ramsey, T1 and
+ef spectroscopy ports in the same way (tests/data/m1_port_frozen.json, keys `ramsey/..`, `t1/..`,
+`qubit_spectroscopy_ef/..`).
 
 `uv run tools/test_labdev.py tests/labdev/test_sequencer_equivalence.py`
 """
@@ -33,6 +35,7 @@ F = SOCCFG["tprocs"][0]["f_time"]            # tProc clock (MHz)
 
 
 FROZEN = json.loads((Path(__file__).parents[1] / "data" / "sequencer_port_frozen.json").read_text())
+FROZEN_G = json.loads((Path(__file__).parents[1] / "data" / "m1_port_frozen.json").read_text())["rows"]
 
 
 def cyc(t):
@@ -100,53 +103,37 @@ RAMSEY = dict(ramsey_freq=1.0, start=0.01, step=0.1, expts=101, checkEF=False, q
 
 
 @pytest.mark.parametrize("transition", ["ge", "ef"])
-def test_ramsey(cfg, cal, transition):
-    from mmlab.experiments.single_qubit.t2_ramsey import RamseyProgram
+def test_ramsey(cal, transition):
+    """Port: t2_ramsey with RAMSEY (checkEF, qubit_ge_init, qubit_ge_after for ef; frozen)."""
     ef = transition == "ef"
-    p = port(cfg, RamseyProgram, **dict(RAMSEY, checkEF=ef, qubit_ge_init=ef, qubit_ge_after=ef))
     m = mine(cal, Q.ramsey(cal.q, Sweep(0.01, 0.01 + 0.1 * 100, 101), detuning=1.0, transition=transition).timeline)
     step = cyc(0.1)
     first = 1 if ef else 0            # index of the first pi/2 in the list
     for k in (0, 1, 50, 100):
-        a, b = sched(p, cal, {"wait": k}), sched(m, cal, {"wait": k})
+        a, b = FROZEN_G[f"ramsey/{transition}/wait={k}"], sched(m, cal, {"wait": k})
         # DEVIATION: the frame counts every wait since the first pi/2 (0.01 + start + 0.01) and the snapped step;
         # the port: 360 rf step k
         off = 360 * 1.0 * (0.02 + 0.01 + k * step) - 360 * 1.0 * 0.1 * k
         assert_same(a, b, phase_offset=lambda j: off if j == first + 1 else 0.0)
 
 
-def test_ramsey_with_active_reset(cfg, cal):
-    from mmlab.experiments.single_qubit.t2_ramsey import RamseyProgram
-    p = port(cfg, RamseyProgram, **dict(RAMSEY, active_reset=True, ef_reset=True, pre_selection_reset=False))
+def test_ramsey_with_active_reset(cal):
+    """Port: t2_ramsey with RAMSEY, active_reset, ef_reset, no pre-selection (frozen)."""
     m = mine(cal, Q.ramsey(cal.q, Sweep(0.01, 10.01, 101), 1.0, active_reset_first=True).timeline)
-    a, b = sched(p, cal, {"wait": 3}), sched(m, cal, {"wait": 3})
+    a, b = FROZEN_G["ramsey_active_reset/wait=3"], sched(m, cal, {"wait": 3})
     assert sum(1 for r in b if r["cond"]) == 2, "two conditional pi pulses (ge and ef reset)"
     off = 360 * (0.03 + 3 * cyc(0.1)) - 360 * 0.1 * 3
     i2 = [k for k, r in enumerate(b) if r["kind"] == "pulse" and r["line"] == "qubit" and not r["cond"]][-1]
     assert_same(a, b, phase_offset=lambda j: off if j == i2 else 0.0)
 
 
-def test_ramsey_v1_wait_clock_is_the_only_other_difference(cfg, cal):
-    """The port's default plays v1's 7.1 % short wait; the timeline plays the labelled one."""
-    from mmlab.experiments.single_qubit.t2_ramsey import RamseyProgram
-    p = port(cfg, RamseyProgram, **dict(RAMSEY, ramsey_v1_wait_clock=True))
-    m = mine(cal, Q.ramsey(cal.q, Sweep(0.01, 10.01, 101), 1.0).timeline)
-    a, b = sched(p, cal, {"wait": 100}), sched(m, cal, {"wait": 100})
-    # port: v1 cycles of the 399.36 MHz generator clock counted as 430.08 MHz tProc cycles, then snapped to v2 cycles
-    v1 = lambda t: cyc(round(t * 399.36) / 430.08)
-    gap = b[1]["t"] - a[1]["t"]
-    assert gap == pytest.approx((cyc(0.01) + 100 * cyc(0.1)) - (v1(0.01) + 100 * v1(0.1)), abs=1e-6)
-    assert gap == pytest.approx(10.0 * (1 - 399.36 / 430.08), rel=0.06)     # about 0.71 us at a 10 us wait
-
-
 @pytest.mark.parametrize("transition", ["ge", "ef"])
-def test_t1(cfg, cal, transition):
-    from mmlab.experiments.single_qubit.t1 import T1Program
+def test_t1(cal, transition):
+    """Port: t1, 0 .. 1980 us in steps of 20, qubit_ef for ef (frozen)."""
     ef = transition == "ef"
-    p = port(cfg, T1Program, start=0, step=20, expts=100, qubit_ef=ef, relax_delay=2500)
     m = mine(cal, Q.t1(cal.q, Sweep(0, 20 * 99, 100), transition).timeline)
     for k in (0, 7, 99):
-        a, b = sched(p, cal, {"wait": k}), sched(m, cal, {"wait": k})
+        a, b = FROZEN_G[f"t1/{transition}/wait={k}"], sched(m, cal, {"wait": k})
         if not ef:
             assert_same(a, b)
         else:
@@ -179,16 +166,12 @@ def test_qubit_spectroscopy_ge(cfg, cal):
         assert_same(sched(p, cal, {"freq": k}), sched(m, cal, {"freq": k}))
 
 
-def test_qubit_spectroscopy_ef(cfg, cal):
-    from mmlab.experiments.single_qubit.pulse_probe_ef_spectroscopy import (
-        PulseProbeEFSpectroscopyProgram,
-    )
+def test_qubit_spectroscopy_ef(cal):
+    """Port: pulse_probe_ef_spectroscopy, 25 MHz around f_ef in 500 points, 1 us at 100 DAC (frozen)."""
     f0 = cal.q.ef.freq - 12.5
-    p = port(cfg, PulseProbeEFSpectroscopyProgram, start=f0, step=0.05, expts=500, length=1, gain=100, qubit_f=False,
-             relax_delay=500)
     m = mine(cal, Q.qubit_spectroscopy(cal.q, Sweep(f0, f0 + 0.05 * 499, 500), 100 / 32766, 1.0, "ef").timeline)
     for k in (0, 499):
-        a, b = sched(p, cal, {"freq": k}), sched(m, cal, {"freq": k})
+        a, b = FROZEN_G[f"qubit_spectroscopy_ef/freq={k}"], sched(m, cal, {"freq": k})
         # DEVIATION: readout phase calibrated (port: v1's 0). v1's 0.0465 us wait and the 0.05 us here are both
         # 20 tProc cycles.
         ro_phase = cal.q.readout.phase

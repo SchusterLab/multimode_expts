@@ -203,9 +203,10 @@ def test_rerun_after_a_qubit_change_reaches_the_ladder_and_manipulate():
 def test_final_length_rabi_on_1_5_pi_is_unbiased():
     """Known truth: the ideal device, the f0-g1 final length Rabi at the old setting (100 points over 1.5 pi) must give
     the model's pi length within 1.5 %. It does not (0.499-0.506 against 0.527, errors ~0.002); on 3 pi it does."""
-    from tests.labdev.test_m1_sim import device, go as go_scan
     from mmlab.calib import m1 as C
     from mmlab.core.node import view
+    from tests.labdev.test_m1_sim import device
+    from tests.labdev.test_m1_sim import go as go_scan
     nd = calib.graphs()["ladder"]["f0-g1.lenrabi_final"]
     dev = device()
     for span_pi, must in ((3.0, True), (1.5, None)):

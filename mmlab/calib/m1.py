@@ -42,8 +42,20 @@ from mmlab.core.run import Coord, Data, Scan
 from mmlab.core.timeline import Timeline, play
 from mmlab.qubit import GAIN_MAX, _readout_tail, _relax
 
-from .qubit import DAC, EF_PI, GE_HPI, GE_PI, READOUT, _curve, _judged, _plain, _u, fit_rabi_node, fit_ramsey_node
-from .qubit import signal
+from .qubit import (
+    DAC,
+    EF_PI,
+    GE_HPI,
+    GE_PI,
+    READOUT,
+    _curve,
+    _judged,
+    _plain,
+    _u,
+    fit_rabi_node,
+    fit_ramsey_node,
+    signal,
+)
 
 MODE = "M1"
 HPI_RUNGS = ("g0-e0",)                  # the rungs whose pi/2 is calibrated (logical preparation, prep_fock_state)
@@ -95,7 +107,11 @@ def fit_ea_node(ig: float, ie: float, final: str = "g"):
     chk.gaussian limits). `edge_only`: a clean peak only too close to the edge (the recentre rule may move the window
     onto it)."""
     def fit(d: Data) -> dict:
-        from fitting.error_amplification import check_error_amplification, ea_product, fit_error_amplification
+        from fitting.error_amplification import (
+            check_error_amplification,
+            ea_product,
+            fit_error_amplification,
+        )
         x = np.asarray(d.x["x"], float)
         try:
             prod = ea_product(np.asarray(d.z["m"]).real, (ig, ie), final)

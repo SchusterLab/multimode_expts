@@ -10,6 +10,9 @@
 # ---
 
 # %% [markdown]
+# Historical (12-10, v1 job server): needs experiments/autocal/_ladder.py, _manipulate.py and _qubit.py, deleted by the commit that replaced them with the mmlab.calib ladder and manipulate nodes (stream G, branch labdev-guan/m1-nodes); check out labdev 12cefe8 to run it again.
+
+# %% [markdown]
 # # Does the qubit pi pulse see a drive-induced shift? Frequency error amplification vs pulse width
 # (guan + Claude, 2026-12-10; runs in parallel with the autocal run of `20261210_autocal_0p15mA.py`, jobs interleave)
 #

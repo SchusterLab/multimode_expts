@@ -1,13 +1,14 @@
 """The autocal ladder (experiments/autocal) as a labdev job, on the tProc v2 ports.
 
-    bin/labdev submit bf5 mmlab.autocal:autocal --wait ladder=readout,qubit,ladder
-    bin/labdev submit bf5 mmlab.autocal:autocal --wait ladder=ladder steps='ladder.g0-e0.*'
-    bin/labdev submit bf5 mmlab.autocal:autocal --wait ladder=manipulate start_at=manipulate.parity_freq \
+    bin/labdev submit bf5 mmlab.autocal:autocal --wait ladder=readout,qubit,ladder,manipulate
+    bin/labdev submit bf5 mmlab.autocal:autocal --wait ladder=storage storage_mode=4 \
         overrides='{"*": {"reps": 50}}'
 
-The readout and qubit phases are node graphs on the new core (mmlab.calib, docs/labdev/nodes.md, 2026-12-17): they
-run first in the job through mmlab.calib.run and need a native configuration; `steps`, `start_at`, `stop_at` and
-`overrides` apply to the v1 phases after them (mmlab.calib:run takes only=, rerun=, params= for the graph).
+The readout, qubit, ladder and manipulate phases are node graphs on the new core (mmlab.calib, docs/labdev/nodes.md;
+readout and qubit 2026-12-17, ladder and manipulate 2026-12-18): they run first in the job through mmlab.calib.run, in
+that order, and need a native configuration; `ladder_top` sets the ladder's top photon number (the rest frame only).
+`steps`, `start_at`, `stop_at` and `overrides` apply to the v1 phases after them (storage, floquet, acceptance;
+mmlab.calib:run takes only=, rerun=, params= for the graph).
 
 (`mmlab.jobs:autocal` is the same function.) Parameters:
   ladder     phases to run, comma separated, in ladder order: readout, qubit, ladder, manipulate, storage, floquet,
@@ -16,7 +17,9 @@ run first in the job through mmlab.calib.run and need a native configuration; `s
   start_at, stop_at   the first and last step to run (AutocalRun.run);
   overrides  JSON {step name or pattern: {kwarg: value}}: merged over the step's run-time arguments (e.g. fewer reps on
              the simulator); `*` matches every step;
-  coupler_A, ladder_top, ladder_frame: as experiments.autocal.default_phases / AutocalRun;
+  coupler_A  the coupler current (A; default the configuration's coupler.current);
+  ladder_top the ladder graph's top photon number (default 2); ladder_frame: 'rest' only (the graph has no driven
+             frame);
   storage_mode  one storage mode or a list (`4,5,6,7`): the M1-Sj swaps of `storage`, and the modes of `floquet`
              (pi/40 swaps and the phase matrix of every ordered pair) and `acceptance` (readout calibration, then the
              walk from [walk_n, 0, ..]); walk_n (default 3);
@@ -75,7 +78,7 @@ from .station import LabdevStation  # noqa: E402
 
 PORTS = "mmlab.experiments"
 PHASES = ("readout", "qubit", "ladder", "manipulate", "storage", "floquet", "acceptance")
-GRAPH = ("readout", "qubit")            # node graphs on the new core (mmlab.calib), run first, in this job
+GRAPH = ("readout", "qubit", "ladder", "manipulate")   # node graphs on the new core (mmlab.calib), first, in this job
 ON_REQUEST = ("storage_rabi",)          # phases run only when named in `ladder`, never by `all`
 
 
@@ -352,21 +355,29 @@ def autocal(ctx, ladder: str = "readout,qubit", steps: str = "", start_at: str =
     Returns {ok, steps: [{step, ok, run, reason, updated}], updated, error (when stopped), unported, recoveries,
     skipped, graph: [the mmlab.calib report of each graph phase]}.
 
-    The readout and qubit phases are node graphs on the new core (mmlab/calib, docs/labdev/nodes.md): they run first,
-    in this job, through mmlab.calib.run (one run per node, values with ctx.set_param), and need a configuration with
-    native keys (mmlab.migrate:native). The v1 phases after them read the values the graph wrote."""
+    The readout, qubit, ladder and manipulate phases are node graphs on the new core (mmlab/calib,
+    docs/labdev/nodes.md): they run first, in this job, through mmlab.calib.run (one run per node, values with
+    ctx.set_param), and need a configuration with native keys (mmlab.migrate:native). The v1 phases after them
+    (storage, floquet, acceptance) read the values the graph wrote."""
     want = _names(ladder) or ["all"]
     graph_phases = [p for p in GRAPH if "all" in want or p in want]
-    rest = ["all"] if "all" in want else [p for p in want if p not in GRAPH]
+    if "all" in want:
+        rest = [p for p in PHASES if p not in GRAPH] + [p for p in want if p in ON_REQUEST]
+    else:
+        rest = [p for p in want if p not in GRAPH]
     graph: list[dict] = []
     if graph_phases:
         from mmlab import calib
         from mmlab.core.device import is_native
         if not is_native(ctx.device()):
-            raise RuntimeError(f"readout/qubit phases need a native configuration: run mmlab.migrate:native first "
-                               f"(asked for {', '.join(graph_phases)}; they are node graphs, mmlab.calib; nothing ran)")
+            raise RuntimeError(f"readout/qubit/ladder/manipulate phases need a native configuration: run "
+                               f"mmlab.migrate:native first (asked for {', '.join(graph_phases)}; they are node "
+                               f"graphs, mmlab.calib; nothing ran)")
+        if str(ladder_frame) != "rest":
+            raise ValueError(f"ladder_frame={ladder_frame!r}: the ladder graph has the rest frame only "
+                             f"(docs/labdev/nodes.md); nothing ran")
         for ph in graph_phases:
-            rep = calib.run(ctx, phase=ph, coupler_A=coupler_A)
+            rep = calib.run(ctx, phase=ph, coupler_A=coupler_A, top=int(ladder_top))
             graph.append(rep)
             if not rep["ok"]:
                 return dict(ok=False, error=f"graph phase {ph}: {rep.get('error')}", graph=_plain(graph), steps=[],
@@ -378,8 +389,7 @@ def autocal(ctx, ladder: str = "readout,qubit", steps: str = "", start_at: str =
                         skipped=[])
         ladder = ",".join(rest)
     station = station or LabdevStation.from_ctx(ctx)
-    phases = build_phases(station, ladder_top=ladder_top, storage_mode=storage_mode, ladder_frame=ladder_frame,
-                          walk_n=walk_n)
+    phases = build_phases(station, storage_mode=storage_mode, walk_n=walk_n)
     phases = select(phases, ladder, steps, overrides)
     run = LabdevAutocal(ctx, station, phases, coupler_A=None if coupler_A in (None, "") else float(coupler_A))
     planned = [st.name for _, st in run.steps(None, start_at or None, stop_at or None)]
@@ -423,12 +433,11 @@ def storage_modes(v) -> list[int]:
     return [int(x) for x in v if str(x).strip()]
 
 
-def build_phases(station, ladder_top=2, storage_mode=4, ladder_frame="rest", walk_n=3) -> list:
-    """Every phase of the graph in order: experiments.autocal.default_phases (readout, qubit, ladder, manipulate,
-    storage), then floquet and acceptance on the same storage modes (as the 12-10 night plan, plan_b)."""
+def build_phases(station, storage_mode=4, walk_n=3) -> list:
+    """The v1 phases after the node graphs, in order: experiments.autocal.default_phases (storage), then floquet and
+    acceptance on the same storage modes (as the 12-10 night plan, plan_b), and storage_rabi (on request)."""
     stors = storage_modes(storage_mode)
-    return (default_phases(station, ladder_top=int(ladder_top), storage_mode=stors if len(stors) > 1 else stors[0],
-                           ladder_frame=str(ladder_frame))
+    return (default_phases(station, storage_mode=stors if len(stors) > 1 else stors[0])
             + _floquet.phases(stors=stors) + _walk.phases(stors=stors, n=int(walk_n))
             + _storage.rabi_phases(stors))
 
