@@ -1,0 +1,5548 @@
+{
+ "cay34": {
+  "node": "autocal.storage.M1-S4.spec",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 868.2836764555701
+  }
+ },
+ "cay34.2": {
+  "node": "autocal.storage.M1-S4.ea_freq_wide",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 868.665997,
+  "recentre": false,
+  "reason": "",
+  "how": "sharp product peak",
+  "keys": {
+   "symmetry": 868.665997
+  }
+ },
+ "cay34.3": {
+  "node": "autocal.storage.M1-S4.ea_freq_coarse",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 868.6629709330444,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 868.6629709330444,
+   "symmetry": 868.661943
+  }
+ },
+ "cay34.4": {
+  "node": "autocal.storage.M1-S4.ea_gain",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 8967.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 8967.372503952263
+  }
+ },
+ "cay34.5": {
+  "node": "autocal.storage.M1-S4.ea_freq_fine",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 868.6565417449642,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 868.6565417449642,
+   "symmetry": 868.6562142
+  }
+ },
+ "cay34.6": {
+  "node": "autocal.storage.M1-S4.ea_gain_fine",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 8987.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 8986.731861596689
+  }
+ },
+ "cay34.7": {
+  "node": "autocal.storage.M1-S4.ea_freq_fine2",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 868.6579317293966,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 868.6579317293966,
+   "symmetry": 868.6578931
+  }
+ },
+ "cay34.8": {
+  "node": "autocal.storage.M1-S4.converged",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {}
+ },
+ "c3jwt": {
+  "node": "autocal.storage.M1-S5.spec",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1044.3908812537159
+  }
+ },
+ "c3jwt.2": {
+  "node": "autocal.storage.M1-S5.ea_freq_wide",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1044.928954,
+  "recentre": false,
+  "reason": "",
+  "how": "sharp product peak",
+  "keys": {
+   "symmetry": 1044.938954
+  }
+ },
+ "c3jwt.3": {
+  "node": "autocal.storage.M1-S5.ea_freq_coarse",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1044.9334008564654,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1044.9334008564654,
+   "symmetry": 1044.933008
+  }
+ },
+ "c3jwt.4": {
+  "node": "autocal.storage.M1-S5.ea_gain",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 8944.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 8943.637582904386
+  }
+ },
+ "c3jwt.5": {
+  "node": "autocal.storage.M1-S5.ea_freq_fine",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1044.9205537986527,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1044.9205537986527,
+   "symmetry": 1044.919887
+  }
+ },
+ "c3jwt.6": {
+  "node": "autocal.storage.M1-S5.ea_gain_fine",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 8988.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 8987.607091541231
+  }
+ },
+ "c3jwt.7": {
+  "node": "autocal.storage.M1-S5.ea_freq_fine2",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1044.9264135510732,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1044.9264135510732,
+   "symmetry": 1044.925959
+  }
+ },
+ "c3jwt.8": {
+  "node": "autocal.storage.M1-S5.converged",
+  "branch": "flux-0.15mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "not converged: gain 0.49 % (tol 1.0 %), freq 5.86 kHz (tol 1.5 kHz)",
+  "how": "",
+  "keys": {}
+ },
+ "c3jwt.9": {
+  "node": "autocal.storage.M1-S5.ea_freq_fine",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1044.9263937290568,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1044.9263937290568,
+   "symmetry": 1044.926414
+  }
+ },
+ "c3jwt.10": {
+  "node": "autocal.storage.M1-S5.ea_gain_fine",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 8972.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 8972.466095939068
+  }
+ },
+ "c3jwt.11": {
+  "node": "autocal.storage.M1-S5.ea_freq_fine2",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1044.923852458864,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1044.923852458864,
+   "symmetry": 1044.923691
+  }
+ },
+ "c3jwt.12": {
+  "node": "autocal.storage.M1-S5.converged",
+  "branch": "flux-0.15mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "not converged: gain 0.17 % (tol 1.0 %), freq 2.54 kHz (tol 1.5 kHz)",
+  "how": "",
+  "keys": {}
+ },
+ "c4cxy": {
+  "node": "autocal.storage.M1-S6.spec",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1236.1329925905154
+  }
+ },
+ "c4cxy.2": {
+  "node": "autocal.storage.M1-S6.ea_freq_wide",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1236.751726,
+  "recentre": false,
+  "reason": "",
+  "how": "sharp product peak",
+  "keys": {
+   "symmetry": 1236.761726
+  }
+ },
+ "c4cxy.3": {
+  "node": "autocal.storage.M1-S6.ea_freq_coarse",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1236.7527335977381,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1236.7527335977381,
+   "symmetry": 1236.75578
+  }
+ },
+ "c4cxy.4": {
+  "node": "autocal.storage.M1-S6.ea_gain",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": false,
+  "value": 8677.0,
+  "recentre": false,
+  "reason": "no gain peak: product high over most of the window (median 0.53)",
+  "how": "product",
+  "keys": {
+   "x0": 8676.721391968053
+  }
+ },
+ "c4cxy.5": {
+  "node": "autocal.storage.M1-S6.ea_freq_fine",
+  "branch": "flux-0.15mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1236.7152853949349,
+  "recentre": false,
+  "reason": "low signal-to-noise",
+  "how": "product",
+  "keys": {
+   "x0": 1236.7152853949349,
+   "symmetry": 1236.777058
+  }
+ },
+ "c4cxy.6": {
+  "node": "autocal.storage.M1-S6.ea_freq_fine",
+  "branch": "flux-0.15mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1236.7585124208817,
+  "recentre": false,
+  "reason": "low contrast",
+  "how": "product",
+  "keys": {
+   "x0": 1236.7585124208817,
+   "symmetry": 1236.777058
+  }
+ },
+ "cv7vn": {
+  "node": "autocal.storage.M1-S7.spec",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1414.4466370965558
+  }
+ },
+ "cv7vn.2": {
+  "node": "autocal.storage.M1-S7.ea_freq_wide",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1414.671195,
+  "recentre": false,
+  "reason": "",
+  "how": "sharp product peak",
+  "keys": {
+   "symmetry": 1414.671195
+  }
+ },
+ "cv7vn.3": {
+  "node": "autocal.storage.M1-S7.ea_freq_coarse",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1414.673696004505,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1414.673696004505,
+   "symmetry": 1414.671195
+  }
+ },
+ "cv7vn.4": {
+  "node": "autocal.storage.M1-S7.ea_gain",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 9182.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 9181.655115671387
+  }
+ },
+ "cv7vn.5": {
+  "node": "autocal.storage.M1-S7.ea_freq_fine",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1414.670708133447,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1414.670708133447,
+   "symmetry": 1414.670993
+  }
+ },
+ "cv7vn.6": {
+  "node": "autocal.storage.M1-S7.ea_gain_fine",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 9136.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 9135.804065935192
+  }
+ },
+ "cv7vn.7": {
+  "node": "autocal.storage.M1-S7.ea_freq_fine2",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1414.6689450635618,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1414.6689450635618,
+   "symmetry": 1414.668005
+  }
+ },
+ "cv7vn.8": {
+  "node": "autocal.storage.M1-S7.converged",
+  "branch": "flux-0.15mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "not converged: gain 0.50 % (tol 1.0 %), freq 1.76 kHz (tol 1.5 kHz)",
+  "how": "",
+  "keys": {}
+ },
+ "cv7vn.9": {
+  "node": "autocal.storage.M1-S7.ea_freq_fine",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1414.667527289924,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1414.667527289924,
+   "symmetry": 1414.667594
+  }
+ },
+ "cv7vn.10": {
+  "node": "autocal.storage.M1-S7.ea_gain_fine",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 9159.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 9158.673084015545
+  }
+ },
+ "cv7vn.11": {
+  "node": "autocal.storage.M1-S7.ea_freq_fine2",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1414.6689952320733,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1414.6689952320733,
+   "symmetry": 1414.668879
+  }
+ },
+ "cv7vn.12": {
+  "node": "autocal.storage.M1-S7.converged",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {}
+ },
+ "cmfq4": {
+  "node": "autocal.floquet.M1-S4.ea_freq_coarse",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 868.3495600924933,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 868.3495600924933
+  }
+ },
+ "cmfq4.2": {
+  "node": "autocal.floquet.M1-S4.ea_gain_coarse",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 3953.0,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 3952.717766417192
+  }
+ },
+ "cmfq4.3": {
+  "node": "autocal.floquet.M1-S4.ea_freq_fine",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 868.3502667054563,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 868.3502667054563
+  }
+ },
+ "cmfq4.4": {
+  "node": "autocal.floquet.M1-S4.ea_gain_fine",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 3924.0,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 3923.9551971262463
+  }
+ },
+ "cmfq4.5": {
+  "node": "autocal.floquet.M1-S5.ea_freq_coarse",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1044.505172600337,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1044.505172600337
+  }
+ },
+ "cmfq4.6": {
+  "node": "autocal.floquet.M1-S5.ea_gain_coarse",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 4387.0,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 4387.247556913302
+  }
+ },
+ "cmfq4.7": {
+  "node": "autocal.floquet.M1-S5.ea_freq_fine",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1044.5052520920813,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1044.5052520920813
+  }
+ },
+ "cmfq4.8": {
+  "node": "autocal.floquet.M1-S5.ea_gain_fine",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 4387.0,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 4387.454284822211
+  }
+ },
+ "cmfq4.9": {
+  "node": "autocal.floquet.M1-S6.ea_freq_coarse",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1236.2459961929728,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1236.2459961929728
+  }
+ },
+ "cmfq4.10": {
+  "node": "autocal.floquet.M1-S6.ea_gain_coarse",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 4356.0,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 4356.0269962646435
+  }
+ },
+ "cmfq4.11": {
+  "node": "autocal.floquet.M1-S6.ea_freq_fine",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1236.2435775863914,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1236.2435775863914
+  }
+ },
+ "cmfq4.12": {
+  "node": "autocal.floquet.M1-S6.ea_gain_fine",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 4355.0,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 4354.8658017643065
+  }
+ },
+ "cmfq4.13": {
+  "node": "autocal.floquet.M1-S7.ea_freq_coarse",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1414.4849602350525,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1414.4849602350525
+  }
+ },
+ "cmfq4.14": {
+  "node": "autocal.floquet.M1-S7.ea_gain_coarse",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 4495.0,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 4495.154966073932
+  }
+ },
+ "cmfq4.15": {
+  "node": "autocal.floquet.M1-S7.ea_freq_fine",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1414.4855258942944,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1414.4855258942944
+  }
+ },
+ "cmfq4.16": {
+  "node": "autocal.floquet.M1-S7.ea_gain_fine",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 4488.0,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 4488.452497652808
+  }
+ },
+ "c5c4w": {
+  "node": "autocal.floquet.phase_coarse.S4<-S5",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1.3823959154827716,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1.3823959154827716
+  }
+ },
+ "c5c4w.2": {
+  "node": "autocal.floquet.phase_coarse.S4<-S6",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1.3446317737270181,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1.3446317737270181
+  }
+ },
+ "c5c4w.3": {
+  "node": "autocal.floquet.phase_coarse.S4<-S7",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": -0.4583146054935323,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": -0.4583146054935323
+  }
+ },
+ "c5c4w.4": {
+  "node": "autocal.floquet.phase_coarse.S5<-S4",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": -1.3174884250219332,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": -1.3174884250219332
+  }
+ },
+ "c5c4w.5": {
+  "node": "autocal.floquet.phase_coarse.S5<-S6",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 0.055413520533642076,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 0.055413520533642076
+  }
+ },
+ "c5c4w.6": {
+  "node": "autocal.floquet.phase_coarse.S5<-S7",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": -1.8620491816813693,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": -1.8620491816813693
+  }
+ },
+ "c5c4w.7": {
+  "node": "autocal.floquet.phase_coarse.S6<-S4",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": -1.367538868841401,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": -1.367538868841401
+  }
+ },
+ "c5c4w.8": {
+  "node": "autocal.floquet.phase_coarse.S6<-S5",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 0.19747748692573056,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 0.19747748692573056
+  }
+ },
+ "c5c4w.9": {
+  "node": "autocal.floquet.phase_coarse.S6<-S7",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": -1.9114040890458988,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": -1.9114040890458988
+  }
+ },
+ "c5c4w.10": {
+  "node": "autocal.floquet.phase_coarse.S7<-S4",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 0.4969853915811573,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 0.4969853915811573
+  }
+ },
+ "c5c4w.11": {
+  "node": "autocal.floquet.phase_coarse.S7<-S5",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1.9929757744887073,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1.9929757744887073
+  }
+ },
+ "c5c4w.12": {
+  "node": "autocal.floquet.phase_coarse.S7<-S6",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 2.160772247772817,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 2.160772247772817
+  }
+ },
+ "czs2k": {
+  "node": "autocal.floquet.phase_fine.S4<-S5",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1.3493107873038737,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1.3493107873038737
+  }
+ },
+ "czs2k.2": {
+  "node": "autocal.floquet.phase_fine.S4<-S6",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1.405332301081035,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1.405332301081035
+  }
+ },
+ "czs2k.3": {
+  "node": "autocal.floquet.phase_fine.S4<-S7",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": -0.5141017712261066,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": -0.5141017712261066
+  }
+ },
+ "czs2k.4": {
+  "node": "autocal.floquet.phase_fine.S5<-S4",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": -1.407419210719318,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": -1.407419210719318
+  }
+ },
+ "czs2k.5": {
+  "node": "autocal.floquet.phase_fine.S5<-S6",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 0.08657945054240467,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 0.08657945054240467
+  }
+ },
+ "czs2k.6": {
+  "node": "autocal.floquet.phase_fine.S5<-S7",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": -1.8573565734591533,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": -1.8573565734591533
+  }
+ },
+ "czs2k.7": {
+  "node": "autocal.floquet.phase_fine.S6<-S4",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": -1.3958523441339488,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": -1.3958523441339488
+  }
+ },
+ "czs2k.8": {
+  "node": "autocal.floquet.phase_fine.S6<-S5",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 0.09023270421367086,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 0.09023270421367086
+  }
+ },
+ "czs2k.9": {
+  "node": "autocal.floquet.phase_fine.S6<-S7",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": -1.9051946428902515,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": -1.9051946428902515
+  }
+ },
+ "czs2k.10": {
+  "node": "autocal.floquet.phase_fine.S7<-S4",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 0.45853162313460505,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 0.45853162313460505
+  }
+ },
+ "czs2k.11": {
+  "node": "autocal.floquet.phase_fine.S7<-S5",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1.9106894386957753,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1.9106894386957753
+  }
+ },
+ "czs2k.12": {
+  "node": "autocal.floquet.phase_fine.S7<-S6",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 2.6145214452748826,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 2.6145214452748826
+  }
+ },
+ "cxax4": {
+  "node": "autocal.acceptance.readout_calibration",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "min_diagonal": [
+    0.8641,
+    0.7262,
+    0.6897,
+    0.6689,
+    0.5906
+   ]
+  }
+ },
+ "cxax4.2": {
+  "node": "autocal.acceptance.walk_n3",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "m1_rms": 0.12922784339244306,
+   "spread": 0.04660409292048076,
+   "m1_min": 1.57871
+  }
+ },
+ "cae45": {
+  "node": "autocal.acceptance.readout_calibration",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "min_diagonal": [
+    0.8583,
+    0.7314,
+    0.684,
+    0.6727,
+    0.5787
+   ]
+  }
+ },
+ "cae45.2": {
+  "node": "autocal.acceptance.walk_n3",
+  "branch": "flux-0.15mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "m1_rms": 0.1285771548205601,
+   "spread": 0.052078515187498384,
+   "m1_min": 1.54916
+  }
+ },
+ "cp84v": {
+  "node": "autocal.storage.M1-S4.spec",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 868.2777931663937
+  }
+ },
+ "cp84v.2": {
+  "node": "autocal.storage.M1-S4.ea_freq_coarse",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 868.1524321512434,
+  "recentre": true,
+  "reason": "symmetry centre at the edge: resonance not inside the scan",
+  "how": "product",
+  "keys": {
+   "x0": 868.1524321512434,
+   "symmetry": 868.2007662
+  }
+ },
+ "cp84v.3": {
+  "node": "autocal.storage.M1-S4.ea_freq_coarse",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 868.0484078316242,
+  "recentre": false,
+  "reason": "symmetry centre at the edge: resonance not inside the scan",
+  "how": "product",
+  "keys": {
+   "x0": 868.0484078316242,
+   "symmetry": 868.0794592
+  }
+ },
+ "ckje5": {
+  "node": "autocal.storage.M1-S4.ea_gain",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 7360.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 7360.235201642845
+  }
+ },
+ "cx23h": {
+  "node": "autocal.storage.M1-S4.ea_freq_coarse",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 868.1491061813788,
+  "recentre": true,
+  "reason": "symmetry centre at the edge: resonance not inside the scan",
+  "how": "product",
+  "keys": {
+   "x0": 868.1491061813788,
+   "symmetry": 868.3467121
+  }
+ },
+ "cx23h.2": {
+  "node": "autocal.storage.M1-S4.ea_freq_coarse",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 868.1327695959618,
+  "recentre": false,
+  "reason": "symmetry centre at the edge: resonance not inside the scan",
+  "how": "product",
+  "keys": {
+   "x0": 868.1327695959618,
+   "symmetry": 868.0720792
+  }
+ },
+ "c9hby": {
+  "node": "autocal.storage.M1-S4.ea_gain",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 6336.0,
+  "recentre": false,
+  "reason": "center at the edge",
+  "how": "product",
+  "keys": {
+   "x0": 6336.313600321385
+  }
+ },
+ "cpnf2": {
+  "node": "autocal.storage.M1-S4.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "width 0.273 outside [0.0 step, 0.25 x scan] = [0, 0.248]",
+  "how": "",
+  "keys": {
+   "x0": 868.3708378690019
+  }
+ },
+ "ccsh3": {
+  "node": "autocal.storage.M1-S4.ea_gain",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 8028.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 8027.5990326156625
+  }
+ },
+ "ccsh3.2": {
+  "node": "autocal.storage.M1-S4.ea_freq_fine",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 868.3545550033818,
+  "recentre": false,
+  "reason": "low contrast",
+  "how": "product",
+  "keys": {
+   "x0": 868.3545550033818,
+   "symmetry": 868.3510811
+  }
+ },
+ "cq2vs": {
+  "node": "autocal.storage.M1-S4.ea_gain_fine",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 7966.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 7965.632222035955
+  }
+ },
+ "cq2vs.2": {
+  "node": "autocal.storage.M1-S4.ea_freq_fine2",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 868.3980098774634,
+  "recentre": false,
+  "reason": "low signal-to-noise",
+  "how": "product",
+  "keys": {
+   "x0": 868.3980098774634,
+   "symmetry": 868.3456757
+  }
+ },
+ "csqh6": {
+  "node": "autocal.storage.M1-S4.ea_freq_fine2",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 868.3530885412558,
+  "recentre": false,
+  "reason": "low signal-to-noise",
+  "how": "product",
+  "keys": {
+   "x0": 868.3530885412558,
+   "symmetry": 868.3243243
+  }
+ },
+ "cnb8w": {
+  "node": "autocal.storage.M1-S1.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "low signal-to-noise: 3.9 < 5.0",
+  "how": "",
+  "keys": {
+   "x0": 342.2295843197198
+  }
+ },
+ "cd29r": {
+  "node": "autocal.storage.M1-S1.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "low signal-to-noise: 2.6 < 5.0",
+  "how": "",
+  "keys": {
+   "x0": 341.85522998474147
+  }
+ },
+ "c2rr3": {
+  "node": "autocal.storage.M1-S1.ea_gain",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 3975.0,
+  "recentre": true,
+  "reason": "center at the edge",
+  "how": "product",
+  "keys": {
+   "x0": 3975.0238918232544
+  }
+ },
+ "c2rr3.2": {
+  "node": "autocal.storage.M1-S1.ea_gain",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 3969.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 3968.8858501763307
+  }
+ },
+ "cb655": {
+  "node": "autocal.storage.M1-S2.spec",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 512.619961351919
+  }
+ },
+ "c42qe": {
+  "node": "autocal.storage.M1-S2.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "width 1.18 outside [0.0 step, 0.25 x scan] = [0, 0.248]",
+  "how": "",
+  "keys": {
+   "x0": 512.4522759236972
+  }
+ },
+ "ckf73": {
+  "node": "autocal.storage.M1-S2.ea_gain",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 4839.0,
+  "recentre": true,
+  "reason": "center at the edge",
+  "how": "product",
+  "keys": {
+   "x0": 4839.13567831804
+  }
+ },
+ "ckf73.2": {
+  "node": "autocal.storage.M1-S2.ea_gain",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 4795.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 4795.23412983804
+  }
+ },
+ "czk2t": {
+  "node": "autocal.storage.M1-S3.spec",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 688.7509749032132
+  }
+ },
+ "cbks7": {
+  "node": "autocal.storage.M1-S3.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "width 0.622 outside [0.0 step, 0.25 x scan] = [0, 0.248]",
+  "how": "",
+  "keys": {
+   "x0": 688.4719869435179
+  }
+ },
+ "chh28": {
+  "node": "autocal.storage.M1-S3.ea_gain",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 4407.0,
+  "recentre": false,
+  "reason": "low contrast",
+  "how": "product",
+  "keys": {
+   "x0": 4407.018449723026
+  }
+ },
+ "cz3tg": {
+  "node": "autocal.storage.M1-S5.spec",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1044.3974597992847
+  }
+ },
+ "cer4d": {
+  "node": "autocal.storage.M1-S5.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "low signal-to-noise: 3.8 < 5.0",
+  "how": "",
+  "keys": {
+   "x0": 1044.4470818974912
+  }
+ },
+ "cmr94": {
+  "node": "autocal.storage.M1-S5.ea_gain",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 8893.0,
+  "recentre": false,
+  "reason": "the fit does not describe the pattern (R^2 0.38 < 0.6)",
+  "how": "product",
+  "keys": {
+   "x0": 8893.349937444245
+  }
+ },
+ "cmfj3": {
+  "node": "autocal.storage.M1-S6.spec",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1236.1292744999262
+  }
+ },
+ "c7z38": {
+  "node": "autocal.storage.M1-S6.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "low signal-to-noise: 2.4 < 5.0",
+  "how": "",
+  "keys": {
+   "x0": 1236.4255108572156
+  }
+ },
+ "c4yxt": {
+  "node": "autocal.storage.M1-S6.ea_gain",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 9184.0,
+  "recentre": false,
+  "reason": "low signal-to-noise",
+  "how": "product",
+  "keys": {
+   "x0": 9183.758657843176
+  }
+ },
+ "cqt9d": {
+  "node": "autocal.storage.M1-S7.spec",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1414.4589137043604
+  }
+ },
+ "cthk4": {
+  "node": "autocal.storage.M1-S7.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "width 0.297 outside [0.0 step, 0.25 x scan] = [0, 0.248]",
+  "how": "",
+  "keys": {
+   "x0": 1414.3662082698427
+  }
+ },
+ "cj6s7": {
+  "node": "autocal.storage.M1-S7.ea_gain",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 7429.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 7429.110558087002
+  }
+ },
+ "cj4fy": {
+  "node": "autocal.storage.M1-S5.ea_gain",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 10220.0,
+  "recentre": false,
+  "reason": "the fit does not describe the pattern (R^2 0.27 < 0.6)",
+  "how": "product",
+  "keys": {
+   "x0": 10220.299930277044
+  }
+ },
+ "c26kv": {
+  "node": "autocal.storage.M1-S6.ea_gain",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 11180.0,
+  "recentre": false,
+  "reason": "the fit does not describe the pattern (R^2 0.34 < 0.6)",
+  "how": "product",
+  "keys": {
+   "x0": 11180.343458997422
+  }
+ },
+ "ce23v": {
+  "node": "autocal.storage.M1-S3.spec",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 689.2106263729037
+  }
+ },
+ "c5vtc": {
+  "node": "autocal.storage.M1-S3.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "width 0.402 outside [0.0 step, 0.25 x scan] = [0, 0.18]",
+  "how": "",
+  "keys": {
+   "x0": 688.7366639527805
+  }
+ },
+ "c5vx6": {
+  "node": "autocal.storage.M1-S3.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "width 0.939 outside [0.0 step, 0.25 x scan] = [0, 0.18]",
+  "how": "",
+  "keys": {
+   "x0": 688.9909013091518
+  }
+ },
+ "c2zez": {
+  "node": "autocal.storage.M1-S3.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "centre 689.381 at the edge of the scan [688.634, 689.354] (margin 5%)",
+  "how": "",
+  "keys": {
+   "x0": 689.3807255440281
+  }
+ },
+ "cavn2": {
+  "node": "autocal.storage.M1-S3.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "width 0.865 outside [0.0 step, 0.25 x scan] = [0, 0.18]",
+  "how": "",
+  "keys": {
+   "x0": 689.1870981476234
+  }
+ },
+ "cwa9v": {
+  "node": "autocal.storage.M1-S3.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "width 1.42 outside [0.0 step, 0.25 x scan] = [0, 0.18]",
+  "how": "",
+  "keys": {
+   "x0": 688.9234896108075
+  }
+ },
+ "c5c8n": {
+  "node": "autocal.storage.M1-S3.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "width 0.352 outside [0.0 step, 0.25 x scan] = [0, 0.18]",
+  "how": "",
+  "keys": {
+   "x0": 688.7794569428158
+  }
+ },
+ "cbw4n": {
+  "node": "autocal.storage.M1-S3.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "centre 689.324 at the edge of the scan [688.634, 689.354] (margin 5%)",
+  "how": "",
+  "keys": {
+   "x0": 689.3236337372375
+  }
+ },
+ "c66yb": {
+  "node": "autocal.storage.M1-S5.spec",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1044.3411919882483
+  }
+ },
+ "cd4k4": {
+  "node": "autocal.storage.M1-S5.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "width 0.272 outside [0.0 step, 0.25 x scan] = [0, 0.18]",
+  "how": "",
+  "keys": {
+   "x0": 1044.5858735348502
+  }
+ },
+ "c5bqt": {
+  "node": "autocal.storage.M1-S5.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "width 12.5 outside [0.0 step, 0.25 x scan] = [0, 0.18]",
+  "how": "",
+  "keys": {
+   "x0": 1044.402644133542
+  }
+ },
+ "cx7p8": {
+  "node": "autocal.storage.M1-S5.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "low signal-to-noise: 4.9 < 5.0",
+  "how": "",
+  "keys": {
+   "x0": 1044.4673456405076
+  }
+ },
+ "cc6yy": {
+  "node": "autocal.storage.M1-S5.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "width 1.57 outside [0.0 step, 0.25 x scan] = [0, 0.18]",
+  "how": "",
+  "keys": {
+   "x0": 1044.3848223958425
+  }
+ },
+ "ccas8": {
+  "node": "autocal.storage.M1-S5.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "width 0.404 outside [0.0 step, 0.25 x scan] = [0, 0.18]",
+  "how": "",
+  "keys": {
+   "x0": 1044.485067053441
+  }
+ },
+ "ccj7s": {
+  "node": "autocal.storage.M1-S5.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "centre 1044.79 at the edge of the scan [1044.08, 1044.8] (margin 5%)",
+  "how": "",
+  "keys": {
+   "x0": 1044.7919960016593
+  }
+ },
+ "cgrk2": {
+  "node": "autocal.storage.M1-S6.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "low signal-to-noise: 3.8 < 5.0",
+  "how": "",
+  "keys": {
+   "x0": 1236.5080176680644
+  }
+ },
+ "caw4k": {
+  "node": "autocal.storage.M1-S6.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "width 0.252 outside [0.0 step, 0.25 x scan] = [0, 0.18]",
+  "how": "",
+  "keys": {
+   "x0": 1236.4742135128233
+  }
+ },
+ "ce6m2": {
+  "node": "autocal.storage.M1-S6.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "width 17.3 outside [0.0 step, 0.25 x scan] = [0, 0.18]",
+  "how": "",
+  "keys": {
+   "x0": 1236.3219440122493
+  }
+ },
+ "cg2zh": {
+  "node": "autocal.storage.M1-S6.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "width 0.245 outside [0.0 step, 0.25 x scan] = [0, 0.18]",
+  "how": "",
+  "keys": {
+   "x0": 1236.404969570762
+  }
+ },
+ "cvdf5": {
+  "node": "autocal.storage.M1-S6.spec",
+  "branch": "main",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "low signal-to-noise: 1.7 < 5.0",
+  "how": "",
+  "keys": {
+   "x0": 1236.6882507937871
+  }
+ },
+ "cpp8z": {
+  "node": "autocal.storage.M1-S6.spec",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1236.5781716066272
+  }
+ },
+ "cv4th": {
+  "node": "autocal.storage.M1-S6.spec",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "low signal-to-noise: 1.3 < 5.0",
+  "how": "",
+  "keys": {
+   "x0": 1236.2334983483963
+  }
+ },
+ "c8dp6": {
+  "node": "autocal.storage.M1-S3.ea_freq_coarse",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 689.173560315612,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 689.173560315612,
+   "symmetry": 689.1733784
+  }
+ },
+ "c8dp6.2": {
+  "node": "autocal.storage.M1-S3.ea_gain",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 5055.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 5054.653519916738
+  }
+ },
+ "c8gy5": {
+  "node": "autocal.storage.M1-S5.ea_freq_coarse",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1044.9290269249545,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1044.9290269249545,
+   "symmetry": 1044.931892
+  }
+ },
+ "c8gy5.2": {
+  "node": "autocal.storage.M1-S5.ea_gain",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 9001.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 9000.985564880333
+  }
+ },
+ "cpr9g": {
+  "node": "autocal.storage.M1-S6.ea_freq_coarse",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1236.722372950956,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1236.722372950956,
+   "symmetry": 1236.725946
+  }
+ },
+ "cpr9g.2": {
+  "node": "autocal.storage.M1-S6.ea_gain",
+  "branch": "main",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 9220.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 9219.801218466537
+  }
+ },
+ "cvg59": {
+  "node": "autocal.storage.M1-S4.spec",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 869.0443425901149,
+  "recentre": false,
+  "reason": "low signal-to-noise: 2.2 < 5.0",
+  "how": "",
+  "keys": {
+   "x0": 869.0443425901149
+  }
+ },
+ "cvg59.2": {
+  "node": "autocal.storage.M1-S4.spec",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 861.5204884910914,
+  "recentre": false,
+  "reason": "low signal-to-noise: 1.0 < 5.0",
+  "how": "",
+  "keys": {
+   "x0": 861.5204884910914
+  }
+ },
+ "c5and": {
+  "node": "autocal.storage.M1-S4.spec",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 848.5033051051887,
+  "recentre": false,
+  "reason": "centre error 0.00808 >= width 0.000792",
+  "how": "",
+  "keys": {
+   "x0": 848.5033051051887
+  }
+ },
+ "cyx6d": {
+  "node": "autocal.storage.M1-S4.spec",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 822.2595572928037,
+  "recentre": false,
+  "reason": "centre 822.26 at the edge of the scan [820, 899.8] (margin 5%)",
+  "how": "",
+  "keys": {
+   "x0": 822.2595572928037
+  }
+ },
+ "c7xwr": {
+  "node": "autocal.storage.M1-S4.spec",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": true,
+  "value": 879.8751446876788,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 879.8751446876788
+  }
+ },
+ "c7xwr.2": {
+  "node": "autocal.storage.M1-S4.spec",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 880.3003904574841
+  }
+ },
+ "c7xwr.3": {
+  "node": "autocal.storage.M1-S4.ea_freq_wide",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "no clear peak: stored value kept",
+  "keys": {
+   "symmetry": 880.8896317
+  }
+ },
+ "c7xwr.4": {
+  "node": "autocal.storage.M1-S4.ea_freq_coarse",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": false,
+  "value": 880.8572097460512,
+  "recentre": false,
+  "reason": "no swap pattern: rows bright across the window (product median 0.57)",
+  "how": "product",
+  "keys": {
+   "x0": 880.8572097460512,
+   "symmetry": 880.9742263
+  }
+ },
+ "c7xwr.5": {
+  "node": "autocal.storage.M1-S4.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 8616.0,
+  "recentre": false,
+  "reason": "low signal-to-noise",
+  "how": "product",
+  "keys": {
+   "x0": 8615.541654315375
+  }
+ },
+ "c7xwr.6": {
+  "node": "autocal.storage.M1-S4.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 8249.0,
+  "recentre": false,
+  "reason": "the fit does not describe the pattern (R^2 0.44 < 0.6)",
+  "how": "product",
+  "keys": {
+   "x0": 8249.25765500698
+  }
+ },
+ "c67mv": {
+  "node": "autocal.storage.M1-S4.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 8393.0,
+  "recentre": false,
+  "reason": "low signal-to-noise",
+  "how": "product",
+  "keys": {
+   "x0": 8393.054195187404
+  }
+ },
+ "c67mv.2": {
+  "node": "autocal.storage.M1-S4.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 8398.0,
+  "recentre": false,
+  "reason": "width out of range",
+  "how": "product",
+  "keys": {
+   "x0": 8398.140179825012
+  }
+ },
+ "c9jfk": {
+  "node": "autocal.storage.M1-S4.ea_freq_wide",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "no clear peak: stored value kept",
+  "keys": {
+   "symmetry": 881.74
+  }
+ },
+ "c9jfk.2": {
+  "node": "autocal.storage.M1-S4.ea_freq_coarse",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 881.544885637715,
+  "recentre": false,
+  "reason": "no swap pattern: rows bright across the window (product median 0.58)",
+  "how": "product",
+  "keys": {
+   "x0": 881.544885637715,
+   "symmetry": 881.522973
+  }
+ },
+ "c9jfk.3": {
+  "node": "autocal.storage.M1-S4.ea_freq_coarse",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 881.7498372009062,
+  "recentre": false,
+  "reason": "no swap pattern: rows bright across the window (product median 0.57)",
+  "how": "product",
+  "keys": {
+   "x0": 881.7498372009062,
+   "symmetry": 881.6689189
+  }
+ },
+ "c9jfk.4": {
+  "node": "autocal.storage.M1-S4.ea_freq_coarse",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 882.5380247271943,
+  "recentre": false,
+  "reason": "no swap pattern: rows bright across the window (product median 0.59)",
+  "how": "product",
+  "keys": {
+   "x0": 882.5380247271943,
+   "symmetry": 882.1067568
+  }
+ },
+ "c22vn": {
+  "node": "autocal.storage.M1-S4.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 4984.0,
+  "recentre": false,
+  "reason": "center at the edge",
+  "how": "product",
+  "keys": {
+   "x0": 4984.165701440974
+  }
+ },
+ "cty3y": {
+  "node": "autocal.storage.M1-S2.spec",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 529.6818555631696,
+  "recentre": false,
+  "reason": "low signal-to-noise: 2.6 < 5.0",
+  "how": "",
+  "keys": {
+   "x0": 529.6818555631696
+  }
+ },
+ "cty3y.2": {
+  "node": "autocal.storage.M1-S2.spec",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 524.3247447945105
+  }
+ },
+ "cty3y.3": {
+  "node": "autocal.storage.M1-S2.ea_freq_wide",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 524.4865814,
+  "recentre": false,
+  "reason": "",
+  "how": "sharp product peak",
+  "keys": {
+   "symmetry": 525.0265814
+  }
+ },
+ "cty3y.4": {
+  "node": "autocal.storage.M1-S2.ea_freq_coarse",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 524.4882607218275,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 524.4882607218275,
+   "symmetry": 524.4946895
+  }
+ },
+ "cty3y.5": {
+  "node": "autocal.storage.M1-S2.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 4275.0,
+  "recentre": false,
+  "reason": "center at the edge",
+  "how": "product",
+  "keys": {
+   "x0": 4274.772227935895
+  }
+ },
+ "cty3y.6": {
+  "node": "autocal.storage.M1-S2.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": false,
+  "value": 3876.0,
+  "recentre": false,
+  "reason": "no gain peak: product high over most of the window (median 0.51)",
+  "how": "product",
+  "keys": {
+   "x0": 3876.108788723379
+  }
+ },
+ "cty3y.7": {
+  "node": "autocal.storage.M1-S2.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 3873.0,
+  "recentre": false,
+  "reason": "the fit does not describe the pattern (R^2 0.37 < 0.6)",
+  "how": "product",
+  "keys": {
+   "x0": 3872.502550521326
+  }
+ },
+ "cty3y.8": {
+  "node": "autocal.storage.M1-S2.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 3850.0,
+  "recentre": false,
+  "reason": "the fit does not describe the pattern (R^2 0.49 < 0.6)",
+  "how": "product",
+  "keys": {
+   "x0": 3850.070997911424
+  }
+ },
+ "cnw86": {
+  "node": "autocal.storage.M1-S1.spec",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 352.25470926190417,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 352.25470926190417
+  }
+ },
+ "cnw86.2": {
+  "node": "autocal.storage.M1-S1.ea_freq_wide",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 351.8747093,
+  "recentre": false,
+  "reason": "",
+  "how": "sharp product peak",
+  "keys": {
+   "symmetry": 352.2447093
+  }
+ },
+ "cnw86.3": {
+  "node": "autocal.storage.M1-S1.ea_freq_coarse",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 351.87751877316794,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 351.87751877316794,
+   "symmetry": 351.8747093
+  }
+ },
+ "cnw86.4": {
+  "node": "autocal.storage.M1-S1.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 3537.0,
+  "recentre": false,
+  "reason": "the fit does not describe the pattern (R^2 0.53 < 0.6)",
+  "how": "product",
+  "keys": {
+   "x0": 3536.934760501794
+  }
+ },
+ "cnw86.5": {
+  "node": "autocal.storage.M1-S1.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 3581.0,
+  "recentre": false,
+  "reason": "width out of range",
+  "how": "product",
+  "keys": {
+   "x0": 3581.480335798999
+  }
+ },
+ "cv4ws": {
+  "node": "autocal.storage.M1-S3.spec",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 700.149595732759,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 700.149595732759
+  }
+ },
+ "cv4ws.2": {
+  "node": "autocal.storage.M1-S3.ea_freq_wide",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 700.4895985,
+  "recentre": false,
+  "reason": "",
+  "how": "sharp product peak",
+  "keys": {
+   "symmetry": 700.1495985
+  }
+ },
+ "cv4ws.3": {
+  "node": "autocal.storage.M1-S3.ea_freq_coarse",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 700.4915780124762,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 700.4915780124762,
+   "symmetry": 700.4977066
+  }
+ },
+ "cv4ws.4": {
+  "node": "autocal.storage.M1-S3.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 5816.0,
+  "recentre": false,
+  "reason": "center at the edge",
+  "how": "product",
+  "keys": {
+   "x0": 5816.079227911711
+  }
+ },
+ "cv4ws.5": {
+  "node": "autocal.storage.M1-S3.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 6061.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 6060.549589628725
+  }
+ },
+ "cv4ws.6": {
+  "node": "autocal.storage.M1-S3.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 6052.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 6052.005807945949
+  }
+ },
+ "cv4ws.7": {
+  "node": "autocal.storage.M1-S3.ea_freq_fine",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 700.5043009870607,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 700.5043009870607,
+   "symmetry": 700.5050915
+  }
+ },
+ "cv4ws.8": {
+  "node": "autocal.storage.M1-S3.ea_gain_fine",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 5950.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 5950.441538910016
+  }
+ },
+ "cv4ws.9": {
+  "node": "autocal.storage.M1-S3.ea_freq_fine2",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 700.5003600039554,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 700.5003600039554,
+   "symmetry": 700.5015983
+  }
+ },
+ "cv4ws.10": {
+  "node": "autocal.storage.M1-S3.converged",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "not converged: gain 1.68 % (tol 1.0 %), freq 3.94 kHz (tol 1.5 kHz)",
+  "how": "",
+  "keys": {}
+ },
+ "cv4ws.11": {
+  "node": "autocal.storage.M1-S3.ea_freq_fine",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 700.501059281325,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 700.501059281325,
+   "symmetry": 700.5030627
+  }
+ },
+ "cv4ws.12": {
+  "node": "autocal.storage.M1-S3.ea_gain_fine",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 5968.0,
+  "recentre": false,
+  "reason": "width out of range",
+  "how": "product",
+  "keys": {
+   "x0": 5967.800572874175
+  }
+ },
+ "ca98a": {
+  "node": "autocal.storage.M1-S5.spec",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1056.3591703368747
+  }
+ },
+ "ca98a.2": {
+  "node": "autocal.storage.M1-S5.ea_freq_wide",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "no clear peak: stored value kept",
+  "keys": {
+   "symmetry": 1057.475552
+  }
+ },
+ "ca98a.3": {
+  "node": "autocal.storage.M1-S5.ea_freq_coarse",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": false,
+  "value": 1057.161614109209,
+  "recentre": false,
+  "reason": "no swap pattern: rows bright across the window (product median 0.77)",
+  "how": "product",
+  "keys": {
+   "x0": 1057.161614109209,
+   "symmetry": 1057.16312
+  }
+ },
+ "ca98a.4": {
+  "node": "autocal.storage.M1-S5.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 8219.0,
+  "recentre": false,
+  "reason": "low contrast",
+  "how": "product",
+  "keys": {
+   "x0": 8219.160511320932
+  }
+ },
+ "cdf6c": {
+  "node": "autocal.storage.M1-S6.spec",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1248.1074572782336
+  }
+ },
+ "cdf6c.2": {
+  "node": "autocal.storage.M1-S6.ea_freq_wide",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "no clear peak: stored value kept",
+  "keys": {
+   "symmetry": 1249.144434
+  }
+ },
+ "cdf6c.3": {
+  "node": "autocal.storage.M1-S6.ea_freq_coarse",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": false,
+  "value": 1248.954081502313,
+  "recentre": false,
+  "reason": "no swap pattern: rows bright across the window (product median 0.61)",
+  "how": "product",
+  "keys": {
+   "x0": 1248.954081502313,
+   "symmetry": 1248.971731
+  }
+ },
+ "cdf6c.4": {
+  "node": "autocal.storage.M1-S6.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 8641.0,
+  "recentre": false,
+  "reason": "the fit does not describe the pattern (R^2 0.30 < 0.6)",
+  "how": "product",
+  "keys": {
+   "x0": 8640.948034996329
+  }
+ },
+ "cdf6c.5": {
+  "node": "autocal.storage.M1-S6.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 8747.0,
+  "recentre": false,
+  "reason": "low contrast",
+  "how": "product",
+  "keys": {
+   "x0": 8747.248430634341
+  }
+ },
+ "ch9vv": {
+  "node": "autocal.storage.M1-S7.spec",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1443.3484202840364,
+  "recentre": false,
+  "reason": "centre 1443.35 at the edge of the scan [1410.94, 1442.86] (margin 5%)",
+  "how": "",
+  "keys": {
+   "x0": 1443.3484202840364
+  }
+ },
+ "ch9vv.2": {
+  "node": "autocal.storage.M1-S7.spec",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1448.8232088296322,
+  "recentre": false,
+  "reason": "change +21.8825 larger than the limit (6.0)",
+  "how": "",
+  "keys": {
+   "x0": 1448.8232088296322
+  }
+ },
+ "cxr5z": {
+  "node": "autocal.storage.M1-S1.spec",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 352.2684275605517
+  }
+ },
+ "cxr5z.2": {
+  "node": "autocal.storage.M1-S1.ea_freq_wide",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 351.8875188,
+  "recentre": false,
+  "reason": "",
+  "how": "sharp product peak",
+  "keys": {
+   "symmetry": 352.1575188
+  }
+ },
+ "cxr5z.3": {
+  "node": "autocal.storage.M1-S1.ea_freq_coarse",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 351.8848279936696,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 351.8848279936696,
+   "symmetry": 351.8834647
+  }
+ },
+ "cxr5z.4": {
+  "node": "autocal.storage.M1-S1.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 3183.0,
+  "recentre": false,
+  "reason": "low contrast",
+  "how": "product",
+  "keys": {
+   "x0": 3182.7177963134727
+  }
+ },
+ "c9x3c": {
+  "node": "autocal.storage.M1-S6.spec",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1248.1242229838135
+  }
+ },
+ "c9x3c.2": {
+  "node": "autocal.storage.M1-S6.ea_freq_wide",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "no clear peak: stored value kept",
+  "keys": {
+   "symmetry": 1249.141731
+  }
+ },
+ "c9x3c.3": {
+  "node": "autocal.storage.M1-S6.ea_freq_coarse",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": false,
+  "value": 1248.8905341268517,
+  "recentre": false,
+  "reason": "no swap pattern: rows bright across the window (product median 0.75)",
+  "how": "product",
+  "keys": {
+   "x0": 1248.8905341268517,
+   "symmetry": 1248.931191
+  }
+ },
+ "c9x3c.4": {
+  "node": "autocal.storage.M1-S6.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": false,
+  "value": 8280.0,
+  "recentre": false,
+  "reason": "no gain peak: product high over most of the window (median 0.62)",
+  "how": "product",
+  "keys": {
+   "x0": 8279.911673556951
+  }
+ },
+ "c9x3c.5": {
+  "node": "autocal.storage.M1-S6.ea_freq_fine",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1248.95543551635,
+  "recentre": false,
+  "reason": "low contrast",
+  "how": "product",
+  "keys": {
+   "x0": 1248.95543551635,
+   "symmetry": 1248.955515
+  }
+ },
+ "cg2az": {
+  "node": "autocal.storage.M1-S1.spec",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 352.2808668013223
+  }
+ },
+ "cg2az.2": {
+  "node": "autocal.storage.M1-S1.ea_freq_wide",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 351.884828,
+  "recentre": false,
+  "reason": "",
+  "how": "sharp product peak",
+  "keys": {
+   "symmetry": 352.174828
+  }
+ },
+ "cg2az.3": {
+  "node": "autocal.storage.M1-S1.ea_freq_coarse",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 351.88527101209894,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 351.88527101209894,
+   "symmetry": 351.8807739
+  }
+ },
+ "cg2az.4": {
+  "node": "autocal.storage.M1-S1.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": false,
+  "value": 1464.0,
+  "recentre": false,
+  "reason": "no gain peak: product high over most of the window (median 0.55)",
+  "how": "product",
+  "keys": {
+   "x0": 1463.632743491145
+  }
+ },
+ "cg2az.5": {
+  "node": "autocal.storage.M1-S1.ea_freq_fine",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 351.90891405979755,
+  "recentre": false,
+  "reason": "low contrast",
+  "how": "product",
+  "keys": {
+   "x0": 351.90891405979755,
+   "symmetry": 351.908244
+  }
+ },
+ "c7qdn": {
+  "node": "autocal.storage.M1-S7.spec",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1448.9399249194962,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1448.9399249194962
+  }
+ },
+ "c7qdn.2": {
+  "node": "autocal.storage.M1-S7.ea_freq_wide",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "no clear peak: stored value kept",
+  "keys": {
+   "symmetry": 1449.179923
+  }
+ },
+ "c7qdn.3": {
+  "node": "autocal.storage.M1-S7.ea_freq_coarse",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": false,
+  "value": 1449.1592192914243,
+  "recentre": false,
+  "reason": "no swap pattern: rows bright across the window (product median 0.66)",
+  "how": "product",
+  "keys": {
+   "x0": 1449.1592192914243,
+   "symmetry": 1449.004788
+  }
+ },
+ "c7qdn.4": {
+  "node": "autocal.storage.M1-S7.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 8068.0,
+  "recentre": false,
+  "reason": "the fit does not describe the pattern (R^2 0.30 < 0.6)",
+  "how": "product",
+  "keys": {
+   "x0": 8067.818374000401
+  }
+ },
+ "c7qdn.5": {
+  "node": "autocal.storage.M1-S7.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 8068.0,
+  "recentre": false,
+  "reason": "the fit does not describe the pattern (R^2 0.32 < 0.6)",
+  "how": "product",
+  "keys": {
+   "x0": 8067.929304954834
+  }
+ },
+ "cbj9d": {
+  "node": "autocal.storage_rabi.M1-S1.len_rabi",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1.1114098244749842,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "pi": 1.1114098244749842
+  }
+ },
+ "cbj9d.2": {
+  "node": "autocal.storage_rabi.M1-S7.len_rabi",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "pi length 0.06805 us outside the scan [0.02, 2.97] (margin 3%)",
+  "how": "",
+  "keys": {
+   "pi": 0.06804776199223973
+  }
+ },
+ "cbj9d.3": {
+  "node": "autocal.storage_rabi.M1-S7.len_rabi",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "pi length 0.2633 us outside the scan [0.02, 8.87] (margin 3%)",
+  "how": "",
+  "keys": {
+   "pi": 0.26330859675581225
+  }
+ },
+ "cbj9d.4": {
+  "node": "autocal.storage_rabi.M1-S7.len_rabi",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": true,
+  "value": 10.062377143011963,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "pi": 10.062377143011963
+  }
+ },
+ "cb93b": {
+  "node": "autocal.storage.M1-S1.ea_freq_coarse",
+  "branch": "flux-0.45mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 351.8285143,
+  "recentre": false,
+  "reason": "",
+  "how": "symmetry",
+  "keys": {
+   "x0": 351.9653070557694,
+   "symmetry": 351.8285143
+  }
+ },
+ "cb93b.2": {
+  "node": "autocal.storage.M1-S1.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 3440.0,
+  "recentre": false,
+  "reason": "center at the edge",
+  "how": "product",
+  "keys": {
+   "x0": 3439.5335890772467
+  }
+ },
+ "cb93b.3": {
+  "node": "autocal.storage.M1-S1.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 2475.0,
+  "recentre": true,
+  "reason": "center at the edge",
+  "how": "product",
+  "keys": {
+   "x0": 2474.5646594728387
+  }
+ },
+ "cb93b.4": {
+  "node": "autocal.storage.M1-S1.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 2261.0,
+  "recentre": false,
+  "reason": "the fit does not describe the pattern (R^2 0.44 < 0.6)",
+  "how": "product",
+  "keys": {
+   "x0": 2261.054326581184
+  }
+ },
+ "cb93b.5": {
+  "node": "autocal.storage.M1-S1.ea_gain",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 3527.0,
+  "recentre": false,
+  "reason": "low contrast",
+  "how": "product",
+  "keys": {
+   "x0": 3527.2949782316205
+  }
+ },
+ "c22nj": {
+  "node": "autocal.storage_rabi.M1-S5.len_rabi",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "low signal-to-noise: 1.0 < 4.0",
+  "how": "",
+  "keys": {
+   "pi": 0.6451011029090975
+  }
+ },
+ "c22nj.2": {
+  "node": "autocal.storage_rabi.M1-S5.len_rabi",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "low signal-to-noise: 2.0 < 4.0",
+  "how": "",
+  "keys": {
+   "pi": 0.6287645727385045
+  }
+ },
+ "c498k": {
+  "node": "autocal.storage_rabi.M1-S6.len_rabi",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "low signal-to-noise: 1.2 < 4.0",
+  "how": "",
+  "keys": {
+   "pi": 0.5094142190452187
+  }
+ },
+ "c498k.2": {
+  "node": "autocal.storage_rabi.M1-S6.len_rabi",
+  "branch": "flux-0.45mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "low signal-to-noise: 1.0 < 4.0",
+  "how": "",
+  "keys": {
+   "pi": 0.5337902739030151
+  }
+ },
+ "ct2nx": {
+  "node": "autocal.storage.M1-S1.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 351.19267178128905
+  }
+ },
+ "ct2nx.2": {
+  "node": "autocal.storage.M1-S1.ea_freq_wide",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 350.898514,
+  "recentre": false,
+  "reason": "",
+  "how": "sharp product peak",
+  "keys": {
+   "symmetry": 350.358514
+  }
+ },
+ "ct2nx.3": {
+  "node": "autocal.storage.M1-S1.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 350.898514,
+  "recentre": true,
+  "reason": "symmetry centre at the edge; sharp product peak at 350.89851 (contrast 0.68)",
+  "how": "sharp product peak",
+  "keys": {
+   "x0": 350.9004786803726,
+   "symmetry": 350.821487
+  }
+ },
+ "ct2nx.4": {
+  "node": "autocal.storage.M1-S1.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 350.898514,
+  "recentre": true,
+  "reason": "symmetry centre at the edge; sharp product peak at 350.89851 (contrast 0.71)",
+  "how": "sharp product peak",
+  "keys": {
+   "x0": 350.8999521103551,
+   "symmetry": 350.821487
+  }
+ },
+ "cgr6j": {
+  "node": "autocal.storage.M1-S2.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 523.2667080401833
+  }
+ },
+ "cgr6j.2": {
+  "node": "autocal.storage.M1-S2.ea_freq_wide",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 522.908261,
+  "recentre": false,
+  "reason": "",
+  "how": "sharp product peak",
+  "keys": {
+   "symmetry": 523.488261
+  }
+ },
+ "cgr6j.3": {
+  "node": "autocal.storage.M1-S2.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 522.9085138249644,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 522.9085138249644,
+   "symmetry": 522.908261
+  }
+ },
+ "cgr6j.4": {
+  "node": "autocal.storage.M1-S2.ea_gain",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 3753.0,
+  "recentre": false,
+  "reason": "low contrast",
+  "how": "product",
+  "keys": {
+   "x0": 3753.331843267459
+  }
+ },
+ "ccz4q": {
+  "node": "autocal.storage.M1-S3.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 698.9184236647566
+  }
+ },
+ "ccz4q.2": {
+  "node": "autocal.storage.M1-S3.ea_freq_wide",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 698.921059,
+  "recentre": false,
+  "reason": "",
+  "how": "sharp product peak",
+  "keys": {
+   "symmetry": 699.571059
+  }
+ },
+ "ccz4q.3": {
+  "node": "autocal.storage.M1-S3.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 698.9132612883418,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 698.9132612883418,
+   "symmetry": 698.9129509
+  }
+ },
+ "ccz4q.4": {
+  "node": "autocal.storage.M1-S3.ea_gain",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 6209.0,
+  "recentre": false,
+  "reason": "low signal-to-noise",
+  "how": "product",
+  "keys": {
+   "x0": 6208.86513801146
+  }
+ },
+ "ccz4q.5": {
+  "node": "autocal.storage.M1-S3.ea_gain",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 6174.0,
+  "recentre": false,
+  "reason": "low signal-to-noise",
+  "how": "product",
+  "keys": {
+   "x0": 6174.214598026606
+  }
+ },
+ "c9ced": {
+  "node": "autocal.storage.M1-S4.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 879.0297301473083,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 879.0297301473083
+  }
+ },
+ "c9ced.2": {
+  "node": "autocal.storage.M1-S4.ea_freq_wide",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 879.0988922,
+  "recentre": false,
+  "reason": "",
+  "how": "sharp product peak",
+  "keys": {
+   "symmetry": 878.8188922
+  }
+ },
+ "c9ced.3": {
+  "node": "autocal.storage.M1-S4.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 879.0976312308563,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 879.0976312308563,
+   "symmetry": 879.1029463
+  }
+ },
+ "c9ced.4": {
+  "node": "autocal.storage.M1-S4.ea_gain",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 10141.0,
+  "recentre": true,
+  "reason": "center at the edge",
+  "how": "product",
+  "keys": {
+   "x0": 10140.700921926635
+  }
+ },
+ "c9ced.5": {
+  "node": "autocal.storage.M1-S4.ea_gain",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 10186.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 10186.431460932927
+  }
+ },
+ "c9ced.6": {
+  "node": "autocal.storage.M1-S4.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 879.1210016212606,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 879.1210016212606,
+   "symmetry": 879.1219556
+  }
+ },
+ "c9ced.7": {
+  "node": "autocal.storage.M1-S4.ea_gain_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 9753.0,
+  "recentre": false,
+  "reason": "center at the edge",
+  "how": "product",
+  "keys": {
+   "x0": 9752.631937759015
+  }
+ },
+ "c9ced.8": {
+  "node": "autocal.storage.M1-S4.ea_gain_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 9587.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 9586.666621567596
+  }
+ },
+ "c9ced.9": {
+  "node": "autocal.storage.M1-S4.ea_gain_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 9581.0,
+  "recentre": false,
+  "reason": "width out of range",
+  "how": "product",
+  "keys": {
+   "x0": 9580.664081050127
+  }
+ },
+ "cf5hb": {
+  "node": "autocal.storage.M1-S5.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1055.096569543808
+  }
+ },
+ "cf5hb.2": {
+  "node": "autocal.storage.M1-S5.ea_freq_wide",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "no clear peak: stored value kept",
+  "keys": {
+   "symmetry": 1056.11312
+  }
+ },
+ "cf5hb.3": {
+  "node": "autocal.storage.M1-S5.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1055.8654971987617,
+  "recentre": false,
+  "reason": "no swap pattern: rows bright across the window (product median 0.75)",
+  "how": "product",
+  "keys": {
+   "x0": 1055.8654971987617,
+   "symmetry": 1055.866093
+  }
+ },
+ "cf5hb.4": {
+  "node": "autocal.storage.M1-S5.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": false,
+  "value": 1056.3989286327974,
+  "recentre": false,
+  "reason": "no swap pattern: rows bright across the window (product median 0.64)",
+  "how": "product",
+  "keys": {
+   "x0": 1056.3989286327974,
+   "symmetry": 1056.11339
+  }
+ },
+ "cf5hb.5": {
+  "node": "autocal.storage.M1-S5.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1056.11339,
+  "recentre": false,
+  "reason": "",
+  "how": "symmetry",
+  "keys": {
+   "x0": 1056.2551151167922,
+   "symmetry": 1056.11339
+  }
+ },
+ "cf5hb.6": {
+  "node": "autocal.storage.M1-S5.ea_gain",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 8587.0,
+  "recentre": false,
+  "reason": "low contrast",
+  "how": "product",
+  "keys": {
+   "x0": 8587.280009960465
+  }
+ },
+ "cj9r8": {
+  "node": "autocal.storage.M1-S6.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1244.418040434358,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1244.418040434358
+  }
+ },
+ "cj9r8.2": {
+  "node": "autocal.storage.M1-S6.ea_freq_wide",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1244.328041,
+  "recentre": false,
+  "reason": "",
+  "how": "sharp product peak",
+  "keys": {
+   "symmetry": 1244.318041
+  }
+ },
+ "cj9r8.3": {
+  "node": "autocal.storage.M1-S6.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1244.3219783947798,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1244.3219783947798,
+   "symmetry": 1244.332095
+  }
+ },
+ "cj9r8.4": {
+  "node": "autocal.storage.M1-S6.ea_gain",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 7340.0,
+  "recentre": false,
+  "reason": "the fit does not describe the pattern (R^2 0.60 < 0.6)",
+  "how": "product",
+  "keys": {
+   "x0": 7339.7468800558645
+  }
+ },
+ "cj9r8.5": {
+  "node": "autocal.storage.M1-S6.ea_gain",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 7336.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 7335.897664667594
+  }
+ },
+ "cj9r8.6": {
+  "node": "autocal.storage.M1-S6.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1244.3651362109513,
+  "recentre": false,
+  "reason": "center at the edge",
+  "how": "product",
+  "keys": {
+   "x0": 1244.3651362109513,
+   "symmetry": 1244.346303
+  }
+ },
+ "cj9r8.7": {
+  "node": "autocal.storage.M1-S6.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1244.4584440976632,
+  "recentre": true,
+  "reason": "center at the edge",
+  "how": "product",
+  "keys": {
+   "x0": 1244.4584440976632,
+   "symmetry": 1244.277384
+  }
+ },
+ "cj9r8.8": {
+  "node": "autocal.storage.M1-S6.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1244.474275293392,
+  "recentre": false,
+  "reason": "the fit does not describe the pattern (R^2 0.56 < 0.6)",
+  "how": "product",
+  "keys": {
+   "x0": 1244.474275293392,
+   "symmetry": 1244.478714
+  }
+ },
+ "cj9r8.9": {
+  "node": "autocal.storage.M1-S6.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1244.3639253975869,
+  "recentre": false,
+  "reason": "center at the edge",
+  "how": "product",
+  "keys": {
+   "x0": 1244.3639253975869,
+   "symmetry": 1244.346303
+  }
+ },
+ "cj9r8.10": {
+  "node": "autocal.storage.M1-S6.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1244.4957614640948,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1244.4957614640948,
+   "symmetry": 1244.492248
+  }
+ },
+ "cj9r8.11": {
+  "node": "autocal.storage.M1-S6.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1244.5249273208021,
+  "recentre": false,
+  "reason": "low contrast",
+  "how": "product",
+  "keys": {
+   "x0": 1244.5249273208021,
+   "symmetry": 1244.520086
+  }
+ },
+ "cw5ky": {
+  "node": "autocal.storage.M1-S7.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1434.73807640058,
+  "recentre": false,
+  "reason": "low signal-to-noise: 1.1 < 5.0",
+  "how": "",
+  "keys": {
+   "x0": 1434.73807640058
+  }
+ },
+ "cw5ky.2": {
+  "node": "autocal.storage.M1-S7.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1456.9517636901699,
+  "recentre": false,
+  "reason": "low signal-to-noise: 0.8 < 5.0",
+  "how": "",
+  "keys": {
+   "x0": 1456.9517636901699
+  }
+ },
+ "c8bht": {
+  "node": "autocal.storage_rabi.M1-S4.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1.1669686495687162,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "pi": 1.1669686495687162
+  }
+ },
+ "cr9wd": {
+  "node": "autocal.storage_rabi.M1-S1.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1.085644589913916,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "pi": 1.085644589913916
+  }
+ },
+ "ckt6s": {
+  "node": "autocal.storage_rabi.M1-S2.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1.6361305294899862,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "pi": 1.6361305294899862
+  }
+ },
+ "ccc63": {
+  "node": "autocal.storage_rabi.M1-S3.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1.111480738570958,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "pi": 1.111480738570958
+  }
+ },
+ "cc75h": {
+  "node": "autocal.storage_rabi.M1-S6.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "curve does not start at the photon-in-M1 level (not a swap from M1)",
+  "how": "",
+  "keys": {
+   "pi": 0.12319294070093263
+  }
+ },
+ "c554t": {
+  "node": "autocal.storage_rabi.M1-S5.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 2.269556809053321,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "pi": 2.269556809053321
+  }
+ },
+ "c4894": {
+  "node": "autocal.storage.M1-S4.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 878.6689660403938
+  }
+ },
+ "c4894.2": {
+  "node": "autocal.storage.M1-S4.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 878.6604288056435
+  }
+ },
+ "c4894.3": {
+  "node": "autocal.storage.M1-S4.chevron",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 878.8108840919247,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "f0": 878.8108840919247,
+   "pi": 1.7058815561924074
+  }
+ },
+ "c4894.4": {
+  "node": "autocal.storage.M1-S4.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1.687146770416028,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "pi": 1.687146770416028
+  }
+ },
+ "c4894.5": {
+  "node": "autocal.storage.M1-S4.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 878.8138076225138,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 878.8138076225138,
+   "symmetry": 878.8134736
+  }
+ },
+ "c4894.6": {
+  "node": "autocal.storage.M1-S4.ea_gain",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 9632.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 9631.814271792957
+  }
+ },
+ "c4894.7": {
+  "node": "autocal.storage.M1-S4.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 878.8134166025875,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 878.8134166025875,
+   "symmetry": 878.8138076
+  }
+ },
+ "c4894.8": {
+  "node": "autocal.storage.M1-S4.ea_gain_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 9660.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 9660.04044672014
+  }
+ },
+ "c4894.9": {
+  "node": "autocal.storage.M1-S4.ea_freq_fine2",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 878.8126456801881,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 878.8126456801881,
+   "symmetry": 878.8134166
+  }
+ },
+ "c4894.10": {
+  "node": "autocal.storage.M1-S4.converged",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {}
+ },
+ "cga7h": {
+  "node": "autocal.storage.M1-S1.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 351.2279747526466
+  }
+ },
+ "cga7h.2": {
+  "node": "autocal.storage.M1-S1.chevron",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 351.22097847618835,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "f0": 351.22097847618835,
+   "pi": 1.5612526703353884
+  }
+ },
+ "cga7h.3": {
+  "node": "autocal.storage.M1-S1.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1.5700560441017928,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "pi": 1.5700560441017928
+  }
+ },
+ "cga7h.4": {
+  "node": "autocal.storage.M1-S1.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 351.2197763084901,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 351.2197763084901,
+   "symmetry": 351.2212039
+  }
+ },
+ "cga7h.5": {
+  "node": "autocal.storage.M1-S1.ea_gain",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 3979.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 3979.3044005475167
+  }
+ },
+ "cga7h.6": {
+  "node": "autocal.storage.M1-S1.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 351.21990111905643,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 351.21990111905643,
+   "symmetry": 351.2197763
+  }
+ },
+ "cga7h.7": {
+  "node": "autocal.storage.M1-S1.ea_gain_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 4028.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 4028.446420660182
+  }
+ },
+ "cga7h.8": {
+  "node": "autocal.storage.M1-S1.ea_freq_fine2",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 351.2197955931939,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 351.2197955931939,
+   "symmetry": 351.2199011
+  }
+ },
+ "cga7h.9": {
+  "node": "autocal.storage.M1-S1.converged",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "not converged: gain 1.24 % (tol 1.0 %), freq 0.11 kHz (tol 1.5 kHz)",
+  "how": "",
+  "keys": {}
+ },
+ "cga7h.10": {
+  "node": "autocal.storage.M1-S1.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 351.2201459284829,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 351.2201459284829,
+   "symmetry": 351.2197956
+  }
+ },
+ "cga7h.11": {
+  "node": "autocal.storage.M1-S1.ea_gain_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 4016.0,
+  "recentre": false,
+  "reason": "width out of range",
+  "how": "product",
+  "keys": {
+   "x0": 4015.515470775417
+  }
+ },
+ "c8zsb": {
+  "node": "autocal.storage.M1-S2.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 523.2697297406227
+  }
+ },
+ "c8zsb.2": {
+  "node": "autocal.storage.M1-S2.chevron",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 522.91366419445,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "f0": 522.91366419445,
+   "pi": 1.64363029810463
+  }
+ },
+ "c8zsb.3": {
+  "node": "autocal.storage.M1-S2.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1.6491084650292442,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "pi": 1.6491084650292442
+  }
+ },
+ "c8zsb.4": {
+  "node": "autocal.storage.M1-S2.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 522.9149366447069,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 522.9149366447069,
+   "symmetry": 522.9170644
+  }
+ },
+ "c8zsb.5": {
+  "node": "autocal.storage.M1-S2.ea_gain",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 3884.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 3884.2274532734787
+  }
+ },
+ "c8zsb.6": {
+  "node": "autocal.storage.M1-S2.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 522.9163067246283,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 522.9163067246283,
+   "symmetry": 522.916288
+  }
+ },
+ "c8zsb.7": {
+  "node": "autocal.storage.M1-S2.ea_gain_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 3885.0,
+  "recentre": false,
+  "reason": "width out of range",
+  "how": "product",
+  "keys": {
+   "x0": 3884.8318053854905
+  }
+ },
+ "cr6jn": {
+  "node": "autocal.storage.M1-S3.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 698.9158884400715
+  }
+ },
+ "cr6jn.2": {
+  "node": "autocal.storage.M1-S3.chevron",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 698.9097246211006,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "f0": 698.9097246211006,
+   "pi": 1.1172800563511118
+  }
+ },
+ "cr6jn.3": {
+  "node": "autocal.storage.M1-S3.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1.1263351476610561,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "pi": 1.1263351476610561
+  }
+ },
+ "cr6jn.4": {
+  "node": "autocal.storage.M1-S3.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 698.9094973336191,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 698.9094973336191,
+   "symmetry": 698.9099538
+  }
+ },
+ "cr6jn.5": {
+  "node": "autocal.storage.M1-S3.ea_gain",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 5888.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 5887.6116350430675
+  }
+ },
+ "cr6jn.6": {
+  "node": "autocal.storage.M1-S3.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 698.911658573773,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 698.911658573773,
+   "symmetry": 698.9122
+  }
+ },
+ "cr6jn.7": {
+  "node": "autocal.storage.M1-S3.ea_gain_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 5945.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 5944.682546078141
+  }
+ },
+ "cr6jn.8": {
+  "node": "autocal.storage.M1-S3.ea_freq_fine2",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 698.9102240790639,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 698.9102240790639,
+   "symmetry": 698.9103072
+  }
+ },
+ "cr6jn.9": {
+  "node": "autocal.storage.M1-S3.converged",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {}
+ },
+ "c92j8": {
+  "node": "autocal.storage.M1-S5.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1055.059614027614
+  }
+ },
+ "c92j8.2": {
+  "node": "autocal.storage.M1-S5.chevron",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1055.0067870228108,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "f0": 1055.0067870228108,
+   "pi": 2.40589398588034
+  }
+ },
+ "c92j8.3": {
+  "node": "autocal.storage.M1-S5.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 2.487553296117042,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "pi": 2.487553296117042
+  }
+ },
+ "c92j8.4": {
+  "node": "autocal.storage.M1-S5.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1055.0070595920945,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1055.0070595920945,
+   "symmetry": 1055.005868
+  }
+ },
+ "c92j8.5": {
+  "node": "autocal.storage.M1-S5.ea_gain",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 8509.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 8508.949089260239
+  }
+ },
+ "c92j8.6": {
+  "node": "autocal.storage.M1-S5.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1055.0161325919871,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1055.0161325919871,
+   "symmetry": 1055.016519
+  }
+ },
+ "c92j8.7": {
+  "node": "autocal.storage.M1-S5.ea_gain_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 8521.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 8520.842450146667
+  }
+ },
+ "c92j8.8": {
+  "node": "autocal.storage.M1-S5.ea_freq_fine2",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1055.0159965412536,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1055.0159965412536,
+   "symmetry": 1055.016133
+  }
+ },
+ "c92j8.9": {
+  "node": "autocal.storage.M1-S5.converged",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {}
+ },
+ "cmeh5": {
+  "node": "autocal.storage.M1-S6.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "low signal-to-noise: 4.0 < 5.0",
+  "how": "",
+  "keys": {
+   "x0": 1244.7455758549077
+  }
+ },
+ "cmeh5.2": {
+  "node": "autocal.storage.M1-S6.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "low signal-to-noise: 4.1 < 5.0",
+  "how": "",
+  "keys": {
+   "x0": 1244.5995936849563
+  }
+ },
+ "cx2vv": {
+  "node": "autocal.storage.M1-S7.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1441.0348678548783,
+  "recentre": false,
+  "reason": "low signal-to-noise: 1.2 < 5.0",
+  "how": "",
+  "keys": {
+   "x0": 1441.0348678548783
+  }
+ },
+ "cx2vv.2": {
+  "node": "autocal.storage.M1-S7.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1440.0161918094002,
+  "recentre": false,
+  "reason": "low signal-to-noise: 3.4 < 5.0",
+  "how": "",
+  "keys": {
+   "x0": 1440.0161918094002
+  }
+ },
+ "cg7yc": {
+  "node": "autocal.storage.M1-S6.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1233.084617212914,
+  "recentre": false,
+  "reason": "low signal-to-noise: 4.3 < 5.0",
+  "how": "",
+  "keys": {
+   "x0": 1233.084617212914
+  }
+ },
+ "cg7yc.2": {
+  "node": "autocal.storage.M1-S6.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1232.95637126242,
+  "recentre": false,
+  "reason": "low signal-to-noise: 4.7 < 5.0",
+  "how": "",
+  "keys": {
+   "x0": 1232.95637126242
+  }
+ },
+ "cz7tj": {
+  "node": "autocal.storage.M1-S6.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1231.1939791287614,
+  "recentre": false,
+  "reason": "change -13.3018 larger than the limit (6.0)",
+  "how": "",
+  "keys": {
+   "x0": 1231.1939791287614
+  }
+ },
+ "cjkq6": {
+  "node": "autocal.storage.M1-S1.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 351.23177882212525
+  }
+ },
+ "cjkq6.2": {
+  "node": "autocal.storage.M1-S1.chevron",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 351.22177981066324,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "f0": 351.22177981066324,
+   "pi": 1.5710938676144104
+  }
+ },
+ "cjkq6.3": {
+  "node": "autocal.storage.M1-S1.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1.545468841286343,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "pi": 1.545468841286343
+  }
+ },
+ "cjkq6.4": {
+  "node": "autocal.storage.M1-S1.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 351.2198139113527,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 351.2198139113527,
+   "symmetry": 351.2214031
+  }
+ },
+ "cjkq6.5": {
+  "node": "autocal.storage.M1-S1.ea_gain",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 4044.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 4043.638176661814
+  }
+ },
+ "cjkq6.6": {
+  "node": "autocal.storage.M1-S1.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 351.2195340300753,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 351.2195340300753,
+   "symmetry": 351.2198139
+  }
+ },
+ "cjkq6.7": {
+  "node": "autocal.storage.M1-S1.ea_gain_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 4091.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 4091.1002252386725
+  }
+ },
+ "cjkq6.8": {
+  "node": "autocal.storage.M1-S1.ea_freq_fine2",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 351.2191069879983,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 351.2191069879983,
+   "symmetry": 351.219534
+  }
+ },
+ "cjkq6.9": {
+  "node": "autocal.storage.M1-S1.converged",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "not converged: gain 1.16 % (tol 1.0 %), freq 0.43 kHz (tol 1.5 kHz)",
+  "how": "",
+  "keys": {}
+ },
+ "cjkq6.10": {
+  "node": "autocal.storage.M1-S1.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 351.2191819914655,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 351.2191819914655,
+   "symmetry": 351.219107
+  }
+ },
+ "cjkq6.11": {
+  "node": "autocal.storage.M1-S1.ea_gain_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 4079.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 4078.7016686868837
+  }
+ },
+ "cjkq6.12": {
+  "node": "autocal.storage.M1-S1.ea_freq_fine2",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 351.2191282025815,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 351.2191282025815,
+   "symmetry": 351.219182
+  }
+ },
+ "cjkq6.13": {
+  "node": "autocal.storage.M1-S1.converged",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {}
+ },
+ "c886z": {
+  "node": "autocal.storage.M1-S2.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 523.2602564449735
+  }
+ },
+ "c886z.2": {
+  "node": "autocal.storage.M1-S2.chevron",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 522.9162167452473,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "f0": 522.9162167452473,
+   "pi": 1.6437689625670626
+  }
+ },
+ "c886z.3": {
+  "node": "autocal.storage.M1-S2.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1.6376744447571179,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "pi": 1.6376744447571179
+  }
+ },
+ "c886z.4": {
+  "node": "autocal.storage.M1-S2.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 522.9163783623587,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 522.9163783623587,
+   "symmetry": 522.9177075
+  }
+ },
+ "c886z.5": {
+  "node": "autocal.storage.M1-S2.ea_gain",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 3914.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 3914.1282195982944
+  }
+ },
+ "c886z.6": {
+  "node": "autocal.storage.M1-S2.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 522.9185931247076,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 522.9185931247076,
+   "symmetry": 522.9190811
+  }
+ },
+ "c886z.7": {
+  "node": "autocal.storage.M1-S2.ea_gain_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 3916.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 3916.4362774449114
+  }
+ },
+ "c886z.8": {
+  "node": "autocal.storage.M1-S2.ea_freq_fine2",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 522.918795396106,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 522.918795396106,
+   "symmetry": 522.9185931
+  }
+ },
+ "c886z.9": {
+  "node": "autocal.storage.M1-S2.converged",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {}
+ },
+ "cbvw4": {
+  "node": "autocal.storage.M1-S7.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1425.9407873610169,
+  "recentre": false,
+  "reason": "change -21.844 larger than the limit (6.0)",
+  "how": "",
+  "keys": {
+   "x0": 1425.9407873610169
+  }
+ },
+ "cdk79": {
+  "node": "autocal.storage.M1-S6.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": false,
+  "value": NaN,
+  "recentre": false,
+  "reason": "fit did not converge: Tolerance seems to be too small. Could not estimate error-bars.",
+  "how": "",
+  "keys": {
+   "x0": NaN
+  }
+ },
+ "cdk79.2": {
+  "node": "autocal.storage.M1-S6.chevron",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "chevron centre 1251.6638 MHz not inside the scan [1246.5200, 1247.7200] (center at the edge)",
+  "how": "",
+  "keys": {
+   "f0": 1251.6638110706222,
+   "pi": 290.48331591979064
+  }
+ },
+ "cdk79.3": {
+  "node": "autocal.storage.M1-S6.chevron",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "the resonance row does not start at the photon-in-M1 level (not a swap from M1)",
+  "how": "",
+  "keys": {
+   "f0": 1247.3627502150014,
+   "pi": 0.1318003425848919
+  }
+ },
+ "c7e3c": {
+  "node": "autocal.storage.M1-S7.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 1425.914097766045
+  }
+ },
+ "c7e3c.2": {
+  "node": "autocal.storage.M1-S7.chevron",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1425.6146162757716,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "f0": 1425.6146162757716,
+   "pi": 2.0297525325191175
+  }
+ },
+ "c7e3c.3": {
+  "node": "autocal.storage.M1-S7.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 2.0914587071041786,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "pi": 2.0914587071041786
+  }
+ },
+ "c7e3c.4": {
+  "node": "autocal.storage.M1-S7.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1425.6196441932302,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1425.6196441932302,
+   "symmetry": 1425.622318
+  }
+ },
+ "c7e3c.5": {
+  "node": "autocal.storage.M1-S7.ea_gain",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": false,
+  "value": 8418.0,
+  "recentre": false,
+  "reason": "no gain peak: product high over most of the window (median 0.65)",
+  "how": "product",
+  "keys": {
+   "x0": 8418.44193072033
+  }
+ },
+ "c7e3c.6": {
+  "node": "autocal.storage.M1-S7.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1425.5856296511206,
+  "recentre": false,
+  "reason": "the fit does not describe the pattern (R^2 0.46 < 0.6)",
+  "how": "product",
+  "keys": {
+   "x0": 1425.5856296511206,
+   "symmetry": 1425.643969
+  }
+ },
+ "c7e3c.7": {
+  "node": "autocal.storage.M1-S7.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1425.6136970508426,
+  "recentre": false,
+  "reason": "low signal-to-noise",
+  "how": "product",
+  "keys": {
+   "x0": 1425.6136970508426,
+   "symmetry": 1425.643969
+  }
+ },
+ "ch66y": {
+  "node": "autocal.floquet.M1-S1.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 350.9650908931904,
+  "recentre": false,
+  "reason": "no product peak (contrast 0.48, SNR 2.3)",
+  "how": "",
+  "keys": {
+   "x0": 350.9650908931904
+  }
+ },
+ "ch66y.2": {
+  "node": "autocal.floquet.M1-S1.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 350.96844767499596,
+  "recentre": false,
+  "reason": "no product peak (contrast 0.60, SNR 2.7)",
+  "how": "",
+  "keys": {
+   "x0": 350.96844767499596
+  }
+ },
+ "ch66y.3": {
+  "node": "autocal.floquet.M1-S2.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 523.4244346468759,
+  "recentre": false,
+  "reason": "no product peak (contrast 0.57, SNR 2.9)",
+  "how": "",
+  "keys": {
+   "x0": 523.4244346468759
+  }
+ },
+ "ch66y.4": {
+  "node": "autocal.floquet.M1-S2.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 523.1077564565176,
+  "recentre": false,
+  "reason": "no product peak (contrast 0.51, SNR 2.1)",
+  "how": "",
+  "keys": {
+   "x0": 523.1077564565176
+  }
+ },
+ "ch66y.5": {
+  "node": "autocal.floquet.M1-S3.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 698.756930786699,
+  "recentre": false,
+  "reason": "no product peak (contrast 0.17, SNR 0.7)",
+  "how": "",
+  "keys": {
+   "x0": 698.756930786699
+  }
+ },
+ "ch66y.6": {
+  "node": "autocal.floquet.M1-S3.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 698.445992824131,
+  "recentre": false,
+  "reason": "no product peak (contrast 0.42, SNR 2.1)",
+  "how": "",
+  "keys": {
+   "x0": 698.445992824131
+  }
+ },
+ "ch66y.7": {
+  "node": "autocal.floquet.M1-S4.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 878.602320572435,
+  "recentre": false,
+  "reason": "no product peak (contrast 0.36, SNR 2.0)",
+  "how": "",
+  "keys": {
+   "x0": 878.602320572435
+  }
+ },
+ "ch66y.8": {
+  "node": "autocal.floquet.M1-S4.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 878.5892172208859,
+  "recentre": false,
+  "reason": "no product peak (contrast 0.44, SNR 2.1)",
+  "how": "",
+  "keys": {
+   "x0": 878.5892172208859
+  }
+ },
+ "ch66y.9": {
+  "node": "autocal.floquet.M1-S5.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1054.765714111682,
+  "recentre": false,
+  "reason": "no product peak (contrast 0.31, SNR 1.9)",
+  "how": "",
+  "keys": {
+   "x0": 1054.765714111682
+  }
+ },
+ "ch66y.10": {
+  "node": "autocal.floquet.M1-S5.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 1054.44694871334,
+  "recentre": false,
+  "reason": "no product peak (contrast 0.41, SNR 2.1)",
+  "how": "",
+  "keys": {
+   "x0": 1054.44694871334
+  }
+ },
+ "c2rva": {
+  "node": "autocal.floquet.M1-S4.ea_gain_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 2687.0,
+  "recentre": false,
+  "reason": "no product peak (contrast 0.17, SNR 1.4)",
+  "how": "",
+  "keys": {
+   "x0": 2687.3046371532773
+  }
+ },
+ "c2rva.2": {
+  "node": "autocal.floquet.M1-S4.ea_gain_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 7024.0,
+  "recentre": false,
+  "reason": "fit 7023.52 outside the scan [1500, 6987]",
+  "how": "",
+  "keys": {
+   "x0": 7023.523590759079
+  }
+ },
+ "c2rva.3": {
+  "node": "autocal.floquet.M1-S4.ea_gain_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": 20145.0,
+  "recentre": false,
+  "reason": "fit 20144.7 outside the scan [-3987, 12474]",
+  "how": "",
+  "keys": {
+   "x0": 20144.706470950234
+  }
+ },
+ "c2rva.4": {
+  "node": "autocal.floquet.M1-S4.ea_gain_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": -19123.0,
+  "recentre": false,
+  "reason": "no product peak (contrast 0.57, SNR 1.9)",
+  "how": "",
+  "keys": {
+   "x0": -19122.76556526201
+  }
+ },
+ "c33z4": {
+  "node": "autocal.storage.M1-S4.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 879.0308571591372
+  }
+ },
+ "c33z4.2": {
+  "node": "autocal.storage.M1-S4.chevron",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 878.8108726728167,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "f0": 878.8108726728167,
+   "pi": 1.6790586437711057
+  }
+ },
+ "c33z4.3": {
+  "node": "autocal.storage.M1-S4.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1.6821176090051553,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "pi": 1.6821176090051553
+  }
+ },
+ "c33z4.4": {
+  "node": "autocal.storage.M1-S4.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 878.8134513291491,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 878.8134513291491,
+   "symmetry": 878.8116252
+  }
+ },
+ "c33z4.5": {
+  "node": "autocal.storage.M1-S4.ea_gain",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 9686.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 9686.443028660333
+  }
+ },
+ "c33z4.6": {
+  "node": "autocal.storage.M1-S4.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 878.8122132330124,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 878.8122132330124,
+   "symmetry": 878.8121
+  }
+ },
+ "c33z4.7": {
+  "node": "autocal.storage.M1-S4.ea_gain_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 9686.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 9686.279275483284
+  }
+ },
+ "c33z4.8": {
+  "node": "autocal.storage.M1-S4.ea_freq_fine2",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 878.8122728114242,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 878.8122728114242,
+   "symmetry": 878.8122132
+  }
+ },
+ "c33z4.9": {
+  "node": "autocal.storage.M1-S4.converged",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {}
+ },
+ "c2c85": {
+  "node": "autocal.storage.M1-S3.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "x0": 698.9365579069026
+  }
+ },
+ "c2c85.2": {
+  "node": "autocal.storage.M1-S3.chevron",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 698.9110802476264,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "f0": 698.9110802476264,
+   "pi": 1.1150832467383662
+  }
+ },
+ "c2c85.3": {
+  "node": "autocal.storage.M1-S3.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1.1311260530272857,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "pi": 1.1311260530272857
+  }
+ },
+ "c2c85.4": {
+  "node": "autocal.storage.M1-S3.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 698.9099099939034,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 698.9099099939034,
+   "symmetry": 698.9116885
+  }
+ },
+ "c2c85.5": {
+  "node": "autocal.storage.M1-S3.ea_gain",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 5868.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 5868.2083624118595
+  }
+ },
+ "c2c85.6": {
+  "node": "autocal.storage.M1-S3.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 698.9120966903431,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 698.9120966903431,
+   "symmetry": 698.9126127
+  }
+ },
+ "c2c85.7": {
+  "node": "autocal.storage.M1-S3.ea_gain_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 5917.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 5916.579920473899
+  }
+ },
+ "c2c85.8": {
+  "node": "autocal.storage.M1-S3.ea_freq_fine2",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 698.910787532314,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 698.910787532314,
+   "symmetry": 698.9107453
+  }
+ },
+ "c2c85.9": {
+  "node": "autocal.storage.M1-S3.converged",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": null,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {}
+ },
+ "cxqz4": {
+  "node": "autocal.storage.M1-S6.spec",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": false,
+  "value": NaN,
+  "recentre": false,
+  "reason": "fit did not converge: Tolerance seems to be too small. Could not estimate error-bars.",
+  "how": "",
+  "keys": {
+   "x0": NaN
+  }
+ },
+ "cxqz4.2": {
+  "node": "autocal.storage.M1-S6.chevron",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "only 4 chevron rows oscillate (need 5): low signal-to-noise",
+  "how": "",
+  "keys": {
+   "f0": 1247.0333080697005,
+   "pi": 14965.092025745857
+  }
+ },
+ "cxqz4.3": {
+  "node": "autocal.storage.M1-S6.chevron",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "only 4 chevron rows oscillate (need 5): low signal-to-noise",
+  "how": "",
+  "keys": {
+   "f0": 1247.3103581910052,
+   "pi": 149527.75046165465
+  }
+ },
+ "cc4hh": {
+  "node": "autocal.storage.M1-S6.chevron",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1247.0629915395452,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "f0": 1247.0629915395452,
+   "pi": 13.142350861892675
+  }
+ },
+ "cc4hh.2": {
+  "node": "autocal.storage.M1-S6.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "pi length 14.81 us outside the scan [0.02, 14.77] (margin 3%)",
+  "how": "",
+  "keys": {
+   "pi": 14.807700701376964
+  }
+ },
+ "cc4hh.3": {
+  "node": "autocal.storage.M1-S6.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 14.567598955986114,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "pi": 14.567598955986114
+  }
+ },
+ "cc4hh.4": {
+  "node": "autocal.storage.M1-S6.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "pi length 14.83 us outside the scan [0.02, 14.77] (margin 3%)",
+  "how": "",
+  "keys": {
+   "pi": 14.825122979167535
+  }
+ },
+ "cc4hh.5": {
+  "node": "autocal.storage.M1-S6.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 14.706756489351715,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "pi": 14.706756489351715
+  }
+ },
+ "cc4hh.6": {
+  "node": "autocal.storage.M1-S6.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "pi length 15.97 us outside the scan [0.02, 14.77] (margin 3%)",
+  "how": "",
+  "keys": {
+   "pi": 15.973117106880448
+  }
+ },
+ "crfv4": {
+  "node": "autocal.storage.M1-S6.chevron",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "the rate fit has no finite errors (too few rows or degenerate)",
+  "how": "",
+  "keys": {
+   "f0": 1247.1805709369191,
+   "pi": 291489.72245899437
+  }
+ },
+ "crfv4.2": {
+  "node": "autocal.storage.M1-S6.chevron",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "the rate fit has no finite errors (too few rows or degenerate)",
+  "how": "",
+  "keys": {
+   "f0": 1247.117464188679,
+   "pi": 1258663.4804309488
+  }
+ },
+ "c7mqr": {
+  "node": "autocal.storage.M1-S6.chevron",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "only 4 chevron rows oscillate (need 5): low signal-to-noise",
+  "how": "",
+  "keys": {
+   "f0": 1247.4250636493273,
+   "pi": 6.35743125168709
+  }
+ },
+ "c7mqr.2": {
+  "node": "autocal.storage.M1-S6.chevron",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1247.4239325558933,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "f0": 1247.4239325558933,
+   "pi": 6.296830441865062
+  }
+ },
+ "c7mqr.3": {
+  "node": "autocal.storage.M1-S6.len_rabi",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 7.405640862314526,
+  "recentre": false,
+  "reason": "",
+  "how": "",
+  "keys": {
+   "pi": 7.405640862314526
+  }
+ },
+ "cgb5v": {
+  "node": "autocal.storage.M1-S6.ea_freq_coarse",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1247.428951,
+  "recentre": false,
+  "reason": "",
+  "how": "symmetry",
+  "keys": {
+   "x0": 1247.5401320146273,
+   "symmetry": 1247.428951
+  }
+ },
+ "cgb5v.2": {
+  "node": "autocal.storage.M1-S6.ea_gain",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 3001.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 3001.213344453205
+  }
+ },
+ "cgb5v.3": {
+  "node": "autocal.storage.M1-S6.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1247.4262826769834,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1247.4262826769834,
+   "symmetry": 1247.4276
+  }
+ },
+ "cgb5v.4": {
+  "node": "autocal.storage.M1-S6.ea_gain_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 2993.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 2993.1967373016223
+  }
+ },
+ "cgb5v.5": {
+  "node": "autocal.storage.M1-S6.ea_freq_fine2",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1247.4231562261996,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1247.4231562261996,
+   "symmetry": 1247.42358
+  }
+ },
+ "cgb5v.6": {
+  "node": "autocal.storage.M1-S6.converged",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "not converged: gain 0.26 % (tol 1.0 %), freq 3.13 kHz (tol 1.5 kHz)",
+  "how": "",
+  "keys": {}
+ },
+ "cgb5v.7": {
+  "node": "autocal.storage.M1-S6.ea_freq_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1247.4236591916729,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1247.4236591916729,
+   "symmetry": 1247.424508
+  }
+ },
+ "cgb5v.8": {
+  "node": "autocal.storage.M1-S6.ea_gain_fine",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 2987.0,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 2987.200079950629
+  }
+ },
+ "cgb5v.9": {
+  "node": "autocal.storage.M1-S6.ea_freq_fine2",
+  "branch": "flux-0.40mA",
+  "autocal_ok": true,
+  "ok": true,
+  "value": 1247.421760882056,
+  "recentre": false,
+  "reason": "",
+  "how": "product",
+  "keys": {
+   "x0": 1247.421760882056,
+   "symmetry": 1247.422308
+  }
+ },
+ "cgb5v.10": {
+  "node": "autocal.storage.M1-S6.converged",
+  "branch": "flux-0.40mA",
+  "autocal_ok": false,
+  "ok": false,
+  "value": null,
+  "recentre": false,
+  "reason": "not converged: gain 0.19 % (tol 1.0 %), freq 1.90 kHz (tol 1.5 kHz)",
+  "how": "",
+  "keys": {}
+ }
+}

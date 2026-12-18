@@ -5,8 +5,13 @@ from qick.helpers import gauss
 from slab import AttrDict, Experiment, dsfit
 from tqdm import tqdm_notebook as tqdm
 
-import fitting.fitting as fitter
 from experiments.MM_base import *
+from experiments.trust import TrustRule
+from fitting.chevron import STORAGE_FIT, TRUST_STORAGE, check_chevron, fit_chevron
+from fitting.contract import judge, result_scalars
+from fitting.display import show_chevron, show_fit
+from fitting.oscillation import positional
+from fitting.rabi import assess_length_rabi, fit_length_rabi
 
 """
 Measures Rabi oscillations by sweeping over the duration of the qubit drive pulse.
@@ -91,7 +96,7 @@ class SidebandGeneralProgram(MMAveragerProgram):
 
 
 
-class SidebandGeneralExperiment(Experiment):
+class SidebandGeneralExperiment(TrustRule, Experiment):
     """
     Length Rabi Experiment
     Experimental Config
@@ -173,125 +178,66 @@ class SidebandGeneralExperiment(Experiment):
         return data
 
     def analyze(self, data=None, fit=True, fitparams=None, **kwargs):
+        """1D (a swap length sweep): fitting.rabi.assess_length_rabi on the I channel (``LENGTH_TRUST``; pi = the
+        first extremum opposite to the start, with errors; the swap depth against the run's single-shot g and e
+        levels when the config has them): ``self.trust_result`` and ``lenrabi_*`` in the data dict. The positional
+        ``fit_<ch>`` / ``fit_err_<ch>`` ([amp, freq, phase_deg, decay, offset, x0], ``oscillation.positional``) stay
+        for the notebooks that index them. fitparams: start values {amp, freq, phase_deg, decay, offset} (a
+        positional list in that order is taken too).
+        2D (a frequency x length chevron from SweepRunner: ``freq_sweep`` and a 2D ``avgi``): fitting.chevron
+        .fit_chevron with ``STORAGE_FIT``, checked with ``TRUST_STORAGE`` (the storage swap rule):
+        ``self.chevron`` (also the trust result) and ``chevron_*`` in the data dict."""
         if data is None:
             data = self.data
-
-        station = kwargs.pop('station', None)
-
-        # Detect 2D sweep data (from SweepRunner — e.g. storage sideband chevron).
-        # 2D data has a 'freq_sweep' key and avgi is a 2D array.
-        is_2d = (
-            'freq_sweep' in data
-            and 'avgi' in data
-            and hasattr(data['avgi'], 'ndim')
-            and data['avgi'].ndim == 2
-        )
-
-        if is_2d:
-            from fitting.fit_display_classes import ChevronFitting
-            # Handle both 1D and 2D xpts (depends on accumulator shape).
-            time = data['xpts'][0] if data['xpts'].ndim > 1 else data['xpts']
-            analysis = ChevronFitting(
-                frequencies=data['freq_sweep'],
-                time=time,
-                response_matrix=data['avgi'],
-                config=self.cfg,
-                station=station,
-            )
-            analysis.analyze()
-            self._chevron_analysis = analysis
+        kwargs.pop('station', None)
+        is_2d = ('freq_sweep' in data and 'avgi' in data and hasattr(data['avgi'], 'ndim') and data['avgi'].ndim == 2)
+        if not fit:
+            self.trust_result = None
             return data
-
-        if fit:
-            # fitparams=[amp, freq (non-angular), phase (deg), decay time, amp offset, decay time offset]
-            # Remove the first and last point from fit in case weird edge measurements
-            # fitparams = [None, 1/max(data['xpts']), None, None]
-            # fitparams = None
-            p_avgi, pCov_avgi = fitter.fitdecaysin(
-                data['xpts'][:-1], data["avgi"][:-1], fitparams=fitparams)
-            p_avgq, pCov_avgq = fitter.fitdecaysin(
-                data['xpts'][:-1], data["avgq"][:-1], fitparams=fitparams)
-            p_amps, pCov_amps = fitter.fitdecaysin(
-                data['xpts'][:-1], data["amps"][:-1], fitparams=fitparams)
-            data['fit_avgi'] = p_avgi
-            data['fit_avgq'] = p_avgq
-            data['fit_amps'] = p_amps
-            data['fit_err_avgi'] = pCov_avgi
-            data['fit_err_avgq'] = pCov_avgq
-            data['fit_err_amps'] = pCov_amps
+        if is_2d:
+            t = data['xpts'][0] if np.ndim(data['xpts']) > 1 else data['xpts']
+            r = fit_chevron(data['freq_sweep'], t, data['avgi'], **STORAGE_FIT)
+            self.chevron = judge(r, check_chevron(r, **TRUST_STORAGE)) if r['ok'] else r
+            self.trust_result = self.chevron
+            data.update(result_scalars(self.chevron, 'chevron_'))
+            return data
+        self.chevron = None
+        try:
+            ro, q = self.cfg.device.readout, (self.cfg.expt.qubits[0] if 'qubits' in self.cfg.expt else 0)
+            levels = (float(np.ravel(ro.Ig)[q]), float(np.ravel(ro.Ie)[q]))
+        except (AttributeError, KeyError, IndexError, TypeError, ValueError):
+            levels = None
+        start = (dict(zip(("amp", "freq", "phase_deg", "decay", "offset"), fitparams))
+                 if isinstance(fitparams, (list, tuple, np.ndarray)) else fitparams)
+        self.trust_result = assess_length_rabi(data['xpts'], data['avgi'], start=start, levels=levels)
+        data.update(result_scalars(self.trust_result, 'lenrabi_'))
+        for ch in ('avgi', 'avgq', 'amps'):
+            if ch in data and np.size(data[ch]) == np.size(data['xpts']):
+                r = self.trust_result if ch == 'avgi' else fit_length_rabi(data['xpts'], data[ch], start=start)
+                data[f'fit_{ch}'], data[f'fit_err_{ch}'] = positional(r)
         return data
 
-    @property
-    def chevron_analysis(self):
-        """The ChevronFitting of the last 2D ``analyze``, or None."""
-        return getattr(self, "_chevron_analysis", None)
-
     def display(self, data=None, fit=True, title_str='Sideband General', **kwargs):
+        """1D: I and Q with the length Rabi fits and the pi length; 2D: the chevron map and the row rates."""
         if data is None:
             data = self.data
-
-        # 2D sweep (chevron) — delegate to ChevronFitting's renderer.
-        if hasattr(self, '_chevron_analysis'):
-            self._chevron_analysis.display_results(
-                save_fig=kwargs.get('save_fig', False),
-                title=title_str,
-            )
-            return
-
-        xpts_ns = data['xpts']*1e3
-
-        # plt.figure(figsize=(12, 8))
-        # plt.subplot(111, title=f"Length Rabi", xlabel="Length [ns]", ylabel="Amplitude [ADC units]")
-        # plt.plot(xpts_ns[1:-1], data["amps"][1:-1],'o-')
-        # if fit:
-        #     p = data['fit_amps']
-        #     plt.plot(xpts_ns[1:-1], fitter.sinfunc(data["xpts"][1:-1], *p))
-
-        plt.figure(figsize=(10, 8))
-        gain = self.cfg.expt.flux_drive[2] 
-        plt.subplot(
-            211, title=f"RF modulation (RF Gain {gain})", ylabel="I [adc level]")
-        plt.plot(xpts_ns[1:-1], data["avgi"][1:-1], 'o-')
-        if fit:
-            p = data['fit_avgi']
-            plt.plot(xpts_ns[0:-1], fitter.decaysin(data["xpts"][0:-1], *p))
-            if p[2] > 180:
-                p[2] = p[2] - 360
-            elif p[2] < -180:
-                p[2] = p[2] + 360
-            if p[2] < 0:
-                pi_length = (1/2 - p[2]/180)/2/p[1]
-            else:
-                pi_length = (3/2 - p[2]/180)/2/p[1]
-            pi2_length = pi_length/2
-            print('Decay from avgi [us]', p[3])
-            print(f'Pi length from avgi data [us]: {pi_length}')
-            print(f'\tPi/2 length from avgi data [us]: {pi2_length}')
-            plt.axvline(pi_length*1e3, color='0.2', linestyle='--')
-            plt.axvline(pi2_length*1e3, color='0.2', linestyle='--')
-
-        print()
-        plt.subplot(212, xlabel="Pulse length [ns]", ylabel="Q [adc levels]")
-        plt.plot(xpts_ns[1:-1], data["avgq"][1:-1], 'o-')
-        if fit:
-            p = data['fit_avgq']
-            plt.plot(xpts_ns[0:-1], fitter.decaysin(data["xpts"][0:-1], *p))
-            if p[2] > 180:
-                p[2] = p[2] - 360
-            elif p[2] < -180:
-                p[2] = p[2] + 360
-            if p[2] < 0:
-                pi_length = (1/2 - p[2]/180)/2/p[1]
-            else:
-                pi_length = (3/2 - p[2]/180)/2/p[1]
-            pi2_length = pi_length/2
-            print('Decay from avgq [us]', p[3])
-            print(f'Pi length from avgq data [us]: {pi_length}')
-            print(f'Pi/2 length from avgq data [us]: {pi2_length}')
-            plt.axvline(pi_length*1e3, color='0.2', linestyle='--')
-            plt.axvline(pi2_length*1e3, color='0.2', linestyle='--')
-        plt.tight_layout()
+        r = getattr(self, 'trust_result', None)
+        if fit and r is None:
+            self.analyze(data)
+            r = self.trust_result
+        if getattr(self, 'chevron', None) is not None and r is self.chevron:
+            return show_chevron(data['freq_sweep'], data['xpts'], data['avgi'], self.chevron, title=title_str)
+        gain = self.cfg.expt.flux_drive[2] if 'flux_drive' in self.cfg.expt else ''
+        fig, axs = plt.subplots(2, 1, figsize=(10, 8), sharex=True)
+        rq = fit_length_rabi(data['xpts'], data['avgq']) if fit else {}
+        for ax, ch, res in ((axs[0], 'avgi', r if fit else {}), (axs[1], 'avgq', rq)):
+            show_fit(data['xpts'], data[ch], res or {}, value='pi_length' if res else None, ax=ax,
+                     ylabel=f"{'I' if ch == 'avgi' else 'Q'} [adc level]",
+                     title=f"{title_str} (RF gain {gain})" if ch == 'avgi' else '')
+        axs[1].set_xlabel('Pulse length [us]')
+        fig.tight_layout()
         plt.show()
+        return fig
 
     def save_data(self, data=None):
         print(f'Saving {self.fname}')

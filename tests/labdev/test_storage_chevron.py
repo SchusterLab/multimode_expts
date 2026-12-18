@@ -9,6 +9,7 @@ import pytest
 
 from experiments.autocal import _checks as chk
 from experiments.autocal import _storage
+from fitting.chevron import STORAGE_FIT, fit_chevron
 from experiments.autocal._core import Outcome
 from mmlab import autocal
 from mmlab.station import LabdevStation
@@ -32,27 +33,30 @@ T = 0.02 + 0.1 * np.arange(50)
 
 
 @pytest.mark.parametrize("f0, pi", [(879.10, 1.17), (1055.05, 2.27), (523.02, 0.80)])
-def test_chevron_fit_recovers_resonance_and_pi(f0, pi):
+def test_storage_chevron_fit_recovers_resonance_and_pi(f0, pi):
+    """The storage step's fit (fitting.chevron.fit_chevron with STORAGE_FIT, checked with AUTOCAL_STORAGE)."""
     om = np.pi / pi
     c = round(f0 - 0.13, 3)                          # resonance off the window centre (drive shift from the weak line)
     freqs = np.linspace(c - 0.6, c + 0.6, 11)
-    f, w, info = _storage.chevron_fit(freqs, T, chevron(f0, om, freqs, T))
-    assert f == pytest.approx(f0, abs=0.02), info
+    r = fit_chevron(freqs, T, chevron(f0, om, freqs, T), **STORAGE_FIT)
+    ok, info = chk.storage_chevron(r)
+    assert ok, info
+    assert r["f0"] == pytest.approx(f0, abs=0.02), info
     # coarse: within 10 % (a slow swap has about one period in the 4.9 us window); the length Rabi then measures pi
-    assert np.pi / w == pytest.approx(pi, rel=0.10), info
+    assert r["pi_length"] == pytest.approx(pi, rel=0.10), info
 
 
-def test_chevron_fit_rejects_flat_and_edge_and_no_swap_from_m1():
+def test_storage_chevron_rejects_flat_and_edge_and_no_swap_from_m1():
     freqs = np.linspace(879.0, 880.2, 11)
     flat = 1.5 + np.random.default_rng(0).normal(0, 0.05, (11, T.size))
-    f, _, info = _storage.chevron_fit(freqs, T, flat)
-    assert f is None and "low signal-to-noise" in info["reason"]
-    f, _, info = _storage.chevron_fit(freqs, T, chevron(880.25, np.pi / 1.2, freqs, T))
-    assert f is None and "edge" in info["reason"]
+    ok, info = chk.storage_chevron(fit_chevron(freqs, T, flat, **STORAGE_FIT))
+    assert not ok and ("low signal-to-noise" in info["reason"] or "row" in info["reason"])
+    ok, info = chk.storage_chevron(fit_chevron(freqs, T, chevron(880.25, np.pi / 1.2, freqs, T), **STORAGE_FIT))
+    assert not ok and "edge" in info["reason"]
     # a fast oscillation that starts low (0.40 mA M1-S6 cc75h): not a swap from M1
     inv = chevron(879.6, np.pi / 1.2, freqs, T, high=-5.5, low=1.5)
-    f, _, info = _storage.chevron_fit(freqs, T, inv)
-    assert f is None and "photon-in-M1" in info["reason"]
+    ok, info = chk.storage_chevron(fit_chevron(freqs, T, inv, **STORAGE_FIT))
+    assert not ok and "photon-in-M1" in info["reason"]
 
 
 def test_chevron_eval_applies_freq_and_pi_and_moves_the_window():
@@ -83,11 +87,11 @@ def test_swap_rabi_rejects_fast_oscillation_starting_low():
                 return decaysin(x, *p) + rng.normal(0, 0.1, x.size)
     for period, high in ((0.246, False), (0.246, True)):
         y = trace(period, high)
-        ok, info = chk.swap_rabi(fit_length_rabi(x, y, start=dict(phase_deg=0)), y)
+        ok, info = chk.swap_rabi(fit_length_rabi(x, y, start=dict(phase_deg=0)))
         assert not ok and ("photon-in-M1" in info["reason"] or "too fast" in info["reason"]
                            or "outside the scan" in info["reason"] or "signal-to-noise" in info["reason"]), info
     y = trace(2.2, True)                                                              # a real swap passes
-    ok, info = chk.swap_rabi(fit_length_rabi(x, y, start=dict(phase_deg=0)), y)
+    ok, info = chk.swap_rabi(fit_length_rabi(x, y, start=dict(phase_deg=0)))
     assert ok, info
     assert info["pi"] == pytest.approx(1.1, rel=0.03)
 

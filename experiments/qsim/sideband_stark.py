@@ -4,8 +4,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 from tqdm import tqdm_notebook as tqdm
 
-import fitting.fitting as fitter
 from experiments.dataset import StorageManSwapDataset
+from experiments.trust import TrustRule
+from fitting.contract import curve, judge, result_scalars
+from fitting.error_amplification import ea_product, fit_error_amplification
+from fitting.storage import STARK_TRUST, check_stark_phase
 from experiments.qsim.qsim_base import QsimExperiment, QsimProgram
 from experiments.qsim.utils import (
     fit_cos2d,
@@ -137,44 +140,30 @@ class SidebandStarkAmplificationProgram(QsimProgram):
                 print("[WARNING] NO GAP between floquet pulses")
         self.sync_all()
 
-class SidebandStarkAmplificationExperiment(QsimExperiment):
+class SidebandStarkAmplificationExperiment(TrustRule, QsimExperiment):
     def analyze(self, data=None, fit=True, state_fin='g'):
-        
+        """The phase peak of the error amplification (arXiv:2406.08295): the rows scaled with the single-shot levels
+        so that the right final state reads 1, multiplied and normalised (``ea_product``), and fitted with the
+        Gaussian of ``fitting.error_amplification`` (periodic: a phase scan wraps). ``self.estimate`` is the fit,
+        ``self.trust_result`` the fit judged by ``storage.check_stark_phase`` with ``STARK_TRUST`` (centre inside,
+        error < 0.5 deg, a product peak); ``ea_*`` in the data dict. The positional ``fit_avgi`` ([offset, height,
+        center, sigma]) and ``fit_prod_avgi_err`` stay for the notebooks that index them."""
         if data is None:
-            data=self.data
-
-        # use the fitting process implemented by MIT 
-        # https://arxiv.org/pdf/2406.08295
-
-        # for avgi, avgq, amp and phase take the product of the raws and
-
-        # prod_avgi = np.abs(np.prod(data['avgi'], axis=0))
-        # prod_avgq = np.abs(np.prod(data['avgq'], axis=0))
-        # prod_amp = np.abs(np.prod(data['amp'], axis=0))
-        # prod_phase = np.abs(np.prod(data['phase'], axis=0))
-
-
-        Ie = self.cfg.device.readout.Ie[0]
-        Ig = self.cfg.device.readout.Ig[0]
-
-        # rescale avgi so that when equal to v_e it is 0 and when equal to v_g it is 1
-        if state_fin == 'g':
-            data_avgi_scaled = (data['avgi'] - Ie) / (Ig - Ie)
-        elif state_fin == 'e':
-            data_avgi_scaled = (data['avgi'] - Ig) / (Ie - Ig)
-        else:
-            raise ValueError("Invalid state_fin. Must be 'g' or 'e'.")
-
-        prod_avgi = np.prod(data_avgi_scaled, axis=0)/ np.prod(data_avgi_scaled, axis=0).max()  # normalize the product
-        data['prod_avgi'] = prod_avgi  # normalize the product
-
-        if fit:
-            p_avgi, pCov_avgi = fitter.fitgaussian(data['xpts'], data['prod_avgi'])
-            data['prod_avgi_fit'] = fitter.gaussianfunc(data['xpts'], *p_avgi)
-            # add the fit parameters to the data dictionary
-            data['fit_avgi'] = p_avgi
-            data['fit_prod_avgi_err'] = np.sqrt(np.diag(pCov_avgi))
-
+            data = self.data
+        levels = (self.cfg.device.readout.Ig[0], self.cfg.device.readout.Ie[0])
+        data['prod_avgi'] = ea_product(data['avgi'], levels, state_fin)
+        if not fit:
+            self.trust_result = None
+            return data
+        r = fit_error_amplification(data['xpts'], data['prod_avgi'], periodic=True)
+        self.estimate = r
+        self.trust_result = judge(dict(r), check_stark_phase(r, data['xpts'], **STARK_TRUST)) if r['ok'] else r
+        data.update(result_scalars(r, 'ea_'))
+        data['prod_avgi_fit'] = curve(r, data['xpts'])
+        names = ('offset', 'height', 'center', 'sigma')
+        data['fit_avgi'] = np.array([r[n] for n in names])
+        data['fit_prod_avgi_err'] = np.array([r[f'{n}_err'] for n in names])
+        return data
 
     def display(self, data=None, fit=False):
         if data is None:
@@ -185,9 +174,9 @@ class SidebandStarkAmplificationExperiment(QsimExperiment):
         x_sweep = data['xpts']
         xlabel = self.cfg.swept_params[-1]
 
-        if fit: 
-            if 'fit_avgi' in data:
-                x_opt = data['fit_avgi'][2]
+        if fit:
+            x_opt = data.get('ea_center', np.nan)
+            if np.isfinite(x_opt):
                 axs[0].axvline(x_opt, color='black', linestyle='--')
                 axs[1].axvline(x_opt, color='black', linestyle='--')
 
@@ -197,8 +186,7 @@ class SidebandStarkAmplificationExperiment(QsimExperiment):
             if 'prod_avgi_fit' in data:
                 ax2.plot(x_sweep, data['prod_avgi_fit'], label='Fit Avg I Product', color='black')
                 # add a text annotation for the optimal point if available and put it in the upper left corner
-                x_opt = data['fit_avgi'][2]
-                text = f"Optimal Phase: {x_opt:.2f} deg"
+                text = f"Optimal Phase: {x_opt:.2f} +/- {data.get('ea_center_err', np.nan):.2f} deg"
                 ax2.axvline(x_opt, color='black', linestyle='--')
                 ax2.text(0.05, 0.95, text, transform=ax2.transAxes, fontsize=10,
                          verticalalignment='top', bbox=dict(facecolor='white', alpha=0.5))

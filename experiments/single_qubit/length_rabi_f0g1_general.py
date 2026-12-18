@@ -11,7 +11,7 @@ from experiments.MM_base import *
 from experiments.trust import TrustRule
 from fitting.chevron import assess_chevron
 from fitting.contract import curve, result_scalars
-from fitting.models import rabi_rate
+from fitting.display import show_chevron
 from fitting.rabi import assess_length_rabi
 
 """
@@ -254,29 +254,7 @@ class LengthRabiGeneralF0g1Experiment(TrustRule, Experiment):
         return fig
 
     def _display_chevron(self, data, title_str):
-        r = self.chevron
-        t = data['xpts'][0] if np.ndim(data['xpts']) > 1 else data['xpts']
-        f = np.asarray(data['freq_sweep'], float)
-        fig, (a1, a2) = plt.subplots(1, 2, figsize=(13, 5))
-        m = a1.pcolormesh(t, f, data['avgi'], shading='auto', cmap='viridis')
-        fig.colorbar(m, ax=a1, label='I (ADC)')
-        if np.isfinite(r['f0']):
-            a1.axhline(r['f0'], color='w', ls='--', label=f"f0 {r['f0']:.4f} +/- {r['f0_err']:.4f} MHz")
-            a1.legend(fontsize=8)
-        a1.set_xlabel('length (us)'); a1.set_ylabel('frequency (MHz)'); a1.set_title(title_str)
-        rows = r.get('_rows')
-        if rows is not None:
-            a2.plot(rows['freq'], rows['rate'], 'o', mfc='none', label='row rate')
-            a2.plot(rows['freq'][rows['used']], rows['rate'][rows['used']], 'o', label='used')
-        if np.isfinite(r['f0']):
-            ff = np.linspace(f.min(), f.max(), 300)
-            a2.plot(ff, rabi_rate(ff, r['f0'], r['rabi']), '-', label=f"rabi {r['rabi']:.3f} MHz, pi {r['pi_length']:.3f} us")
-        a2.set_xlabel('frequency (MHz)'); a2.set_ylabel('oscillation rate (MHz)')
-        a2.set_title('ok' if r['ok'] else r['reason'], fontsize=9)
-        a2.legend(fontsize=8)
-        fig.tight_layout()
-        plt.show()
-        return fig
+        return show_chevron(data['freq_sweep'], data['xpts'], data['avgi'], self.chevron, title=title_str)
 
     def save_data(self, data=None):
         print(f'Saving {self.fname}')

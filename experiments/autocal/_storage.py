@@ -13,6 +13,13 @@ length Rabi -> error amplification (freq / gain / freq / gain / freq) -> converg
 - error amplification from there, as below (3.), without the wide frequency scan (the chevron replaces it).
 The previous graph (spec -> wide EA -> EA at a fixed pi length) is phases(mode, chevron=False).
 
+Estimators and checks (docs/labdev/fitting-contract.md): the chevron is ``fitting.chevron.fit_chevron`` with
+``STORAGE_FIT`` and ``AUTOCAL_STORAGE`` (an edge or an unbracketed rate minimum with a good rate fit moves the window
+centre and repeats once, finding 4); the length Rabi ``fit_length_rabi`` with ``rabi.SWAP_AUTOCAL``; the error
+amplification ``fitting.storage.fit_swap_ea`` / ``check_swap_ea`` (``SWAP_EA_AUTOCAL``; the mirror-centre fallback
+needs a symmetric pattern, finding 17); convergence ``check_swap_converged``; the spectroscopy seed
+``theory.storage_seeds.swap_seed_from_spec``. ``experiments/autocal/_checks.py`` adapts them to (ok, info).
+
 1. spectroscopy of the M1-Sx sideband (single_qubit_autocalibrate_v2 cell 110 settings), to find the line again. It
    drives weakly (gain 1000); the swap drive shifts the line (12-10 M1-S4: +0.37 MHz at gain 9073). So the spectroscopy
    keeps the stored swap frequency when the weak line is within SPEC_KEEP of it, and moves it to the weak line only
@@ -33,12 +40,21 @@ swap keeps the pi length fixed and calibrates gain and frequency.
 """
 import numpy as np
 
+from experiments.autocal import _checks as chk
+from experiments.autocal._core import Change, Outcome, Phase, Step, default_pre
+from experiments.autocal._util import (
+    ds_item,
+    ea_rows_panel,
+    plot_fit,
+    plot_image,
+    prep_photon,
+    pulses,
+)
+from fitting.chevron import STORAGE_FIT, fit_chevron
 from fitting.rabi import fit_length_rabi
 from fitting.spectroscopy import fit_lorentzian
-from experiments.autocal import _checks as chk
-from experiments.autocal._core import Outcome, Phase, Step, default_pre
-from experiments.autocal._util import (ds_item, ea_fit, ea_rows_panel, plot_fit, plot_image, prep_photon,
-                                       pulses)
+from fitting.storage import fit_swap_ea, mirror_center, sharp_peak
+from theory.storage_seeds import swap_seed_from_spec
 
 AVOID_YOKO = False
 MAN = 1
@@ -96,7 +112,7 @@ def _rabi_eval(row):
         d = expt.data
         r = fit_length_rabi(d['xpts'], d['avgi'], start=dict(phase_deg=0))
         t = float(r['pi_length'])
-        ok, info = chk.swap_rabi(r, d['avgi'])
+        ok, info = chk.swap_rabi(r)
         info['gain'] = int(station.ds_storage.get_gain(row))
         return Outcome(ok=ok, info=info,
                        changes=[ds_item(station, row, 'pi', t), ds_item(station, row, 'h_pi', t / 2)] if ok else [],
@@ -117,105 +133,47 @@ def _chev_kw(row, mode, ctx):
     return _kw
 
 
-def _fit_row(t, y):
-    """One chevron row: y = a cos(w t + phi) exp(-t / tau) + c. Returns (w in rad/us, contrast 2|a|, start level y(0)
-    above the mean) or None. The rate guess is the FFT peak."""
-    from scipy.optimize import curve_fit
-    t, y = np.asarray(t, float), np.asarray(y, float)
-    if np.ptp(y) <= 0:
-        return None
-    f = np.fft.rfftfreq(len(t), t[1] - t[0]); a = np.abs(np.fft.rfft(y - y.mean()))
-    w0 = 2 * np.pi * f[1 + int(np.argmax(a[1:]))]
-    model = lambda t, a, w, ph, tau, c: a * np.cos(w * t + ph) * np.exp(-t / tau) + c
-    best = None
-    for ph0 in (0.0, np.pi / 2, np.pi, 3 * np.pi / 2):
-        try:
-            p, _ = curve_fit(model, t, y, p0=[np.ptp(y) / 2, w0, ph0, 10 * t[-1], y.mean()], maxfev=4000)
-        except Exception:      # noqa: BLE001  (no convergence: try the next phase guess)
-            continue
-        r = np.sum((model(t, *p) - y) ** 2)
-        if best is None or r < best[0]:
-            best = (r, p)
-    if best is None:
-        return None
-    a, w, ph, tau, c = best[1]
-    r2 = 1 - best[0] / np.sum((y - y.mean()) ** 2)
-    return dict(w=abs(float(w)), contrast=2 * abs(float(a)) * (np.exp(-t[0] / tau) if tau > 0 else 1.0), r2=float(r2),
-                start_high=bool(np.mean(y[:3]) > np.mean(y)))
-
-
-def chevron_fit(freqs, t, z, min_rows=5, min_r2=0.5):
-    """Swap resonance from a coarse chevron: per row the oscillation rate w_i; the rows that oscillate (R^2 >= min_r2,
-    contrast >= 1/4 of the largest) are fitted with w(f) = sqrt(Omega^2 + (2 pi (f - f0))^2). Returns (f0, Omega,
-    info); f0 None when the fit fails or the resonance is not inside the scan."""
-    from scipy.optimize import curve_fit
-    freqs = np.asarray(freqs, float); z = np.asarray(z, float)
-    rows = [_fit_row(t, zi) for zi in z]
-    good = [i for i, r in enumerate(rows) if r and r['r2'] >= min_r2]
-    info = dict(lo=float(freqs.min()), hi=float(freqs.max()), rows_fitted=len(good))
-    if len(good) < min_rows:
-        info['reason'] = f'only {len(good)} chevron rows oscillate (need {min_rows}): low signal-to-noise'
-        return None, None, info
-    cmax = max(rows[i]['contrast'] for i in good)
-    use = [i for i in good if rows[i]['contrast'] >= 0.25 * cmax]
-    f, w = freqs[use], np.array([rows[i]['w'] for i in use])
-    hyp = lambda f, f0, om: np.sqrt(om ** 2 + (2 * np.pi * (f - f0)) ** 2)
-    try:
-        (f0, om), cov = curve_fit(hyp, f, w, p0=[f[int(np.argmin(w))], float(w.min())])
-    except Exception:      # noqa: BLE001
-        info['reason'] = 'no fit of the rates to the generalised Rabi form'
-        return None, None, info
-    om = abs(float(om)); f0 = float(f0)
-    i0 = int(np.argmin(np.abs(freqs - f0)))
-    resid = w - hyp(f, f0, om)
-    info.update(f0=f0, omega=om, pi=float(np.pi / om) if om > 0 else float('nan'),
-                f0_err=float(np.sqrt(cov[0, 0])) if np.all(np.isfinite(cov)) else float('nan'),
-                rate_rms_rel=float(np.sqrt(np.mean(resid ** 2)) / om) if om > 0 else float('nan'),
-                rows_used=[float(x) for x in f], rates=[float(x) for x in w],
-                contrast_at_f0=float(rows[i0]['contrast']) if rows[i0] else float('nan'), contrast_max=float(cmax),
-                start_high_at_f0=bool(rows[i0]['start_high']) if rows[i0] else False)
-    step = float(freqs[1] - freqs[0]) if len(freqs) > 1 else 0.0
-    if not (freqs.min() + 0.5 * step <= f0 <= freqs.max() - 0.5 * step):
-        info['reason'] = 'chevron centre not inside the scan (center at the edge)'
-        return None, om, info
-    if not info['start_high_at_f0']:
-        info['reason'] = 'the resonance row does not start at the photon-in-M1 level (not a swap from M1)'
-        return None, om, info
-    if not info['rate_rms_rel'] < 0.4:
-        info['reason'] = f"rates do not follow the generalised Rabi form (rms {info['rate_rms_rel']:.2f} of Omega)"
-        return None, om, info
-    return f0, om, info
-
-
 def _chev_eval(row, ctx=None):
-    """Coarse chevron at the stored gain: applies freq f0 and pi = pi / Omega (h_pi = pi / 2); the length Rabi next
-    measures pi at f0 with more points. A pass also moves the window centre to f0 (a repeat after a widened scan)."""
+    """Coarse chevron at the stored gain (``fitting.chevron.fit_chevron`` with ``STORAGE_FIT``, checked with
+    ``AUTOCAL_STORAGE``): applies freq f0 and pi = 1 / (2 rabi) (h_pi = pi / 2); the length Rabi next measures pi at f0
+    with more points. A pass also moves the window centre to f0 (a repeat after a widened scan). When only the window
+    is wrong (f0 near or past an edge, or the rate minimum not bracketed, with a good rate fit), the window centre
+    moves to f0 and the step repeats once (finding 4 of docs/status/autocal.md)."""
     def _eval(station, expt, kw):
         d = expt.data
         f = np.asarray(d['freq_sweep'], float)
         t = np.asarray(d['xpts'], float); t = t[0] if t.ndim > 1 else t
         z = np.asarray(d['avgi'], float)
-        f0, om, info = chevron_fit(f, t, z)
-        ok = f0 is not None
+        r = fit_chevron(f, t, z, **STORAGE_FIT)
+        ok, info = chk.storage_chevron(r)
+        f0, pi = float(r['f0']), float(r['pi_length'])
         info['gain'] = int(station.ds_storage.get_gain(row))
-        ch = []
+        ch, recentre = [], False
         if ok:
-            pi = float(np.pi / om)
             ch = [ds_item(station, row, 'freq', f0), ds_item(station, row, 'pi', pi), ds_item(station, row, 'h_pi', pi / 2)]
             if ctx is not None:
                 ctx['weak'] = f0
+        elif ctx is not None and np.isfinite(info.get('next_center', np.nan)):
+            old, new = ctx.get('weak'), float(info['next_center'])
+            recentre = True
+            ch = [Change(label=f'{row} chevron window centre', old=old, new=new,
+                         set=lambda: ctx.__setitem__('weak', new),
+                         undo=(lambda: ctx.pop('weak', None)) if old is None else (lambda: ctx.__setitem__('weak', old)))]
+        rows = r.get('_rows')
 
         def rates(ax):
-            if info.get('rates'):
-                ax.plot(info['rows_used'], np.asarray(info['rates']) / (2 * np.pi), 'o', label='row rate')
-            if om is not None and f0 is not None:
+            if rows is not None and np.any(rows['used']):
+                u = rows['used']
+                ax.plot(rows['freq'][u], rows['rate'][u], 'o', label='row rate (used)')
+                ax.plot(rows['freq'][~u], rows['rate'][~u], 'x', color='0.6', label='row rate (not used)')
+            if r['ok'] and np.isfinite(f0):
                 ff = np.linspace(f.min(), f.max(), 300)
-                ax.plot(ff, np.sqrt(om ** 2 + (2 * np.pi * (ff - f0)) ** 2) / (2 * np.pi), '-', label='sqrt(Omega^2+Delta^2)')
+                ax.plot(ff, np.sqrt(r['rabi'] ** 2 + (ff - f0) ** 2), '-', label='sqrt(rabi^2 + (f - f0)^2)')
                 ax.axvline(f0, color='#1baf7a', ls='--', label=f'f0 {f0:.4f}')
             ax.set_xlabel(f'{row} frequency (MHz)'); ax.set_ylabel('oscillation rate (MHz)'); ax.legend(fontsize=8)
-        return Outcome(ok=ok, info=info, changes=ch,
+        return Outcome(ok=ok, info=info, changes=ch, recentre=recentre,
                        plot=[plot_image(t, f, z, xlabel='swap length (us)', ylabel=f'{row} frequency (MHz)',
-                                        hline=f0 if f0 is not None else None), rates])
+                                        hline=f0 if r['ok'] else None), rates])
     return _eval
 
 
@@ -226,33 +184,6 @@ def rabi_phases(mode=4):
         Step(f'storage_rabi.M{MAN}-S{m}.len_rabi', 'SidebandGeneralExperiment', STOR_RABI,
              lambda s, m=m: dict(stor_mode_no=m), _rabi_eval(f'M{MAN}-S{m}'), preprocessor=stor_rabi_pre,
              source='12-12 bring-up at 0.45 mA (no pi peak in the EA gain scan)') for m in modes], snapshot_storage=True)]
-
-
-def sym_center(x, y, min_half=0.25):
-    """Mirror-symmetry centre over all rows: the x0 minimising the mean squared difference of y(x0 + d) and y(x0 - d),
-    at least min_half of the span on each side."""
-    y = (y - y.mean()) / y.std(); n = len(x); best = (np.inf, 0)
-    for i in range(int(min_half * n), int((1 - min_half) * n)):
-        m = min(i, n - 1 - i); r = np.mean((y[:, i - m:i][:, ::-1] - y[:, i + 1:i + 1 + m]) ** 2)
-        if r < best[0]:
-            best = (r, i)
-    return float(x[best[1]])
-
-
-def sharp_peak(y, lo=3, hi=9):
-    """(local contrast, index) of the sharpest product peak: its value minus the mean of the points lo..hi steps away on
-    both sides. 10-19 M1-S4: the resonance (a narrow peak between dark bands) had contrast ~0.85; spikes on the
-    off-resonant plateau (even N with no swap look like success) ~0.3, although one of them was the global maximum.
-    Both sides must have their full lo..hi neighbours (12-10 M1-S6: with one side only, the edge of the no-swap plateau
-    at the scan end counted as a peak, contrast 0.53, 0.58 MHz below the swap resonance)."""
-    y = np.asarray(y, float); best = (-np.inf, None)
-    for i in range(hi, len(y) - hi):
-        nb = np.r_[y[i - hi:i - lo + 1], y[i + lo:i + hi + 1]]
-        if len(nb) == 2 * (hi - lo + 1):
-            c = float(y[i] - nb.mean())
-            if c > best[0]:
-                best = (c, i)
-    return best
 
 
 def _spec_eval(row, ctx=None):
@@ -266,8 +197,8 @@ def _spec_eval(row, ctx=None):
         info['weak_line'] = float(f0); info['swap_minus_weak'] = float(old - f0)
         if ok and ctx is not None:
             ctx['weak'] = float(f0)                          # the chevron window centre (see the module docstring)
-        keep = abs(old - f0) < SPEC_KEEP
-        info['rule'] = 'swap frequency kept (weak line within SPEC_KEEP)' if keep else 'swap frequency moved to the weak line'
+        new, info['rule'] = swap_seed_from_spec(f0, old, keep=SPEC_KEEP)
+        keep = new == old
         return Outcome(ok=ok, info=info, changes=[] if keep else [ds_item(station, row, 'freq', f0)],
                        plot=plot_fit(x, y, r, vline=f0, xlabel=f'{row} sideband frequency (MHz)'))
     return _eval
@@ -299,56 +230,21 @@ def _ea_kw(row, mode, param, span_of, n=None, fine=False):
 
 
 def _ea_eval(row, param, hist, fine, baseline=False):
-    """Product-peak fit; for the frequency also the symmetry centre (coarse: fallback, fine: must agree in 3 steps).
-    baseline (the coarse gain scan): the product must be low over most of the window, as for the coarse frequency
+    """Product-peak fit and autocal's storage rule (``fitting.storage.fit_swap_ea`` / ``check_swap_ea``): for the
+    frequency also the mirror centre (coarse: fallback with a symmetric pattern, fine: must agree in 3 steps); with
+    ``baseline`` (the coarse gain scan) the product must be low over most of the window, as for the coarse frequency
     scan (12-14 M1-S7 c7e3c: a plateau over half the window passed with R^2 0.87 and wrote a wrong gain)."""
     def _eval(station, expt, kw):
         d = expt.data
-        r, keep = ea_fit(expt, d, 'e')
+        expt.analyze(data=d, state_fin='e', periodic=False, drop_spike=True)
+        r = fit_swap_ea(d['x_pts'], d['prod_avgi'], d['avgi'], drop_spike=True)
         x, prod = r['_x'], r['_y']
-        # R^2 floor 0.6 (ladder 0.9): the product of 7 rows at 50 reps has a noisy baseline (10-19: a clean fine peak,
-        # symmetry centre 1.3 kHz from the fit, R^2 0.81); the frequency scans also need the symmetry centre to agree
-        ok, info = chk.gaussian(r, min_r2=0.6)
-        val = float(r['center']); info['how'] = 'product'; recentre = bool(info.get('edge_only'))
-        if param == 'frequency':
-            xs = sym_center(x, np.asarray(d['avgi'], float)[:, keep]); info['symmetry'] = xs; step = float(kw['step'])
-            base_ok, info['product_median'] = chk.ea_baseline(prod)
-            agree = ok and abs(val - xs) <= 3 * step
-            if not fine and not base_ok:                     # no swap in the window: nothing to centre on (12-13 S5)
-                ok, agree, recentre = False, True, False
-                info['reason'] = f"no swap pattern: rows bright across the window (product median {info['product_median']:.2f})"
-            if not agree:
-                if fine:
-                    ok, info['reason'] = False, info.get('reason') or f'product fit {val:.5f} and symmetry centre {xs:.5f} disagree'
-                elif abs(xs - (x[0] + x[-1]) / 2) <= 0.22 * (x[-1] - x[0]):
-                    ok, val, info['how'] = True, xs, 'symmetry'
-                    info.pop('reason', None)
-                else:
-                    c, i = sharp_peak(prod); info['sharp_peak'] = dict(contrast=c, x=float(x[i]) if i is not None else None)
-                    if i is not None and c > 0.5:            # the plateau is off resonance: centre on the resonance, repeat
-                        val, info['how'], recentre = float(x[i]), 'sharp product peak', True
-                        info['reason'] = f'symmetry centre at the edge; sharp product peak at {val:.5f} (contrast {c:.2f})'
-                    else:
-                        info['reason'] = 'symmetry centre at the edge: resonance not inside the scan'
-                    ok = False
-        if param == 'gain' and baseline and ok:
-            base_ok, info['product_median'] = chk.ea_baseline(prod)
-            if not base_ok:
-                ok = False
-                info['reason'] = f"no gain peak: product high over most of the window (median {info['product_median']:.2f})"
-        if param == 'gain' and not ok:
-            # optimum outside the window (10-19: +15 % was not enough after the cooldown): the maximum sits at an end and
-            # the inside has no peak -> centre on that end value and repeat once (the product is normalised to max 1, so
-            # an end maximum alone proves nothing; an inside with no value near 1 does)
-            i = int(np.argmax(prod)); inside = float(np.max(prod[2:-2]))
-            if (i <= 1 or i >= len(prod) - 2) and inside < 0.7:   # 10-19: end 1.0, inside noise spikes <= 0.6
-                val, recentre, info['how'] = float(x[i]), True, 'window end (optimum outside)'
-                info['reason'] = f'maximum at the window end ({val:.0f}), nothing inside above {inside:.2f}: window moved'
+        ok, info, val, recentre = chk.swap_ea(r, param=param, fine=fine, baseline=baseline, step=float(kw.get('step', np.nan)))
         if ok:                                               # convergence: (old, new) of the accepted steps
             old = station.ds_storage.get_freq(row) if param == 'frequency' else station.ds_storage.get_gain(row)
             hist.setdefault(param, []).append((float(old), float(val)))
         new = val if param == 'frequency' else int(round(val))
-        return Outcome(ok=ok, info=info, recentre=recentre and info.get('how') in ('product', 'sharp product peak', 'window end (optimum outside)'),
+        return Outcome(ok=ok, info=info, recentre=recentre,
                        changes=[ds_item(station, row, 'freq' if param == 'frequency' else 'gain', new,
                                         cast=float if param == 'frequency' else int)],
                        plot=[ea_rows_panel(d, xlabel=f'{row} {param}', vline=val),
@@ -364,7 +260,7 @@ def _wide_eval(row):
         d = expt.data
         expt.analyze(data=d, state_fin='e', periodic=False)
         x, prod = np.asarray(d['x_pts'], float), np.asarray(d['prod_avgi'], float)
-        c, i = sharp_peak(prod); xs = sym_center(x, np.asarray(d['avgi'], float))
+        c, i = sharp_peak(prod); xs, _ = mirror_center(x, np.asarray(d['avgi'], float))
         info = dict(sharp_peak=dict(contrast=c, x=float(x[i]) if i is not None else None), symmetry=xs)
         if i is not None and c > 0.5:
             val, info['how'] = float(x[i]), 'sharp product peak'
@@ -377,19 +273,11 @@ def _wide_eval(row):
     return _eval
 
 
-def _converged(row, hist, tol_gain=0.01, tol_freq=0.0015):
-    # tol_gain 1 % (was 0.5 %): a 1 % gain error is a swap angle error of 0.01 pi, a population error of
-    # sin^2(0.005 pi) = 2.5e-4 (model number); the 12-pulse gain scans resolve about 1 % (12-14 S1 cga7h).
+def _converged(row, hist):
+    """The last accepted gain and frequency steps hardly move the value (``fitting.storage.check_swap_converged``:
+    1 % gain, 1.5 kHz; also when a run resumes inside the phase)."""
     def _eval(station, expt, kw):
-        g, f = hist.get('gain', []), hist.get('frequency', [])
-        if not g or not f:
-            return Outcome(ok=False, info=dict(reason='no accepted gain or frequency step in this run'))
-        # the last accepted step of each kind must hardly move the value (also when a run resumes inside the phase)
-        dg, df = abs(g[-1][1] - g[-1][0]) / g[-1][0], abs(f[-1][1] - f[-1][0])
-        ok = dg < tol_gain and df < tol_freq
-        info = dict(gain_change_rel=dg, freq_change_MHz=df, gains=g, freqs=f)
-        if not ok:
-            info['reason'] = f'not converged: gain {100 * dg:.2f} % (tol {100 * tol_gain} %), freq {1e3 * df:.2f} kHz (tol {1e3 * tol_freq} kHz)'
+        ok, info = chk.swap_converged(hist.get('gain', []), hist.get('frequency', []))
         return Outcome(ok=ok, info=info)
     return _eval
 
