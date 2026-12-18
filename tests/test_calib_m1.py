@@ -109,6 +109,20 @@ def test_edges_across_phases():
                                                            manipulate=["gain_to_alpha"])
 
 
+def test_photon_one_ramseys_write_the_measured_chi():
+    """g1-e1.ramsey writes M1:chi_ge = new g1-e1 - g0-e0 (e1-f1: chi_ef); the photon-2 seeds read the rungs, not chi,
+    so the chi keys only feed the next run's photon-1 seed."""
+    g = calib.graphs(top=3)["ladder"]
+    assert "M1:chi_ge" in g["g1-e1.ramsey"].writes and "M1:chi_ef" in g["e1-f1.ramsey"].writes
+    assert not any("chi" in w for w in g["g0-e0.ramsey"].writes + g["g2-e2.ramsey"].writes)
+    dev = bf5_device()
+    nd = g["g1-e1.ramsey"]
+    m = nd(N.view(dev, nd))
+    p = m.propose(dict(delta=0.016))
+    f0, f1 = dev.get("M1", "ladder.g0-e0.pi.freq"), dev.get("M1", "ladder.g1-e1.pi.freq")
+    assert p["M1:chi_ge"] == pytest.approx(f1 + 0.016 - f0) and p["M1:ladder.g1-e1.pi.freq"] == pytest.approx(f1 + 0.016)
+
+
 def test_t1_ef_follows_t1():
     g = calib.graphs()["qubit"]
     assert g.rerun(["q:qubit.T1"]) == ["t1_ef"] and "t1_ef" in g.edges["t1_ge"]

@@ -179,7 +179,7 @@ The job converts, checks that the ports would get exactly the same cfg (it refus
 | `freq_to_alpha` | v1 | number | v1 device.manipulate.freq_to_alpha (read only by the out_and_back port); **v1 pass-through** |
 | `gain_to_alpha` | alpha/fs | number | displacement |alpha| per unit gain of the displace_sigma Gaussian at freq (v1 per DAC unit x 32766); range [0.0, ] |
 | `revival_stark_shift` | MHz | number | qubit Stark shift during the fast parity wait (phase of its second pi/2) |
-| `revival_time` | us | number | parity wait: from the end of the first qubit pi/2 to the start of the second (q:qubit.hpi_*); range [0.0, ] |
+| `revival_time` | us | number | parity wait: from the end of the first qubit pi/2 to the start of the second (q:qubit.hpi_*, played at q:qubit.f_ge); v1 ParityDelay/ParityFreq values are 30 ns shorter; it holds only with f_ge on the qubit (a pulse detuned by d moves the one-photon fringe from |chi| to |chi| + d); range [0.0, ] |
 | `revival_time_fast` | us | number | fast parity wait (pi/2 pulses: M1 ladder g0-e0 hpi); range [0.0, ] |
 | `ladder.<transition>.<pi|hpi>.freq` | MHz | number | M1 photon ladder: drive frequency of the pulse (transition g<n>-e<n>, e<n>-f<n> on the qubit line, f<n>-g<n+1> on the sideband line; v1 device.multiphoton); 0: not calibrated; range [0.0, ] |
 | `ladder.<transition>.<pi|hpi>.gain` | fs | number | M1 photon ladder: gain; range [-1.0, 1.0] |

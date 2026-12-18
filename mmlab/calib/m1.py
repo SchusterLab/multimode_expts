@@ -276,7 +276,9 @@ def _rung_writes(tr, *fields):
 
 def rung_ramsey_node(dev, transition, start=0.01, step=0.05, n=75, detuning=0.2, scale=1.0, reps=250, relax=RELAX):
     """Ramsey of the rung (old ladder.<tr>.ramsey, cells 7, 15-16): 0.2 MHz, 75 points of 0.05 us. widen: `scale` x
-    the detuning, step / scale. Writes the rung's pi frequency (and the pi/2 frequency on g0-e0) + delta."""
+    the detuning, step / scale. Writes the rung's pi frequency (and the pi/2 frequency on g0-e0) + delta; on the
+    photon-1 rungs also the measured chi (M1:chi_ge = g1-e1 - g0-e0, M1:chi_ef = e1-f1 - e0-f0; new, the old phase
+    left the chi keys stale: bf5 12-17 -0.3175 stored against -0.302 measured)."""
     det = float(detuning) * scale
     wait = Sweep(start, start + float(step) / scale * (n - 1), int(n))
     scan = E.rung_ramsey(dev, transition, wait, detuning=det, reps=reps, relax=relax)
@@ -284,11 +286,15 @@ def rung_ramsey_node(dev, transition, start=0.01, step=0.05, n=75, detuning=0.2,
     old = tr.freq
     old_h = dev.get(MODE, f"ladder.{transition}.hpi.freq") if transition in HPI_RUNGS else None
     stem = f"{MODE}:ladder.{transition}"
+    leg, n_ph = ladder_name(transition)
+    below = dev.mode(MODE).rung(leg, 0).freq if n_ph == 1 else None
 
     def propose(r):
         out = {f"{stem}.pi.freq": float(old + r["delta"])}
         if old_h is not None:
             out[f"{stem}.hpi.freq"] = float(old_h + r["delta"])
+        if below is not None:
+            out[f"{MODE}:chi_{leg}"] = float(old + r["delta"] - below)
         return out
     return Measure(replace(scan, fit=fit_ramsey_node(det)), propose=propose)
 
@@ -333,7 +339,8 @@ def rung_nodes(tr: str) -> list:
             transition=tr),
         _mk(f"{tr}.ramsey", rung_ramsey_node, READOUT + prep(tr) + rung + ([key(tr, "freq", "hpi")] if tr in HPI_RUNGS
                                                                           else []),
-            _rung_writes(tr, "freq"), span="scale", transition=tr),
+            _rung_writes(tr, "freq") + ([f"{MODE}:chi_{ladder_name(tr)[0]}"] if ladder_name(tr)[1] == 1 else []),
+            span="scale", transition=tr),
         _mk(f"{tr}.amprabi", rung_amprabi_node, READOUT + prep(tr) + pk(tr, skip=("gain",)), [key(tr, "gain")],
             span="step", transition=tr),
         _mk(f"{tr}.ea_pi_gain", ea_gain_node, READOUT + prep(tr) + rung, [key(tr, "gain")], span="band",

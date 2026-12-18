@@ -136,6 +136,8 @@ def test_ladder_ends_with_the_model_values(ladder):
         assert m1(ctx, f"ladder.f{n}-g{n + 1}.pi.length") == pytest.approx(M[f"ladder.f{n}-g{n + 1}.pi.length"],
                                                                           abs=0.02)
     assert m1(ctx, "ladder.g0-e0.hpi.gain") == pytest.approx(M["ladder.g0-e0.hpi.gain"], rel=0.02)
+    assert m1(ctx, "chi_ge") == pytest.approx(TRUTH.chi_ge, abs=0.01)       # stored 60 kHz off; the Ramsey measures it
+    assert m1(ctx, "chi_ef") == pytest.approx(TRUTH.chi_ef, abs=0.01)
     assert m1(ctx, "ladder.g0-e0.hpi.freq") == m1(ctx, "ladder.g0-e0.pi.freq")      # follows the pi frequency
     # f0-g1 also goes to the M1 row of the v1 swap table; f1-g2 does not
     assert m1(ctx, "swap.freq") == m1(ctx, "ladder.f0-g1.pi.freq")
