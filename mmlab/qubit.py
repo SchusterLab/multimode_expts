@@ -179,7 +179,11 @@ def _fit_error_amp(ig: float, ie: float, final="g"):
         """The product of the rows scaled to the final state (fitting.error_amplification.ea_product), its Gaussian
         peak and check; `best` is the gain (fraction) or frequency (MHz) at the peak."""
         from fitting.contract import judge
-        from fitting.error_amplification import check_error_amplification, ea_product, fit_error_amplification
+        from fitting.error_amplification import (
+            check_error_amplification,
+            ea_product,
+            fit_error_amplification,
+        )
         x = d.x["x"]
         try:
             prod = ea_product(np.asarray(d.z["m"]).real, (ig, ie), final)
