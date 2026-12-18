@@ -436,7 +436,7 @@ class CavityRamseyExperiment(Experiment):
                 data, config=self.cfg,
             )
 
-            cavity_ramsey_analysis.analyze(fitparams=fitparams)
+            cavity_ramsey_analysis.analyze(start=fitparams)
 
         return cavity_ramsey_analysis.data
 

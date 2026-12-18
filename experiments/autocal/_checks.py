@@ -1,168 +1,108 @@
-"""Fit-quality checks for the calibration steps.
+"""Fit-quality checks for the calibration steps: autocal's limits on the fit results of ``fitting/``.
 
-The notebooks write every fitted value into the config without a check. These
-functions decide whether a fit is good enough to apply. Each returns
-``(ok, info)``: ``info`` is a plain dict (JSON-safe) with the numbers the
-decision used, so the run record shows why a step passed or failed.
+The notebooks write every fitted value into the config without a check. These functions decide whether a fit is
+good enough to apply. The fit is a result dict of the fitting contract (``fitting/contract.py``: ``fit_lorentzian``,
+``fit_ramsey``, ``fit_amplitude_rabi``, ``fit_length_rabi``, ``fit_t1``, ``fit_error_amplification``); the test is
+the check function of its theme (``check_line``, ``check_ramsey``, ``check_rabi``, ``check_t1``,
+``check_error_amplification``) with autocal's limits (the ``AUTOCAL`` constants next to them), the same tests the
+trust rules of the Experiments use with their own limits. Each function here returns ``(ok, info)``: ``info`` is a
+plain dict (JSON-safe) with the numbers the decision used (the keys autocal's run records always had), so the run
+record shows why a step passed or failed. A fit that failed gives ok False with the fit's reason.
 
-The checks are deliberately model-light: the fit value must lie inside the
-scanned window (not at an edge), the fitted feature must stand out from the
-fit residuals (signal-to-noise), and for oscillations the fitted frequency must
-be one the scan can resolve. Thresholds are arguments with defaults that pass
-the clean scans of the notebooks and reject a fit to noise.
+The checks are deliberately model-light: the fit value must lie inside the scanned window (not at an edge), the
+fitted feature must stand out from the fit residuals (signal-to-noise), and for oscillations the fitted frequency
+must be one the scan can resolve. The limits pass the clean scans of the notebooks and reject a fit to noise.
 """
 import numpy as np
 
-from fitting.fitting import decaysin, expfunc, gaussianfunc, lorfunc
+from fitting import decay as _decay
+from fitting import error_amplification as _ea
+from fitting import rabi as _rabi
+from fitting import ramsey as _ramsey
+from fitting import spectroscopy as _spec
+from fitting.error_amplification import ea_baseline  # noqa: F401 - part of this module's API
+
+NAN = float('nan')
 
 
 def _plain(d):
-    return {k: (float(v) if isinstance(v, (np.floating, np.integer, int, float)) else v) for k, v in d.items()}
+    return {k: (float(v) if isinstance(v, (np.floating, np.integer, int, float)) and not isinstance(v, bool) else v)
+            for k, v in d.items()}
 
 
-def _snr(y, yfit, amp):
-    """|feature amplitude| / std of the fit residuals; 0 for flat data (no feature to fit)."""
-    y = np.asarray(y, float)
-    if not np.all(np.isfinite(y)) or np.ptp(y) == 0:
-        return 0.0
-    res = np.std(y - np.asarray(yfit, float))
-    return float(min(abs(amp), np.ptp(y)) / max(res, 1e-12 * np.ptp(y)))
+def verdict(fit, info, reason):
+    """(ok, info) from a fit and the reason of its check ('' = pass); a failed fit gives its own reason."""
+    if not fit.get('ok'):
+        reason = fit.get('reason') or 'no fit'
+    if reason:
+        info['reason'] = reason
+    return not reason, _plain(info)
 
 
-def inside(x0, lo, hi, margin=0.1):
-    """x0 in [lo, hi] with `margin` (fraction of the span) kept free at both ends."""
-    lo, hi = min(lo, hi), max(lo, hi)
-    m = margin * (hi - lo)
-    return bool(np.isfinite(x0) and lo + m <= x0 <= hi - m)
+def line(fit, x, y, **limits):
+    """Spectroscopy peak or dip (``fit_lorentzian`` on x, y with drop_ends=False): ``spectroscopy.AUTOCAL`` limits
+    (centre inside with a 5 % margin, snr >= 5, 0 < width <= 0.25 of the scan), overridden by ``limits``."""
+    info = dict(x0=fit.get('f0', NAN), width=fit.get('width', NAN), snr=fit.get('snr', NAN), lo=fit.get('lo', NAN),
+                hi=fit.get('hi', NAN))
+    reason = _spec.check_line(fit, x, y, drop_ends=False, **{**_spec.AUTOCAL, **limits})['reason'] if fit.get('ok') else ''
+    return verdict(fit, info, reason)
 
 
-def lorentzian(x, y, p, min_snr=5.0, max_width_frac=0.25, margin=0.05):
-    """Spectroscopy peak/dip: p = [y0, yscale, x0, xscale] (fitting.fitlor)."""
-    x = np.asarray(x, float)
-    if p is None or not np.all(np.isfinite(p)):
-        return False, dict(reason='no fit')
-    y0, ys, x0, w = [float(v) for v in p]
-    span = float(x.max() - x.min())
-    snr = _snr(y, lorfunc(x, *p), ys)
-    info = dict(x0=x0, width=abs(w), snr=snr, lo=float(x.min()), hi=float(x.max()))
-    ok = inside(x0, x.min(), x.max(), margin) and snr >= min_snr and 0 < abs(w) <= max_width_frac * span
-    if not ok:
-        info['reason'] = ('center at the edge' if not inside(x0, x.min(), x.max(), margin) else
-                          'low signal-to-noise' if snr < min_snr else 'width out of range')
-    return bool(ok), _plain(info)
+def ramsey(fit, **limits):
+    """Ramsey fringe (``fit_ramsey``): ``ramsey.AUTOCAL`` limits (frequency within 0.25-1.75 x ramsey_freq, its fit
+    error below 0.15 x ramsey_freq, snr >= 2.5, decay over more than two points; 10-19: a clean EF fringe decaying
+    over the scan had start amplitude / residual 3.4)."""
+    info = dict(freq=fit.get('freq', NAN), freq_err=fit.get('freq_err', NAN), ramsey_freq=fit.get('ramsey_freq', NAN),
+                decay=fit.get('decay', NAN), snr=fit.get('snr', NAN))
+    return verdict(fit, info, _ramsey.check_ramsey(fit, **{**_ramsey.AUTOCAL, **limits}) if fit.get('ok') else '')
 
 
-def r_squared(y, yfit):
-    y = np.asarray(y, float)
-    tot = np.sum((y - y.mean()) ** 2)
-    return float(1 - np.sum((y - np.asarray(yfit, float)) ** 2) / tot) if tot > 0 else 0.0
+def rabi(fit, **limits):
+    """Amplitude or length Rabi (``fit_amplitude_rabi`` / ``fit_length_rabi``): the pi value inside the scan (3 %
+    margin) and snr >= 4. The amplitude Rabi steps add ``rabi.AUTOCAL`` (pi/2 / pi in (0.3, 0.7), pi gain < 32000)."""
+    pi = fit.get('pi_gain', fit.get('pi_length', NAN))
+    hpi = fit.get('hpi_gain', fit.get('hpi_length', NAN))
+    info = dict(pi=pi, hpi=hpi, snr=fit.get('snr', NAN), lo=fit.get('lo', NAN), hi=fit.get('hi', NAN))
+    lim = {**dict(min_snr=4.0, margin=0.03, max_start_dev_deg=None), **limits}
+    return verdict(fit, info, _rabi.check_rabi(fit, **lim) if fit.get('ok') else '')
 
 
-def gaussian(x, y, p, min_amp=0.3, min_snr=4.0, min_r2=0.9, margin=0.1):
-    """Error-amplification product peak: p = [y0, yscale, x0, sigma] (fitting.fitgaussian), y normalised to max 1.
-    min_r2: the fit must explain the pattern (10-19: clean ladder scans R^2 0.98-1.00; an e0-f0 scan at a wrong gain,
-    broad with a second rise at the edge, R^2 0.71, and a three-point gain peak on a noisy baseline 0.79)."""
-    x = np.asarray(x, float)
-    if p is None or not np.all(np.isfinite(p)):
-        return False, dict(reason='no fit')
-    y0, ys, x0, sig = [float(v) for v in p]
-    span = float(x.max() - x.min())
-    yfit = gaussianfunc(x, *p)
-    snr, r2 = _snr(y, yfit, ys), r_squared(y, yfit)
-    info = dict(x0=x0, amp=ys, sigma=abs(sig), snr=snr, r2=r2, lo=float(x.min()), hi=float(x.max()))
-    ok = (inside(x0, x.min(), x.max(), margin) and ys >= min_amp and snr >= min_snr and r2 >= min_r2
-          and 0.01 * span < abs(sig) < 0.6 * span)
-    if not ok:
-        info['reason'] = ('center at the edge' if not inside(x0, x.min(), x.max(), margin) else
-                          'low contrast' if ys < min_amp else 'low signal-to-noise' if snr < min_snr else
-                          f'the fit does not describe the pattern (R^2 {r2:.2f} < {min_r2})' if r2 < min_r2 else 'width out of range')
-        # clean peak, only too close to the edge (centre still inside the scan): the step may move the window
-        info['edge_only'] = bool(x.min() < x0 < x.max() and ys >= min_amp and snr >= min_snr and r2 >= min_r2
-                                 and 0.01 * span < abs(sig) < 0.6 * span)
-    return bool(ok), _plain(info)
-
-
-def ramsey(t, y, p, ramsey_freq, cov=None, min_snr=2.5, band=(0.25, 1.75), max_freq_err=0.15):
-    """Ramsey fringe: p = [yscale, freq, phase_deg, decay, y0, x0] (fitting.decaysin). The fitted frequency must lie
-    within `band` x ramsey_freq (outside it the sign of the detuning is ambiguous or the fringe is not resolved), and
-    its fit error (from cov) must be below max_freq_err x ramsey_freq: that error is the error of the applied
-    correction. The signal-to-noise floor only rejects a fit to noise (10-19: a clean EF fringe decaying over the
-    scan had start amplitude / residual 3.4)."""
-    t = np.asarray(t, float)
-    if p is None or not np.all(np.isfinite(p)):
-        return False, dict(reason='no fit')
-    p = [float(v) for v in p]
-    snr = _snr(y, decaysin(t, *p), p[0])
-    f = abs(p[1])
-    ferr = float(np.sqrt(np.asarray(cov, float)[1, 1])) if cov is not None and np.ndim(cov) == 2 else float('nan')
-    info = dict(freq=f, freq_err=ferr, ramsey_freq=float(ramsey_freq), decay=abs(p[3]), snr=snr)
-    in_band = band[0] * ramsey_freq <= f <= band[1] * ramsey_freq
-    err_ok = cov is None or (np.isfinite(ferr) and ferr < max_freq_err * ramsey_freq)
-    ok = in_band and snr >= min_snr and err_ok and abs(p[3]) > 2 * (t[1] - t[0])
-    if not ok:
-        info['reason'] = ('fringe frequency out of band (detuning too large)' if not in_band
-                          else 'low signal-to-noise' if snr < min_snr
-                          else f'frequency fit error {ferr:.3g} MHz too large' if not err_ok else 'decays within two points')
-    return bool(ok), _plain(info)
-
-
-def rabi(x, y, p, pi_value, min_snr=4.0, margin=0.03):
-    """Amplitude / length Rabi: p = [yscale, freq, phase_deg, decay, y0, (x0)]; the pi value must lie inside the scan."""
-    x = np.asarray(x, float)
-    if p is None or not np.all(np.isfinite(p)) or pi_value is None or not np.isfinite(pi_value):
-        return False, dict(reason='no fit')
-    p = [float(v) for v in p]
-    pp = p if len(p) == 6 else p + [float(x[0])]
-    snr = _snr(y, decaysin(x, *pp), p[0])
-    info = dict(pi=float(pi_value), snr=snr, lo=float(x.min()), hi=float(x.max()))
-    ok = inside(pi_value, x.min(), x.max(), margin) and snr >= min_snr
-    if not ok:
-        info['reason'] = 'pi value outside the scan' if not inside(pi_value, x.min(), x.max(), margin) else 'low signal-to-noise'
-    return bool(ok), _plain(info)
-
-
-def swap_rabi(x, y, p, pi_value, min_snr=4.0, min_pts_per_period=6):
+def swap_rabi(fit, y, min_snr=4.0, min_pts_per_period=6):
     """Storage swap length Rabi: rabi() plus two checks a swap must pass (12-13, 0.40 mA M1-S6 cc75h: a fast
-    full-contrast oscillation, undersampled by the 0.05 us step and starting low, was fitted as pi 0.123 us and written).
-    The curve starts at the photon-in-M1 level (the first points above the mean), and one period holds at least
-    min_pts_per_period scan points."""
-    ok, info = rabi(x, y, p, pi_value, min_snr=min_snr)
-    if info.get('reason') == 'no fit':
+    full-contrast oscillation, undersampled by the 0.05 us step and starting low, was fitted as pi 0.123 us and
+    written). The curve starts at the photon-in-M1 level (the first points above the mean), and one period (2 pi)
+    holds at least min_pts_per_period scan points."""
+    ok, info = rabi(fit, min_snr=min_snr)
+    if not fit.get('ok'):
         return ok, info
-    x, y = np.asarray(x, float), np.asarray(y, float)
-    step = float(np.median(np.diff(x)))
-    period = 2 * float(pi_value)
-    start_high = float(np.mean(y[:3])) > float(np.mean(y))
-    info.update(period=period, pts_per_period=period / step, start_high=start_high)
+    y = np.asarray(y, float)
+    period = 2 * float(info['pi'])
+    start_high = bool(np.mean(y[:3]) > np.mean(y))
+    info.update(period=period, pts_per_period=period / fit['step'], start_high=start_high)
     if ok and not start_high:
         ok, info['reason'] = False, 'curve does not start at the photon-in-M1 level (not a swap from M1)'
-    elif ok and period / step < min_pts_per_period:
-        ok, info['reason'] = False, f'oscillation too fast for the scan step ({period / step:.1f} points per period)'
+    elif ok and period / fit['step'] < min_pts_per_period:
+        ok, info['reason'] = False, f"oscillation too fast for the scan step ({period / fit['step']:.1f} points per period)"
     return bool(ok), _plain(info)
 
 
-def ea_baseline(prod, max_median=0.5):
-    """An error-amplification frequency scan that holds a swap resonance has a narrow product peak over a low
-    baseline (off resonance the rows lose the photon). Rows bright everywhere mean the swap does nothing in the
-    window: an even pulse number then also returns the photon (12-13, 0.40 mA M1-S5 cf5hb: product median 0.7, a fit
-    with R^2 0.14 passed through the symmetry fallback and was written). Returns (ok, median)."""
-    med = float(np.median(np.asarray(prod, float)))
-    return med < max_median, med
+def decay(fit, **limits):
+    """T1 (``fit_t1``): the decay time resolved by the scan (0.05 to 3 scans) and snr >= 4; no error limit."""
+    info = dict(T=fit.get('T1', NAN), snr=fit.get('snr', NAN), span=fit.get('span', NAN))
+    return verdict(fit, info, _decay.check_t1(fit, **{**dict(max_rel_err=None), **limits}) if fit.get('ok') else '')
 
 
-def decay(t, y, p, min_snr=4.0, span_frac=(0.05, 3.0)):
-    """T1: p = [y0, yscale, x0, decay] (fitting.expfunc); the decay time must be resolved by the scan."""
-    t = np.asarray(t, float)
-    if p is None or not np.all(np.isfinite(p)):
-        return False, dict(reason='no fit')
-    p = [float(v) for v in p]
-    snr = _snr(y, expfunc(t, *p), p[1])
-    span = float(t.max() - t.min())
-    info = dict(T=abs(p[3]), snr=snr, span=span)
-    ok = span_frac[0] * span <= abs(p[3]) <= span_frac[1] * span and snr >= min_snr
-    if not ok:
-        info['reason'] = 'decay time not resolved by the scan' if snr >= min_snr else 'low signal-to-noise'
-    return bool(ok), _plain(info)
+def gaussian(fit, **limits):
+    """Error-amplification product peak (``fit_error_amplification``): centre inside with a 10 % margin, height >=
+    0.3, snr >= 4, R^2 >= min_r2 (0.9; 10-19: clean ladder scans 0.98-1.00, an e0-f0 scan at a wrong gain 0.71, a
+    three-point gain peak on a noisy baseline 0.79), sigma 1-60 % of the scan. info['edge_only']: a clean peak only
+    too close to the edge, so the step may move the window."""
+    info = dict(x0=fit.get('center', NAN), amp=fit.get('height', NAN), sigma=fit.get('sigma', NAN),
+                snr=fit.get('snr', NAN), r2=fit.get('r2', NAN), lo=fit.get('lo', NAN), hi=fit.get('hi', NAN))
+    reason, edge_only = _ea.check_error_amplification(fit, **limits) if fit.get('ok') else ('', False)
+    if reason:
+        info['edge_only'] = edge_only
+    return verdict(fit, info, reason)
 
 
 def jump(new, old, max_abs=None, max_rel=None):

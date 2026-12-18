@@ -197,15 +197,17 @@ def test_length_rabi_depth_uses_the_readout_levels_of_the_config():
     assert x.trust_result["ok"] and np.isnan(x.trust_result["depth"])
 
 
-def test_t1_fit_keeps_expfunc_layout():
+def test_t1_named_results_and_curve():
+    """T1Experiment keeps every channel's result by name (no positional fit_avgi); the data dict has the I-channel
+    numbers as t1_<name>, and contract.curve draws the fit."""
+    from fitting.contract import curve
     cls, expt, clean, _ = t1_case()
     x = bare(cls, dict(expt), clean)
     d = x.analyze()
-    p = d["fit_avgi"]
-    assert len(p) == 4 and p[2] == 0 and p[3] == pytest.approx(60, rel=0.1)
+    assert "fit_avgi" not in d and d["t1_T1"] == pytest.approx(60, rel=0.1)
+    assert d["t1_T1_err"] == pytest.approx(x.trust_result["T1_err"]) and set(x.estimates) == {"amps", "avgi", "avgq"}
     t = d["xpts"][:-1]
-    assert np.allclose(fitter.expfunc(t, *p), 1.5 - 3 + 3 * np.exp(-t / 60), atol=0.1)
-    assert np.sqrt(d["fit_err_avgi"][3][3]) == pytest.approx(x.trust_result["T1_err"])
+    assert np.allclose(curve(x.trust_result, t), 1.5 - 3 + 3 * np.exp(-t / 60), atol=0.1)
 
 
 def test_histogram_trust():

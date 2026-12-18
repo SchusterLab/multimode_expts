@@ -9,8 +9,8 @@ from slab import Experiment, dsfit, AttrDict
 import fitting.fitting as fitter
 from experiments.MM_base import *
 from experiments.trust import TrustRule
-from fitting.quality import result_scalars
-from fitting.rabi import fit_length_rabi
+from fitting.contract import result_scalars
+from fitting.rabi import assess_length_rabi
 
 """
 Measures Rabi oscillations by sweeping over the duration of the qubit drive pulse.
@@ -226,8 +226,9 @@ class LengthRabiGeneralF0g1Experiment(TrustRule, Experiment):
         # Store results in self for access by postprocessor
         self._length_rabi_analysis = analysis
 
-        # trust (labdev ok) and the pi and pi/2 lengths: fitting.rabi.fit_length_rabi on the I channel (the same
-        # fitdecaysin call as LengthRabiFitting; pi = the first extremum opposite to the start, pi/2 = pi / 2)
+        # trust (labdev ok) and the pi and pi/2 lengths: fitting.rabi.assess_length_rabi on the I channel (the
+        # contract's decaying-sine fit; pi = the first extremum opposite to the start, pi/2 = pi / 2). fitparams is
+        # LengthRabiFitting's positional start list; the estimator takes it by name.
         if not fit:
             self.trust_result = None
             return data
@@ -238,7 +239,8 @@ class LengthRabiGeneralF0g1Experiment(TrustRule, Experiment):
             levels = (float(np.ravel(ro.Ig)[q]), float(np.ravel(ro.Ie)[q]))
         except (AttributeError, KeyError, IndexError, TypeError, ValueError):
             levels = None
-        self.trust_result = fit_length_rabi(data['xpts'], data['avgi'], fitparams=fitparams, levels=levels)
+        start = None if fitparams is None else dict(zip(("amp", "freq", "phase_deg", "decay", "offset"), fitparams))
+        self.trust_result = assess_length_rabi(data['xpts'], data['avgi'], start=start, levels=levels)
         data.update(result_scalars(self.trust_result, 'lenrabi_'))
         pi_length = self.trust_result['pi_length']
         if np.isfinite(pi_length):

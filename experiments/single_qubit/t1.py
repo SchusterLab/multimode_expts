@@ -7,11 +7,10 @@ from qick.helpers import gauss
 from slab import Experiment, AttrDict
 from tqdm import tqdm_notebook as tqdm
 
-import fitting.fitting as fitter
 from experiments.MM_base import warn_step_subcycle
 from experiments.trust import TrustRule
-from fitting.decay import fit_t1
-from fitting.quality import result_scalars
+from fitting.contract import curve, result_scalars
+from fitting.decay import assess_t1
 
 class T1Program(RAveragerProgram):
     def __init__(self, soccfg, cfg):
@@ -186,63 +185,32 @@ class T1Experiment(TrustRule, Experiment):
     def analyze(self, data=None, **kwargs):
         if data is None:
             data=self.data
-            
-        # fitting.decay.fit_t1 per channel: offset + amp exp(-t / T1), the last point left out (weird edge
-        # measurements). Stored as fitter.expfunc parameters [y-offset, amp, x-offset = 0, T1] and their 4 x 4
-        # covariance (the x-offset row is 0: fixed), as the old fitexp fit (whose free x-offset only rescaled amp).
-        # Trust (labdev ok): the rule of fit_t1 on the I channel.
-        estimates = {}
-        for ch in ('amps', 'avgi', 'avgq'):
-            r = fit_t1(data['xpts'], data[ch], drop_last=True)
-            estimates[ch] = r
-            p4, c4 = np.full(4, np.nan), np.full((4, 4), np.nan)
-            if r['_p'] is not None:
-                idx = [0, 1, 3]
-                p4[idx], p4[2] = r['_p'], 0.0
-                c4[:] = 0.0
-                c4[np.ix_(idx, idx)] = r['_cov']
-            data[f'fit_{ch}'], data[f'fit_err_{ch}'] = p4, c4
-        self.trust_result = estimates['avgi']
+        # fitting.decay.assess_t1 per channel: offset + amp exp(-t / T1), the last point left out (weird edge
+        # measurements); self.estimates[ch] keeps each result dict. Trust (labdev ok): the I channel. The data dict
+        # gets the I-channel numbers as t1_<name> (t1_T1, t1_T1_err, ...).
+        self.estimates = {ch: assess_t1(data['xpts'], data[ch], drop_last=True) for ch in ('amps', 'avgi', 'avgq')}
+        self.trust_result = self.estimates['avgi']
         data.update(result_scalars(self.trust_result, 't1_'))
         return data
 
     def display(self, data=None, fit=True, **kwargs):
         if data is None:
-            data=self.data 
-        
-        # plt.figure(figsize=(12, 8))
-        # plt.subplot(111,title="$T_1$", xlabel="Wait Time [us]", ylabel="Amplitude [ADC level]")
-        # plt.plot(data["xpts"][:-1], data["amps"][:-1],'o-')
-        # if fit:
-        #     p = data['fit_amps']
-        #     pCov = data['fit_err_amps']
-        #     captionStr = f'$T_1$ fit [us]: {p[3]:.3} $\pm$ {np.sqrt(pCov[3][3]):.3}'
-        #     plt.plot(data["xpts"][:-1], fitter.expfunc(data["xpts"][:-1], *data["fit_amps"]), label=captionStr)
-        #     plt.legend()
-        #     print(f'Fit T1 amps [us]: {data["fit_amps"][3]}')
-
+            data=self.data
+        if fit and getattr(self, 'estimates', None) is None:
+            self.analyze(data)
+        t = data["xpts"][:-1]
         plt.figure(figsize=(10,10))
-        plt.subplot(211, title="$T_1$", ylabel="I [ADC units]")
-        plt.plot(data["xpts"][:-1], data["avgi"][:-1],'o-')
-        if fit:
-            p = data['fit_avgi']
-            pCov = data['fit_err_avgi']
-            captionStr = rf'$T_1$ fit [us]: {p[3]:.3} $\pm$ {np.sqrt(pCov[3][3]):.3}'
-            plt.plot(data["xpts"][:-1], fitter.expfunc(data["xpts"][:-1], *data["fit_avgi"]), label=captionStr)
-            plt.legend()
-            print(f'Fit T1 avgi [us]: {data["fit_avgi"][3]}')
-        plt.subplot(212, xlabel="Wait Time [us]", ylabel="Q [ADC units]")
-        plt.plot(data["xpts"][:-1], data["avgq"][:-1],'o-')
-        if fit:
-            p = data['fit_avgq']
-            pCov = data['fit_err_avgq']
-            captionStr = rf'$T_1$ fit [us]: {p[3]:.3} $\pm$ {np.sqrt(pCov[3][3]):.3}'
-            plt.plot(data["xpts"][:-1], fitter.expfunc(data["xpts"][:-1], *data["fit_avgq"]), label=captionStr)
-            plt.legend()
-            print(f'Fit T1 avgq [us]: {data["fit_avgq"][3]}')
-
+        for k, (ch, label) in enumerate((('avgi', 'I'), ('avgq', 'Q'))):
+            plt.subplot(211 + k, title="$T_1$" if k == 0 else None, ylabel=f"{label} [ADC units]",
+                        xlabel="Wait Time [us]" if k == 1 else None)
+            plt.plot(t, data[ch][:-1], 'o-')
+            if fit:
+                r = self.estimates[ch]
+                plt.plot(t, curve(r, t), label=rf'$T_1$ fit [us]: {r["T1"]:.3} $\pm$ {r["T1_err"]:.3}')
+                plt.legend()
+                print(f'Fit T1 {ch} [us]: {r["T1"]}')
         plt.show()
-        
+
     def save_data(self, data=None):
         print(f'Saving {self.fname}')
         super().save_data(data=data)

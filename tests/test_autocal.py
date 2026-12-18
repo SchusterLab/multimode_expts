@@ -7,7 +7,12 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from fitting import fitting as fitter
+from fitting.decay import fit_t1
+from fitting.error_amplification import fit_error_amplification
+from fitting.models import decaysin, exp_decay, gaussian, lorentzian
+from fitting.rabi import fit_amplitude_rabi
+from fitting.ramsey import fit_ramsey
+from fitting.spectroscopy import fit_lorentzian
 from experiments.autocal import AutocalRun, AutocalStop, Outcome, Phase, Step, _checks as chk
 from experiments.autocal._core import Change
 from job_server.runtime_paths import config_archive
@@ -16,52 +21,70 @@ RNG = np.random.default_rng(0)
 
 
 # ----------------------------------------------------------------------------------------- checks
+# the checks take fitting-contract results (fitting/); autocal's limits on them (experiments/autocal/_checks.py)
 def test_lorentzian_accepts_a_clean_line_and_rejects_noise_and_edges():
     x = np.linspace(-10, 10, 400)
-    y = fitter.lorfunc(x, 0.0, 1.0, 1.5, 0.3) + 0.03 * RNG.standard_normal(x.size)
-    p, _ = fitter.fitlor(x, y)
-    assert chk.lorentzian(x, y, p)[0]
+    y = lorentzian(x, 0.0, 1.0, 1.5, 0.3) + 0.03 * RNG.standard_normal(x.size)
+    assert chk.line(fit_lorentzian(x, y, drop_ends=False), x, y)[0]
     noise = 0.03 * RNG.standard_normal(x.size)
-    assert not chk.lorentzian(x, noise, fitter.fitlor(x, noise)[0])[0]
-    y_edge = fitter.lorfunc(x, 0.0, 1.0, 9.8, 0.3) + 0.03 * RNG.standard_normal(x.size)
-    ok, info = chk.lorentzian(x, y_edge, fitter.fitlor(x, y_edge)[0])
+    assert not chk.line(fit_lorentzian(x, noise, drop_ends=False), x, noise)[0]
+    y_edge = lorentzian(x, 0.0, 1.0, 9.8, 0.3) + 0.03 * RNG.standard_normal(x.size)
+    ok, info = chk.line(fit_lorentzian(x, y_edge, drop_ends=False), x, y_edge)
     assert not ok and 'edge' in info['reason']
 
 
 def test_gaussian_product_peak():
     x = np.linspace(878.1, 878.4, 75)
-    y = fitter.gaussianfunc(x, 0.05, 0.95, 878.27, 0.02) + 0.02 * RNG.standard_normal(x.size)
-    p, _ = fitter.fitgaussian(x, y, periodic=False)
-    assert chk.gaussian(x, y, p)[0]
-    assert not chk.gaussian(x, y, [0.05, 0.1, 878.27, 0.02])[0]          # low contrast
+    y = gaussian(x, 0.05, 0.95, 878.27, 0.02) + 0.02 * RNG.standard_normal(x.size)
+    r = fit_error_amplification(x, y)
+    assert chk.gaussian(r)[0]
+    assert not chk.gaussian(dict(r, height=0.1))[0]          # low contrast
 
 
 def test_ramsey_band():
     t = np.linspace(0.01, 10, 101)
-    p = [0.4, 1.05, 0.0, 30.0, 0.5, 0.01]
-    y = fitter.decaysin(t, *p) + 0.01 * RNG.standard_normal(t.size)
-    assert chk.ramsey(t, y, p, ramsey_freq=1.0)[0]
-    ok, info = chk.ramsey(t, y, [0.4, 1.9, 0.0, 30.0, 0.5, 0.01], ramsey_freq=1.0)
+    y = decaysin(t, 0.4, 1.05, 0.0, 30.0, 0.5) + 0.01 * RNG.standard_normal(t.size)
+    assert chk.ramsey(fit_ramsey(t, y, 1.0))[0]
+    y2 = decaysin(t, 0.4, 1.9, 0.0, 30.0, 0.5) + 0.01 * RNG.standard_normal(t.size)
+    ok, info = chk.ramsey(fit_ramsey(t, y2, 1.0))
     assert not ok and 'band' in info['reason']
 
 
 def test_flat_data_fails_every_check():
     """A mock or dead readout gives flat data; a fit to it must never pass (10-19: T1 passed on zeros)."""
     x, y = np.linspace(0, 100, 50), np.zeros(50)
-    assert not chk.lorentzian(x, y, [0, 1e-9, 50, 5])[0]
-    assert not chk.gaussian(x, y, [0, 1.0, 50, 5])[0]
-    assert not chk.ramsey(x, y, [1e-9, 1.0, 0, 30, 0, 0], ramsey_freq=1.0)[0]
-    assert not chk.rabi(x, y, [1e-9, 0.01, 0, 30, 0, 0], 50)[0]
-    assert not chk.decay(x, y, [0, 1e-9, 0, 30])[0]
+    assert not chk.line(fit_lorentzian(x, y, drop_ends=False), x, y)[0]
+    assert not chk.gaussian(fit_error_amplification(x, y))[0]
+    assert not chk.ramsey(fit_ramsey(x, y, 1.0))[0]
+    assert not chk.rabi(fit_amplitude_rabi(x, y))[0]
+    assert not chk.decay(fit_t1(x, y))[0]
 
 
 def test_decay_and_jump():
     t = np.linspace(0, 2000, 100)
-    p = [0.1, 1.0, 0.0, 300.0]
-    y = fitter.expfunc(t, *p) + 0.01 * RNG.standard_normal(t.size)
-    assert chk.decay(t, y, p)[0]
+    y = exp_decay(t, 0.1, 1.0, 300.0) + 0.01 * RNG.standard_normal(t.size)
+    ok, info = chk.decay(fit_t1(t, y, drop_last=True))
+    assert ok and info['T'] == pytest.approx(300, rel=0.05)
     assert chk.jump(3561.6, 3561.5, max_abs=1)[0] and not chk.jump(3570, 3561.5, max_abs=1)[0]
     assert not chk.jump(130, 100, max_rel=0.15)[0]
+
+
+def test_failed_fit_and_edge_reasons_choose_the_recovery_rules():
+    """The reasons of the new checks still select autocal's rules (_core.EDGE / NOISE)."""
+    from experiments.autocal._core import EDGE, NOISE
+    x = np.linspace(-10, 10, 400)
+    y_edge = lorentzian(x, 0.0, 1.0, 9.8, 0.3) + 0.03 * RNG.standard_normal(x.size)
+    edge = chk.line(fit_lorentzian(x, y_edge, drop_ends=False), x, y_edge)[1]['reason']
+    t = np.linspace(0, 100, 50)
+    short = chk.decay(fit_t1(t, exp_decay(t, 0, 1, 1.0) + 0.01 * RNG.standard_normal(50)))[1]['reason']
+    tr = np.linspace(0.01, 10, 101)
+    band = chk.ramsey(fit_ramsey(tr, decaysin(tr, 0.4, 1.9, 0, 30, 0.5) + 0.01 * RNG.standard_normal(101), 1.0))[1]['reason']
+    for r in (edge, short, band):
+        assert any(e in r for e in EDGE), r
+    t2 = np.linspace(0, 10, 50)
+    noisy = chk.decay(fit_t1(t2, 0.5 * RNG.standard_normal(50)))[1]['reason']
+    assert any(e in noisy for e in NOISE + EDGE), noisy
+
 
 
 # ----------------------------------------------------------------------------------------- run loop
@@ -120,10 +143,10 @@ def test_stop_inside_a_phase_saves_the_passed_steps(tmp_path):
 def test_gaussian_rejects_a_pattern_the_fit_does_not_describe():
     """10-19 e0-f0 at a wrong gain: broad, with a second rise at the edge; product and fit agree poorly."""
     x = np.linspace(3416, 3420, 50)
-    y = fitter.gaussianfunc(x, 0.0, 0.8, 3418.9, 0.7) + np.where(x > 3419.6, 0.8, 0.0) + 0.12 * RNG.standard_normal(x.size)
-    assert not chk.gaussian(x, y, [0.0, 0.8, 3418.9, 0.7])[0]
-    xr = np.linspace(-1, 1, 50); yr = fitter.gaussianfunc(xr, 0, 1, 0, 0.1) + 0.3 * np.sin(9 * xr)   # SNR fine, shape wrong
-    ok, info = chk.gaussian(xr, yr, [0, 1, 0, 0.1], min_snr=0)
+    y = gaussian(x, 0.0, 0.8, 3418.9, 0.7) + np.where(x > 3419.6, 0.8, 0.0) + 0.12 * RNG.standard_normal(x.size)
+    assert not chk.gaussian(fit_error_amplification(x, y))[0]
+    xr = np.linspace(-1, 1, 50); yr = gaussian(xr, 0, 1, 0, 0.1) + 0.3 * np.sin(9 * xr)   # SNR fine, shape wrong
+    ok, info = chk.gaussian(fit_error_amplification(xr, yr), min_snr=0)
     assert not ok and 'R^2' in info['reason']
 
 
@@ -187,11 +210,10 @@ def test_sharp_peak_finds_the_resonance_not_the_off_resonant_plateau():
 
 def test_ramsey_frequency_error_limit():
     t = np.linspace(0.01, 80, 101)
-    p = [20.0, 0.0887, 0.0, 44.0, -10.0, 0.0]
-    y = fitter.decaysin(t, *p) + 6.0 * RNG.standard_normal(t.size)      # 10-19 EF Ramsey: start amplitude / residual ~3.4
-    cov = np.diag([1, 1e-6, 1, 1, 1, 1])
-    assert chk.ramsey(t, y, p, 0.1, cov=cov)[0]
-    ok, info = chk.ramsey(t, y, p, 0.1, cov=np.diag([1, 0.03 ** 2, 1, 1, 1, 1]))
+    y = decaysin(t, 20.0, 0.0887, 0.0, 44.0, -10.0) + 6.0 * RNG.standard_normal(t.size)   # 10-19 EF Ramsey: amplitude / residual ~3.4
+    r = fit_ramsey(t, y, 0.1)
+    assert chk.ramsey(r)[0] and r['freq_err'] < 0.015
+    ok, info = chk.ramsey(dict(r, freq_err=0.03))
     assert not ok and 'fit error' in info['reason']
 
 
@@ -511,37 +533,35 @@ def test_supervise_locate_applies_the_widened_centre_and_repeats(tmp_path):
 
 
 def _fake_ea(prod, x):
+    """An Experiment stand-in whose analyze fills the product as ErrorAmplificationExperiment does."""
     class E:
-        def analyze(self, data, state_fin, periodic):
-            from fitting import fitting as fitter
+        def analyze(self, data, state_fin, periodic, drop_spike=False):
             data['prod_avgi'] = prod / prod.max()
-            data['fit_avgi'], _ = fitter.fitgaussian(x, data['prod_avgi'], periodic=False)
+            self.estimate = fit_error_amplification(x, data['prod_avgi'], periodic=periodic, drop_spike=drop_spike)
     return E(), {'x_pts': x}
 
 
-def test_ea_product_drops_isolated_first_point_spike():
+def test_ea_fit_drops_isolated_first_point_spike():
     """Known truth: a Gaussian at 1998.09 (sigma 0.015) plus a spike at point 0 twice its height (v2 first-point bump)."""
-    from experiments.autocal._util import ea_product
-    from fitting import fitting as fitter
+    from experiments.autocal._util import ea_fit
     x = np.linspace(1997.9, 1998.29, 50)
     rng = np.random.default_rng(1)
     prod = 0.5 * np.exp(-(x - 1998.09) ** 2 / (2 * 0.015 ** 2)) + 0.03 + 0.01 * rng.standard_normal(50)
     prod[0] = 1.0
     expt, d = _fake_ea(prod.copy(), x)
-    xs, y, p, keep = ea_product(expt, d, 'e')
-    assert not keep[0] and len(xs) == 49 and y.max() == 1
-    assert abs(p[2] - 1998.09) < 0.005
+    r, keep = ea_fit(expt, d, 'e')
+    assert not keep[0] and len(r['_x']) == 49 and r['_y'].max() == 1
+    assert abs(r['center'] - 1998.09) < 0.005
     # without the guard the fit takes the spike (the defect seen on the device)
-    p0, _ = fitter.fitgaussian(x, prod / prod.max(), periodic=False)
-    assert abs(p0[2] - 1998.09) > 0.05
+    assert abs(fit_error_amplification(x, prod / prod.max())['center'] - 1998.09) > 0.05
 
 
-def test_ea_product_keeps_real_edge_peak_and_clean_scans():
-    from experiments.autocal._util import ea_product
+def test_ea_fit_keeps_real_edge_peak_and_clean_scans():
+    from experiments.autocal._util import ea_fit
     x = np.linspace(0, 1, 50)
     edge = np.exp(-(x - 0.0) ** 2 / (2 * 0.05 ** 2)) + 0.02          # real peak at the edge: several points wide
-    _, _, _, keep = ea_product(*_fake_ea(edge, x), 'e')
+    _, keep = ea_fit(*_fake_ea(edge, x), 'e')
     assert keep.all()
     mid = np.exp(-(x - 0.5) ** 2 / (2 * 0.05 ** 2)) + 0.02
-    xs, _, p, keep = ea_product(*_fake_ea(mid, x), 'e')
-    assert keep.all() and len(xs) == 50 and abs(p[2] - 0.5) < 0.01
+    r, keep = ea_fit(*_fake_ea(mid, x), 'e')
+    assert keep.all() and len(r['_x']) == 50 and abs(r['center'] - 0.5) < 0.01

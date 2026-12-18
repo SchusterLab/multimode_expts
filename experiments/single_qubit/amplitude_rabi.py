@@ -8,10 +8,9 @@ from tqdm import tqdm_notebook as tqdm
 
 from copy import deepcopy
 
-import fitting.fitting as fitter
 from experiments.trust import TrustRule
 from fitting.fit_display_classes import AmplitudeRabiFitting
-from fitting.quality import result_scalars
+from fitting.contract import curve, result_scalars
 from experiments.MM_base import MMRAveragerProgram
 
 class AmplitudeRabiProgram(MMRAveragerProgram):
@@ -352,71 +351,46 @@ class AmplitudeRabiExperiment(TrustRule, Experiment):
         return data
 
 
-    def analyze(self, data=None, fit=True, fitparams=None, **kwargs):
-        """
-        Analyze amplitude rabi data using the canonical AmplitudeRabiFitting implementation.
-
-        This method delegates to AmplitudeRabiFitting to ensure consistent analysis
-        between standalone data analysis and experiment-based workflows.
-
-        Note: When data=None, this modifies self.data in place (standard behavior).
-        """
+    def analyze(self, data=None, fit=True, start=None, **kwargs):
+        """AmplitudeRabiFitting (``fitting.rabi.assess_amplitude_rabi`` per channel; self.estimates). Trust (labdev
+        ok): the I channel; its numbers go into the data dict as rabi_<name>. start: start values {amp, freq,
+        phase_deg, decay, offset}."""
         if data is None:
             data = self.data
-
-        # Use the canonical implementation from fitting_display_classes
-        fitter_instance = AmplitudeRabiFitting(
-            data=data,
-            config=self.cfg,
-            fitparams=fitparams
-        )
-
-        # Run analysis - this modifies data in place and returns it
-        data = fitter_instance.analyze(data=data, fit=fit, fitparams=fitparams, **kwargs)
-
-        # trust (labdev ok): the rule of fitting.rabi.fit_amplitude_rabi on the I channel
-        self.trust_result = getattr(fitter_instance, 'estimates', {}).get('avgi') if fit else None
+        fitter_instance = AmplitudeRabiFitting(data=data, config=self.cfg)
+        data = fitter_instance.analyze(data=data, fit=fit, start=start, **kwargs)
+        self.estimates = getattr(fitter_instance, 'estimates', None) if fit else None
+        self.trust_result = self.estimates['avgi'] if self.estimates else None
         if self.trust_result is not None:
             data.update(result_scalars(self.trust_result, 'rabi_'))
-
         return data
 
-    def display(self, data=None, fit=True, fitparams=None, vline = None, **kwargs):
+    def display(self, data=None, fit=True, vline=None, **kwargs):
         if data is None:
             data=self.data
+        if fit and getattr(self, 'estimates', None) is None:
+            self.analyze(data)
 
+        kind = self.cfg.expt.pulse_type.lower()
+        title = (f"Amplitude Rabi (Gauss Pulse Length {self.cfg.expt.sigma_test} us)" if kind == "gauss" else
+                 f"Amplitude Rabi (Flat Top Pulse Length {self.cfg.expt.flat_length} us, Sigma {self.cfg.expt.sigma_test} us)"
+                 if kind == "flat_top" else f"Amplitude Rabi (Pulse Length {self.cfg.expt.sigma_test})")
+        g = np.asarray(data["xpts"], float)
         plt.figure(figsize=(10,10))
-        if self.cfg.expt.pulse_type.lower() == "gauss":
-            plt.subplot(211, title=f"Amplitude Rabi (Gauss Pulse Length {self.cfg.expt.sigma_test} us)", ylabel="I [ADC units]")
-        elif self.cfg.expt.pulse_type.lower() == "flat_top":
-            plt.subplot(211, title=f"Amplitude Rabi (Flat Top Pulse Length {self.cfg.expt.flat_length} us, Sigma {self.cfg.expt.sigma_test} us)", ylabel="I [ADC units]")
-        else:
-            plt.subplot(211, title=f"Amplitude Rabi (Pulse Length {self.cfg.expt.sigma_test})", ylabel="I [ADC units]")
-
-        plt.plot(data["xpts"][1:-1], data["avgi"][1:-1],'o-')
-        if fit:
-            p = data['fit_avgi']
-            plt.plot(data["xpts"][0:-1], fitter.decaysin(data["xpts"][0:-1], *p))
-            pi_gain = data['pi_gain_avgi']
-            hpi_gain = data['hpi_gain_avgi']
-            print(f'Pi gain from avgi data [dac units]: {pi_gain}')
-            print(f'\tPi/2 gain from avgi data [dac units]: {hpi_gain}')
-            plt.axvline(pi_gain, color='0.2', linestyle='--')
-            plt.axvline(hpi_gain, color='0.2', linestyle='--')
-            if not(vline==None):
+        for k, (ch, label) in enumerate((('avgi', 'I'), ('avgq', 'Q'))):
+            plt.subplot(211 + k, title=title if k == 0 else None, ylabel=f"{label} [ADC units]",
+                        xlabel="Gain [DAC units]" if k == 1 else None)
+            plt.plot(g[1:-1], data[ch][1:-1], 'o-')
+            if not fit:
+                continue
+            r = self.estimates[ch]
+            plt.plot(g[:-1], curve(r, g[:-1]))
+            print(f'Pi gain from {ch} data [dac units]: {r["pi_gain"]:.0f} +/- {r["pi_gain_err"]:.0f} ({r["reason"] or "ok"})')
+            print(f'\tPi/2 gain from {ch} data [dac units]: {r["hpi_gain"]:.0f} +/- {r["hpi_gain_err"]:.0f}')
+            plt.axvline(r["pi_gain"], color='0.2', linestyle='--')
+            plt.axvline(r["hpi_gain"], color='0.2', linestyle='--')
+            if vline is not None and k == 0:
                 plt.axvline(vline, color='0.2', linestyle='--')
-        plt.subplot(212, xlabel="Gain [DAC units]", ylabel="Q [ADC units]")
-        plt.plot(data["xpts"][1:-1], data["avgq"][1:-1],'o-')
-        if fit:
-            p = data['fit_avgq']
-            plt.plot(data["xpts"][0:-1], fitter.decaysin(data["xpts"][0:-1], *p))
-            pi_gain = data['pi_gain_avgq']
-            hpi_gain = data['hpi_gain_avgq']
-            print(f'Pi gain from avgq data [dac units]: {pi_gain}')
-            print(f'\tPi/2 gain from avgq data [dac units]: {hpi_gain}')
-            plt.axvline(pi_gain, color='0.2', linestyle='--')
-            plt.axvline(hpi_gain, color='0.2', linestyle='--')
-
         plt.show()
 
     def save_data(self, data=None):

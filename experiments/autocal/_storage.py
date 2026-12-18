@@ -33,11 +33,11 @@ swap keeps the pi length fixed and calibrates gain and frequency.
 """
 import numpy as np
 
-from fitting import fitting as fitter
-from fitting.fit_display_classes import LengthRabiFitting
+from fitting.rabi import fit_length_rabi
+from fitting.spectroscopy import fit_lorentzian
 from experiments.autocal import _checks as chk
 from experiments.autocal._core import Outcome, Phase, Step, default_pre
-from experiments.autocal._util import (ds_item, ea_product, ea_rows_panel, fit_line, plot_fit, plot_image, prep_photon,
+from experiments.autocal._util import (ds_item, ea_fit, ea_rows_panel, plot_fit, plot_image, prep_photon,
                                        pulses)
 
 AVOID_YOKO = False
@@ -94,15 +94,13 @@ def _rabi_eval(row):
     h_pi = pi / 2 of the dataset row; the gain stays."""
     def _eval(station, expt, kw):
         d = expt.data
-        an = LengthRabiFitting(d, config=expt.cfg); an.analyze(fitparams=[None, None, 0, None, None, None])
-        p = an.results.get('fit_avgi')
-        t = float(an._calculate_pi_lengths(list(p))[0]) if p is not None else float('nan')
-        ok, info = chk.swap_rabi(d['xpts'], d['avgi'], p, t)
+        r = fit_length_rabi(d['xpts'], d['avgi'], start=dict(phase_deg=0))
+        t = float(r['pi_length'])
+        ok, info = chk.swap_rabi(r, d['avgi'])
         info['gain'] = int(station.ds_storage.get_gain(row))
-        pp = list(p) + ([d['xpts'][0]] if p is not None and len(p) == 5 else []) if p is not None else None
         return Outcome(ok=ok, info=info,
                        changes=[ds_item(station, row, 'pi', t), ds_item(station, row, 'h_pi', t / 2)] if ok else [],
-                       plot=plot_fit(d['xpts'], d['avgi'], fitter.decaysin, pp, vline=t, xlabel=f'{row} swap length (us)'))
+                       plot=plot_fit(d['xpts'], d['avgi'], r, vline=t, xlabel=f'{row} swap length (us)'))
     return _eval
 
 
@@ -260,17 +258,18 @@ def sharp_peak(y, lo=3, hi=9):
 def _spec_eval(row, ctx=None):
     def _eval(station, expt, kw):
         d = expt.data
-        x, y = np.asarray(d['xpts'], float), np.asarray(d['avgi'], float); p = fit_line(x, y)
+        x, y = np.asarray(d['xpts'], float), np.asarray(d['avgi'], float); r = fit_lorentzian(x, y, drop_ends=False)
+        f0 = r['f0']
         # the sideband is |f_Sx - f_M1|: after a cooldown f_M1 alone moves it by MHz (10-19: M1 +4.3, M1-S4 -4.06 MHz)
         old = station.ds_storage.get_freq(row)
-        ok, info = chk.both(chk.lorentzian(x, y, p), chk.jump(p[2], old, max_abs=6.0))
-        info['weak_line'] = float(p[2]); info['swap_minus_weak'] = float(old - p[2])
+        ok, info = chk.both(chk.line(r, x, y), chk.jump(f0, old, max_abs=6.0))
+        info['weak_line'] = float(f0); info['swap_minus_weak'] = float(old - f0)
         if ok and ctx is not None:
-            ctx['weak'] = float(p[2])                        # the chevron window centre (see the module docstring)
-        keep = abs(old - p[2]) < SPEC_KEEP
+            ctx['weak'] = float(f0)                          # the chevron window centre (see the module docstring)
+        keep = abs(old - f0) < SPEC_KEEP
         info['rule'] = 'swap frequency kept (weak line within SPEC_KEEP)' if keep else 'swap frequency moved to the weak line'
-        return Outcome(ok=ok, info=info, changes=[] if keep else [ds_item(station, row, 'freq', p[2])],
-                       plot=plot_fit(x, y, fitter.lorfunc, p, vline=p[2], xlabel=f'{row} sideband frequency (MHz)'))
+        return Outcome(ok=ok, info=info, changes=[] if keep else [ds_item(station, row, 'freq', f0)],
+                       plot=plot_fit(x, y, r, vline=f0, xlabel=f'{row} sideband frequency (MHz)'))
     return _eval
 
 
@@ -305,11 +304,12 @@ def _ea_eval(row, param, hist, fine, baseline=False):
     scan (12-14 M1-S7 c7e3c: a plateau over half the window passed with R^2 0.87 and wrote a wrong gain)."""
     def _eval(station, expt, kw):
         d = expt.data
-        x, prod, p, keep = ea_product(expt, d, 'e')
+        r, keep = ea_fit(expt, d, 'e')
+        x, prod = r['_x'], r['_y']
         # R^2 floor 0.6 (ladder 0.9): the product of 7 rows at 50 reps has a noisy baseline (10-19: a clean fine peak,
         # symmetry centre 1.3 kHz from the fit, R^2 0.81); the frequency scans also need the symmetry centre to agree
-        ok, info = chk.gaussian(x, prod, p, min_r2=0.6)
-        val = float(p[2]); info['how'] = 'product'; recentre = bool(info.get('edge_only'))
+        ok, info = chk.gaussian(r, min_r2=0.6)
+        val = float(r['center']); info['how'] = 'product'; recentre = bool(info.get('edge_only'))
         if param == 'frequency':
             xs = sym_center(x, np.asarray(d['avgi'], float)[:, keep]); info['symmetry'] = xs; step = float(kw['step'])
             base_ok, info['product_median'] = chk.ea_baseline(prod)
@@ -352,7 +352,7 @@ def _ea_eval(row, param, hist, fine, baseline=False):
                        changes=[ds_item(station, row, 'freq' if param == 'frequency' else 'gain', new,
                                         cast=float if param == 'frequency' else int)],
                        plot=[ea_rows_panel(d, xlabel=f'{row} {param}', vline=val),
-                             plot_fit(x, prod, fitter.gaussianfunc, p, vline=val, xlabel=f'{row} {param}', ylabel='product (normalised)')])
+                             plot_fit(x, prod, r, vline=val, xlabel=f'{row} {param}', ylabel='product (normalised)')])
     return _eval
 
 
@@ -373,7 +373,7 @@ def _wide_eval(row):
             val, info['how'], ch = station.ds_storage.get_freq(row), 'no clear peak: stored value kept', []
         return Outcome(ok=True, info=info, changes=ch,
                        plot=[ea_rows_panel(d, xlabel=f'{row} frequency', vline=val),
-                             plot_fit(x, prod, None, None, vline=val, xlabel=f'{row} frequency', ylabel='product (normalised)')])
+                             plot_fit(x, prod, None, vline=val, xlabel=f'{row} frequency', ylabel='product (normalised)')])
     return _eval
 
 

@@ -1,0 +1,32 @@
+diff runs.json:c8pvf AmplitudeRabi ok=True: snr 13.564->13.5444
+diff runs.json:cbk6d AmplitudeRabi ok=True: snr 16.3595->16.3803
+diff runs.json:cyww8 Ramsey ok=True: decay 3.58173e+07->2.93573e+07
+diff runs.json:cw7w7 CavityDisplacementRamsey ok=True: decay 6.00122e+07->4.09747e+07
+diff runs.json:cvq4v CavityDisplacementRamsey ok=True: decay 4.31234e+07->3.52181e+07
+diff runs.json:cc9dh CavityDisplacementRamsey ok=True: decay 8.86122e+07->7.601e+07
+diff runs.json:c93zn CavityDisplacementRamsey ok=True: decay 8.62016e+07->4.78463e+07
+diff runs.json:c5aat CavityDisplacementRamsey ok=True: decay 5.15504e+07->4.85135e+07
+diff runs.json:crgg9 CavityDisplacementRamsey ok=True: decay 3.86047e+06->4.90971e+06
+diff runs.json:c35gp CavityDisplacementRamsey ok=True: decay 2.19424e+06->3.65829e+06
+diff runs.json:c42e8 CavityDisplacementRamsey ok=True: decay 9.57339e+06->8.28578e+06
+diff runs.json:ccy4h ResonatorSpectroscopy ok=True: f0_err 0.0329127->0.0405654
+diff runs.json:c2g2g CavityDisplacementRamsey ok=True: decay 5.68993e+06->9.23377e+06
+diff autocal_runs.json:c6azd.2 Ramsey ok=True: decay 5.68635e+07->3.07295e+07
+diff autocal_runs.json:c6azd.13 LengthRabiGeneralF0g1 ok=True: freq_err 0.00480736->0.0047334; snr 12.3241->12.3109; depth 0.893004->0.892046
+diff autocal_runs.json:cbj9d LengthRabiGeneralF0g1 ok=False: freq_err 0.0067091->0.00659517; snr 5.70281->5.67304; depth 0.345963->0.344158
+diff autocal_runs.json:c3tf8.8 LengthRabiGeneralF0g1 ok=True: freq_err 0.0605042->0.0600986; snr 10.7906->11.6921; depth 0.92992->1.00761
+diff autocal_runs.json:c8bht LengthRabiGeneralF0g1 ok=False: freq_err 0.00400567->0.00396188
+diff autocal_runs.json:cr9wd LengthRabiGeneralF0g1 ok=False: freq_err 0.00470649->0.0046627; snr 7.87754->7.82194; depth 0.482587->0.47918
+diff autocal_runs.json:ckt6s LengthRabiGeneralF0g1 ok=True: freq_err 0.0093848->0.00925993
+diff autocal_runs.json:ccc63 LengthRabiGeneralF0g1 ok=True: freq_err 0.00408457->0.00404638; snr 10.2845->10.1075; depth 0.882511->0.867323
+diff autocal_runs.json:cc75h LengthRabiGeneralF0g1 ok=False: freq_err 0.00936713->0.00925922; snr 4.10721->4.0899; depth 0.540011->0.537736
+diff autocal_runs.json:c554t LengthRabiGeneralF0g1 ok=True: freq_err 0.00846157->0.00830465; snr 18.9243->17.151; depth 0.964564->0.874177
+diff autocal_runs.json:c4894.4 LengthRabiGeneralF0g1 ok=True: freq_err 0.0097001->0.00959661
+flips: 0 of 72
+  max rel diff ('AmplitudeRabi', 'snr'): 0.0014
+  max rel diff ('CavityDisplacementRamsey', 'decay'): 0.67
+  max rel diff ('LengthRabiGeneralF0g1', 'depth'): 0.094
+  max rel diff ('LengthRabiGeneralF0g1', 'freq_err'): 0.019
+  max rel diff ('LengthRabiGeneralF0g1', 'snr'): 0.094
+  max rel diff ('Ramsey', 'decay'): 0.46
+  max rel diff ('ResonatorSpectroscopy', 'f0_err'): 0.23

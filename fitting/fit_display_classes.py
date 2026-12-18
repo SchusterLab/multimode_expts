@@ -8,16 +8,12 @@ import lmfit
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy.fft import rfft, rfftfreq
-from scipy.optimize import least_squares
 
 import fitting.fitting as fitter
-from fitting.decaysin_analysis import (
-    fit_decaysin_with_envelope_selection,
-    plot_envelope_overlay,
-)
-from fitting.fit_utils import guess_sinusoidal_params, guess_decaysin_params
-from fitting.rabi import fit_amplitude_rabi
-from fitting.ramsey import fit_ramsey
+from fitting.decaysin_analysis import plot_envelope_overlay
+from fitting.oscillation import positional
+from fitting.rabi import assess_amplitude_rabi
+from fitting.ramsey import assess_ramsey
 
 # Note: experiments.MM_base is imported function-locally in bin_ss_data and
 # filter_shots_per_point — a top-level import would be circular because
@@ -507,67 +503,43 @@ class RamseyFitting(GeneralFitting):
         self.fitparams = fitparams
         self.results = {}
 
-    def analyze(self, data=None, fit=True, fitparams=None,
-                use_x0=False, gauss_ssr_margin=0.05, estimator_kw=None, **kwargs):
-        '''
-        Fits both exp- and Gaussian-envelope decaying sinusoids and picks
-        the lower-SSR model with a ``gauss_ssr_margin`` safety threshold.
-        Default ``use_x0=False`` pins the dephasing envelope at t=0 to
-        avoid the grow-then-decay artifact at short T2.
-
-        Parameter ordering: yscale, freq, phase_deg, decay, y0, x0.
-        '''
+    def analyze(self, data=None, fit=True, start=None, gauss_ssr_margin=0.05, limits=None, **kwargs):
+        """One fit per channel and its trust rule: ``fitting.ramsey.assess_ramsey`` (exponential and Gaussian
+        envelopes, the winner by residual; envelope pinned at t = 0). ``self.estimates[ch]`` keeps each result dict.
+        start: start values {amp, freq, phase_deg, decay, offset}; limits: check limits of ``check_ramsey`` (they do
+        not change the fit). The data dict also gets the old positional layout (``fit_<ch>`` = [amp, freq,
+        phase_deg, decay, offset, x0], ``fit_err_<ch>`` its diagonal covariance) for the M1 and qsim readers that
+        still index it (``fitting.oscillation.positional``)."""
         if data is None:
             data = self.data
         try:
             if self.cfg.expt.echoes[0]:
                 print('Echoes in the data')
-                print(data['xpts'][:5])
                 data['xpts'] *= (1 + self.cfg.expt['echoes'][1])
-                print(data['xpts'][:5])
             else:
                 print('No echoes in the data')
         except (KeyError, AttributeError):      # AttrDict raises AttributeError for a missing key
             print('No echoes in the data')
 
-        start_idx = None
-        end_idx = None
         if 'avgi' not in data.keys():
             Ilist, Qlist = self.post_select_raverager_data(data)
-            data['avgi'] = Ilist[start_idx:end_idx]
-            data['avgq'] = Qlist[start_idx:end_idx]
-        xpts = data['xpts'][start_idx:end_idx]
+            data['avgi'] = Ilist
+            data['avgq'] = Qlist
+        xpts = data['xpts']
 
         if not fit:
             return data
 
-        # one fit per channel and its trust rule: fitting.ramsey.fit_ramsey (exp and Gaussian envelopes, the
-        # winner by SSR); self.estimates[ch] keeps its result dict. estimator_kw: trust-rule options of fit_ramsey
-        # (snr_noise, min_snr, band, ...); they do not change the fit.
         self.estimates = {}
         for ch in ('avgi', 'avgq'):
-            r = fit_ramsey(xpts, data[ch], self.cfg.expt.ramsey_freq, fitparams=fitparams, use_x0=use_x0,
-                           gauss_ssr_margin=gauss_ssr_margin, **(estimator_kw or {}))
+            r = assess_ramsey(xpts, data[ch], self.cfg.expt.ramsey_freq, start=start,
+                              gauss_ssr_margin=gauss_ssr_margin, **(limits or {}))
             self.estimates[ch] = r
-            f = r['_fit']
-            if f is None:       # no fit at all (bad input): NaN parameters, no crash
-                f = dict(p=np.full(6, np.nan), cov=np.full((6, 6), np.nan), p_exp=np.full(6, np.nan),
-                         p_gauss=np.full(6, np.nan), cov_exp=np.full((6, 6), np.nan),
-                         cov_gauss=np.full((6, 6), np.nan), ssr_exp=np.inf, ssr_gauss=np.inf, envelope='exp')
-            data[f'fit_{ch}']           = f['p']
-            data[f'fit_err_{ch}']       = f['cov']
-            data[f'fit_{ch}_exp']       = f['p_exp']
-            data[f'fit_{ch}_gauss']     = f['p_gauss']
-            data[f'fit_err_{ch}_exp']   = f['cov_exp']
-            data[f'fit_err_{ch}_gauss'] = f['cov_gauss']
-            data[f'fit_ssr_{ch}_exp']   = f['ssr_exp']
-            data[f'fit_ssr_{ch}_gauss'] = f['ssr_gauss']
-            data[f'fit_envelope_{ch}']  = f['envelope']
-            p = f['p']
-            if isinstance(p, (list, np.ndarray)):
-                data[f'f_adjust_ramsey_{ch}'] = sorted(
-                    (self.cfg.expt.ramsey_freq - p[1],
-                     self.cfg.expt.ramsey_freq + p[1]), key=abs)
+            data[f'fit_{ch}'], data[f'fit_err_{ch}'] = positional(r)
+            data[f'fit_ssr_{ch}_exp'] = r['ssr_exp']
+            data[f'fit_ssr_{ch}_gauss'] = r['ssr_gauss']
+            data[f'fit_envelope_{ch}'] = r['envelope'] or 'exp'
+            data[f'f_adjust_ramsey_{ch}'] = [r['f_adjust'], r['f_adjust_other']]
 
         data['fit_envelope'] = data['fit_envelope_avgi']
         data['fit_gauss_ssr_margin'] = float(gauss_ssr_margin)
@@ -683,70 +655,29 @@ class AmplitudeRabiFitting(GeneralFitting):
         self.fitparams = fitparams
         self.results = {}
 
-    def analyze(self, data=None, fit=True, fitparams=None, **kwargs):
-        """
-            Analyze the provided data by fitting decaying sine functions and extracting gain parameters.
-
-            Parameters
-            ----------
-            data : dict, optional
-                The data dictionary containing keys 'xpts', 'avgi', 'avgq', and 'amps'. If None, uses self.data.
-            fit : bool, default True
-                Whether to perform fitting on the data.
-            fitparams : list or None, optional
-                List of initial guess parameters for the fit. Should be of the form:
-                [amplitude, frequency, phase, decay_time, offset, decay_offset]
-                If None, uses default values.
-            **kwargs
-                Additional keyword arguments (currently unused).
-
-            Returns
-            -------
-            data : dict
-                The input data dictionary, updated with fit results and gain parameters.
-
-            Notes
-            -----
-            - Fits decaying sine functions to 'avgi', 'avgq', and 'amps' with `fitting.rabi.fit_amplitude_rabi`
-              (fitter.fitdecaysin, plus the trust rule; the result dict of each channel is in self.estimates).
-            - Stores fit parameters and their covariance in the data dictionary.
-            - Calculates and stores π and π/2 gain values for 'avgi' and 'avgq' using the fit results.
-            - Updates `self.results` with all fit and gain results if fitting is performed.
-            """
-
+    def analyze(self, data=None, fit=True, start=None, **kwargs):
+        """One fit per channel ('avgi', 'avgq', 'amps'; last point left out), the pi and pi/2 gains and the trust
+        rule of each: ``fitting.rabi.assess_amplitude_rabi``; ``self.estimates[ch]`` keeps each result dict. start:
+        start values {amp, freq, phase_deg, decay, offset} (default: the estimator's). The data dict also gets
+        ``pi_gain_<ch>`` / ``hpi_gain_<ch>`` (int DAC units, 0 when the fit failed) and the old positional layout
+        (``fit_<ch>``, ``fit_err_<ch>``, ``fitting.oscillation.positional``) for the autocal ladder and qsim readers
+        that still index it."""
         if data is None:
             data = self.data
 
         if fit:
-            if fitparams is None:
-                freq, amp, offset = guess_sinusoidal_params(data['xpts'], data['avgi'])
-                # [amplitude, frequency, phase, decay_time, offset, decay_offset]
-                fitparams = [amp, freq, np.pi, 100000, offset, None]
-            # one fit per channel (last point left out), the pi / pi-2 gains and the trust rule of each:
-            # fitting.rabi.fit_amplitude_rabi; self.estimates[ch] keeps its result dict
-            self.estimates = {ch: fit_amplitude_rabi(data['xpts'], data[ch], fitparams=list(fitparams))
+            self.estimates = {ch: assess_amplitude_rabi(data['xpts'], data[ch], start=start)
                               for ch in ('avgi', 'avgq', 'amps')}
             for ch, r in self.estimates.items():
-                p, cov = r['_p'], r['_cov']
-                data[f'fit_{ch}'] = np.full(6, np.nan) if p is None else p
-                data[f'fit_err_{ch}'] = np.full((6, 6), np.nan) if cov is None else cov
+                data[f'fit_{ch}'], data[f'fit_err_{ch}'] = positional(r)
                 if ch != 'amps':
                     pi, hpi = r['pi_gain'], r['hpi_gain']
                     data[f'pi_gain_{ch}'] = int(pi) if np.isfinite(pi) else 0
                     data[f'hpi_gain_{ch}'] = int(hpi) if np.isfinite(hpi) else 0
 
-            self.results = {
-                'fit_avgi': data['fit_avgi'],
-                'fit_avgq': data['fit_avgq'],
-                'fit_amps': data['fit_amps'],
-                'fit_err_avgi': data['fit_err_avgi'],
-                'fit_err_avgq': data['fit_err_avgq'],
-                'fit_err_amps': data['fit_err_amps'],
-                'pi_gain_avgi': data['pi_gain_avgi'],
-                'hpi_gain_avgi': data['hpi_gain_avgi'],
-                'pi_gain_avgq': data['pi_gain_avgq'],
-                'hpi_gain_avgq': data['hpi_gain_avgq'],
-            }
+            self.results = {k: data[k] for k in ('fit_avgi', 'fit_avgq', 'fit_amps', 'fit_err_avgi', 'fit_err_avgq',
+                                                 'fit_err_amps', 'pi_gain_avgi', 'hpi_gain_avgi', 'pi_gain_avgq',
+                                                 'hpi_gain_avgq')}
         return data
 
     def display(self, data=None, fit=True, fitparams=None, vline=None, save_fig = False, title_str = 'AmpRabi', **kwargs):
