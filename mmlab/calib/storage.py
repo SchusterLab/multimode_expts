@@ -213,7 +213,8 @@ def spec_node(dev, stor, center=None, span=12.0, npts=151, gain=SPEC_GAIN, lengt
     """The weak line (old storage.<row>.spec, cell 110: steps of 0.08 MHz around the swap frequency, gain 1000 DAC,
     5 us, relax 500 us), over +- max_jump (12 MHz in 151 points; the old step had 400 points, 32 MHz). A line farther
     away is refused anyway, and a wider window lets the fit take another feature: bf5 0.40 mA M1-S6 12-18 (cn3w2), the
-    32 MHz window held the gain-dependent feature 14 MHz below the swap (finding 15) and the fit took it. Writes swap.line_freq and swap.line_gain (the shift-model point of findings 14 and 15),
+    32 MHz window held the gain-dependent feature 14 MHz below the swap (finding 15) and the fit took it.
+    Writes swap.line_freq and swap.line_gain (the shift-model point of findings 14 and 15),
     and swap.freq only when the line is `keep` (1 MHz) or more from it (theory.storage_seeds.swap_seed_from_spec: the
     drive shifts the swap from the weak line by up to 0.4 MHz, so a close line is no better than the stored value).
     A line more than 6 MHz from the stored swap is CHANGE_TOO_LARGE (the seed node handles cold starts)."""
@@ -319,7 +320,15 @@ def ea_node(dev, stor, parameter="frequency", center=None, width=0.3, n=75, n_ma
 
     def recentre(r):
         v = r.get("value", np.nan)
-        return {"center": float(v)} if r.get("recentre") and np.isfinite(v) else None
+        v = float(v) if v is not None else np.nan
+        if r.get("recentre") and np.isfinite(v):
+            return {"center": v}
+        if parameter == "gain" and Verdict.of(r).reason == Reason.EDGE and np.isfinite(v):
+            # the product peak sits at an end of the gain window but the estimator did not move it (12-18, bf5 M1-S7
+            # cmvw5: centre at the low end, snr 5): the window moves so that end is its centre, as the old phase's
+            # "window moved" (the swap gain may lie outside the window)
+            return {"center": x.start if v - x.start < x.stop - v else x.stop}
+        return None
     return Measure(replace(scan, fit=fit), check=check, propose=lambda r: {key: float(r["value"])}, recentre=recentre)
 
 
@@ -338,9 +347,9 @@ def mode_nodes(stor) -> list:
     r_ = row(stor)
     grp = dict(group=r_, skippable=True)
 
-    def mk(name, fn, reads, writes, span=None, reps="reps", restart_at=None, **params):
+    def mk(name, fn, reads, writes, span=None, reps="reps", restart_at=None, extra_rules=(), **params):
         return node(reads=_u(reads), writes=list(writes), name=f"{r_}.{name}", span=span, reps=reps,
-                    restart_at=restart_at, **grp)(fn).with_(stor=int(stor), **params)
+                    restart_at=restart_at, extra_rules=extra_rules, **grp)(fn).with_(stor=int(stor), **params)
     sw_w = [f"{r_}:swap.freq", f"{r_}:swap.pi", f"{r_}:swap.hpi"]
     nodes = [
         mk("seed", seed_freq, _seed_reads(stor), [f"{r_}:swap.freq"], reps=None),
@@ -356,8 +365,9 @@ def mode_nodes(stor) -> list:
     for name, par, width, (n_max, n_step), fine, base, conv in EA_STEPS:
         nodes.append(mk(name, ea_node, READOUT + M1_PHOTON + swap_keys(stor),
                         [f"{r_}:swap.freq" if par == "frequency" else f"{r_}:swap.gain"], span="width",
-                        restart_at=f"{r_}.ea_freq_fine" if conv else None, parameter=par, width=width, n_max=n_max,
-                        n_step=n_step, fine=fine, baseline=base, converge=conv))
+                        restart_at=f"{r_}.ea_freq_fine" if conv else None,
+                        extra_rules=("widen_noise",) if name == "ea_gain" else (), parameter=par, width=width,
+                        n_max=n_max, n_step=n_step, fine=fine, baseline=base, converge=conv))
     return nodes
 
 

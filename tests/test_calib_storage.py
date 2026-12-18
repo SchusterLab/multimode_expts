@@ -150,3 +150,25 @@ def test_spec_window_is_the_jump_limit():
     assert x[1] - x[0] == pytest.approx(0.08)
     assert m.check(dict(ok=True, f0=f - 5.9)).ok
     assert m.check(dict(ok=True, f0=f - 14.4)).reason == N.Reason.CHANGE_TOO_LARGE
+
+
+def test_ea_gain_moves_its_window_on_an_edge_the_estimator_did_not_move():
+    """bf5 0.40 mA M1-S7 12-18 (cmvw5): the gain product peak at the low end of the window (EDGE, no recentre from
+    check_swap_ea). The node moves the window so that end is its centre (the old phase's "window moved"); a frequency
+    scan keeps the estimator's rule; the estimator's own recentre still wins. ea_gain also widens after noise."""
+    dev = bf5_device()
+    g = calib.graphs(stors=(7,))["storage"]
+    nd = g["M1-S7.ea_gain"]
+    m = nd(N.view(dev, nd))
+    x = m.scan.coords[0].values
+    lo, hi = float(x.min()), float(x.max())
+    edge = dict(ok=False, reason="center at the edge", reason_code="edge", recentre=False)
+    assert m.recentre(dict(edge, value=lo + 0.01 * (hi - lo))) == {"center": pytest.approx(lo)}
+    assert m.recentre(dict(edge, value=hi - 0.01 * (hi - lo))) == {"center": pytest.approx(hi)}
+    assert m.recentre(dict(edge, value=0.3, recentre=True)) == {"center": 0.3}
+    assert m.recentre(dict(ok=False, reason="low signal-to-noise", reason_code="noise", value=lo)) is None
+    f = g["M1-S7.ea_freq_coarse"]
+    mf = f(N.view(dev, f))
+    xf = mf.scan.coords[0].values
+    assert mf.recentre(dict(edge, value=float(xf.min()))) is None
+    assert nd.extra_rules == ("widen_noise",) and g["M1-S7.ea_gain_fine"].extra_rules == ()

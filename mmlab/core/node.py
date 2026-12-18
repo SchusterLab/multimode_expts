@@ -192,6 +192,7 @@ class Node:
     reps: str | None = "reps"       # the parameter that more_reps scales
     restart_at: str | None = None   # NOT_CONVERGED: restart the run at this node
     params: Mapping = field(default_factory=dict)
+    extra_rules: tuple[str, ...] = ()   # opt-in recovery rules (Rule.opt_in) this node also uses
 
     def __call__(self, dev: Device, **params):
         return self.fn(dev, **{**self.params, **params})
@@ -224,12 +225,12 @@ class Node:
 
 def node(reads: Iterable[str] = (), writes: Iterable[str] = (), *, name: str | None = None, group: str = "",
          skippable: bool = False, span: str | None = None, reps: str | None = "reps",
-         restart_at: str | None = None) -> Callable[[Callable], Node]:
+         restart_at: str | None = None, extra_rules: Iterable[str] = ()) -> Callable[[Callable], Node]:
     """Decorator: a node from a function `(dev, **params) -> Measure | dict` (a dict: a seed's proposal)."""
     def wrap(fn: Callable) -> Node:
         n = name or fn.__name__
         return Node(n, fn, _check_patterns(n, reads), _check_patterns(n, writes), group, skippable, span, reps,
-                    restart_at, MappingProxyType({}))
+                    restart_at, MappingProxyType({}), tuple(extra_rules))
     return wrap
 
 
@@ -407,6 +408,7 @@ class Rule:
     action: str                     # recentre | widen | narrow | more_reps | retry | restart
     factor: float = 3.0
     repeat: bool = False            # after a pass, run the node again at its normal parameters (the new values)
+    opt_in: bool = False            # only for nodes that name this rule in extra_rules
 
 
 RULES: tuple[Rule, ...] = (
@@ -415,6 +417,8 @@ RULES: tuple[Rule, ...] = (
     Rule("lengthen", frozenset({Reason.SCAN_TOO_SHORT}), 2, "widen", 3.0),     # no repeat: the decay sets the length
     Rule("narrow", frozenset({Reason.UNRESOLVED}), 1, "narrow", 3.0),
     Rule("more_reps", frozenset({Reason.NOISE, Reason.NO_FIT}), 1, "more_reps", 3.0),
+    # opt-in (the storage EA gain scan, 12-18): still noise with more reps -> a wider window (the peak may be outside)
+    Rule("widen_noise", frozenset({Reason.NOISE}), 1, "widen", 3.0, opt_in=True),
     Rule("retry", frozenset({Reason.JOB_ERROR}), 1, "retry"),
     Rule("restart", frozenset({Reason.NOT_CONVERGED}), 1, "restart"),
 )
@@ -427,6 +431,8 @@ def choose(reason: Reason | None, tries: Mapping[str, int], nd: Node, measure: M
     and narrow a `span` parameter, more_reps a `reps` parameter, restart a `restart_at` node)."""
     for r in rules:
         if reason not in r.reasons or tries.get(r.name, 0) >= r.tries:
+            continue
+        if r.opt_in and r.name not in nd.extra_rules:
             continue
         if r.action == "recentre" and (measure is None or measure.recentre is None):
             continue

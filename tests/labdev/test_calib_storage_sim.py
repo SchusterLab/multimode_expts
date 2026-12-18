@@ -129,3 +129,23 @@ def test_a_working_gain_moves_the_swap_by_the_shift_model():
     s = ctx.v["M1-S4"]
     assert s["swap.gain"] == pytest.approx(g1, rel=0.1)
     assert s["swap.freq"] == pytest.approx(ONE.swap_freq(4, s["swap.gain"]), abs=0.004)
+
+
+def test_ea_gain_finds_a_swap_gain_outside_its_window():
+    """The stored gain 15 % low: the window (+- 15 % of it) ends at 0.98 of the full-swap gain. The EA gain node gets
+    an edge, moves its window (recentre) and writes the model's full-swap gain at the stored pi. Here the estimator's
+    own rule (check_swap_ea: the window end of a gain scan) moves the window; the node's fallback for an edge the
+    estimator does not move (bf5 M1-S7 cmvw5) is pinned in tests/test_calib_storage.py. (At 20 % low the scan passes
+    on a false product peak at 0.78 of the full-swap gain: finding 1, the EA gain scan is ambiguous without a
+    chevron and length Rabi first.)"""
+    v = ONE.ideal_storage_values(pi_frac=4)
+    g0 = v["M1-S4"]["swap.gain"]
+    v["M1-S4"]["swap.gain"] = 0.85 * g0
+    ctx = Ctx(v)
+    r = go(ctx, ONE, (4,), only="M1-S4.ea_gain")
+    assert r["ok"], r.get("error")
+    nd = next(n for n in r["nodes"] if n["node"] == "M1-S4.ea_gain")
+    rules = [a["rule"] for a in nd["attempts"]]
+    assert nd["status"] == "ok" and any(str(x).startswith("recentre") for x in rules), rules
+    s = ctx.v["M1-S4"]
+    assert full_swap(ONE, 4, s["swap.gain"], s["swap.pi"]) == pytest.approx(1.0, abs=0.03)

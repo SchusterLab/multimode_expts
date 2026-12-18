@@ -24,7 +24,7 @@ labdev submit bf5 mmlab.calib:run phase=qubit rerun=q:qubit.pi_ef_gain          
 
 | Part | What it does |
 |---|---|
-| `@node(reads, writes, span=, reps=, group=, skippable=, restart_at=)` | Native keys `target:key`; `*` matches any run of characters. A plain key must be in the schema (`mmlab/core/keys.py`). `span` names the parameter that the widen rules scale; `reps` the one that more_reps scales. |
+| `@node(reads, writes, span=, reps=, group=, skippable=, restart_at=, extra_rules=)` | Native keys `target:key`; `*` matches any run of characters. A plain key must be in the schema (`mmlab/core/keys.py`). `span` names the parameter that the widen rules scale; `reps` the one that more_reps scales. |
 | `Measure(scan, check, propose, recentre)` | What a node returns. A seed returns its proposal dict instead (reads and writes, no scan). |
 | The view | The node gets a `Device` whose values refuse every key outside `reads` (`UndeclaredRead`), also inside the check and the proposal. A proposal outside `writes` is refused (`UndeclaredWrite`); a value that fails the schema is refused. |
 | `audit(node, dev)` | Builds the node through its view and compares the keys it read, and the keys its pulses record (`Pulse.reads`, `Readout.reads`), with `reads`. A declared key that nothing reads is a stale declaration. `tests/test_calib_nodes.py` audits every node on the bf5 configuration. |
@@ -46,6 +46,7 @@ The old autocal chose its recovery by matching phrases of the check messages (`e
 | lengthen | SCAN_TOO_SHORT | 2 | `span` x3, then x9 (no repeat: the decay sets the length) |
 | narrow | UNRESOLVED | 1 | `span` / 3 |
 | more_reps | NOISE, NO_FIT | 1 | `reps` x3 |
+| widen_noise (opt-in: `extra_rules`) | NOISE | 1 | `span` x3 (after more_reps; only the storage `ea_gain` node, 12-18) |
 | retry | JOB_ERROR | 1 | the same again |
 | restart | NOT_CONVERGED | 1 | write the step's newest values, then restart the run at `restart_at` (one extra round per restart node in a run; a later skip of the group puts these values back too) |
 
@@ -249,9 +250,9 @@ labdev submit bf5 mmlab.calib:run phase=acceptance stors=4,5,6,7 walk_n=3
 | `M1-S<k>.chevron` | 11 rows over 6 on-resonance rates around swap.freq (finding 16), 50 lengths to 1.5 periods from the stored pi, 200 reps; STORAGE_FIT + AUTOCAL_STORAGE on P(e) | `swap.freq` = f0, `swap.pi` = 1/(2 rabi), `swap.hpi` | recentre on f0 of a good rate fit (finding 4, once); widen `scale`; narrow when rows are too coarse |
 | `M1-S<k>.lenrabi` | 60 points over 3 pi of the chevron pi (finding 12), 300 reps; SWAP_AUTOCAL | `swap.pi`, `swap.hpi` | widen `span_pi` |
 | `M1-S<k>.ea_freq_coarse` | 0.3 MHz, 75 points, N = 0..12 step 2, 50 reps; mirror fallback needs mirror quality >= 0.75 (finding 17) | `swap.freq` | recentre (sharp peak, edge) |
-| `M1-S<k>.ea_gain` | gain +-15 %, N = 0..6; product baseline < 0.5 | `swap.gain` | recentre (window end) |
+| `M1-S<k>.ea_gain` | gain +-15 %, N = 0..6; product baseline < 0.5 | `swap.gain` | recentre (window end; an EDGE the estimator does not move: the window end it hit becomes the centre, 12-18); noise: more_reps, then widen_noise |
 | `M1-S<k>.ea_freq_fine` | 0.1 MHz; product fit and mirror centre agree | `swap.freq` | |
-| `M1-S<k>.ea_gain_fine` | gain +-5 %, N = 0..12 step 2 (24 pulses); change < 1 % else NOT_CONVERGED | `swap.gain` | restart at `ea_freq_fine` |
+| `M1-S<k>.ea_gain_fine` | gain +-5 %, N = 0..12 step 2 (24 pulses); change < 1 % else NOT_CONVERGED | `swap.gain` | recentre (as `ea_gain`); restart at `ea_freq_fine` |
 | `M1-S<k>.ea_freq_fine2` | 0.1 MHz; change < 1.5 kHz else NOT_CONVERGED | `swap.freq` | restart at `ea_freq_fine` |
 
 Differences from the old phase, on purpose:
