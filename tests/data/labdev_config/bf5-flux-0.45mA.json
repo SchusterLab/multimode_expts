@@ -1,0 +1,973 @@
+{
+ "branch": "flux-0.45mA",
+ "fetched": "2026-12-17",
+ "mm_hw": {
+  "adcs": {
+   "cavity_out": {
+    "ch": [
+     0
+    ]
+   },
+   "readout": {
+    "ch": [
+     0
+    ]
+   }
+  },
+  "dacs": {
+   "flux_high": {
+    "ch": [
+     1
+    ],
+    "nyquist": [
+     1
+    ],
+    "type": [
+     "full"
+    ]
+   },
+   "flux_low": {
+    "ch": [
+     1
+    ],
+    "nyquist": [
+     1
+    ],
+    "type": [
+     "full"
+    ]
+   },
+   "manipulate_in": {
+    "ch": [
+     3
+    ],
+    "nyquist": [
+     2
+    ],
+    "type": [
+     "full"
+    ]
+   },
+   "qubit": {
+    "ch": [
+     2
+    ],
+    "nyquist": [
+     1
+    ],
+    "type": [
+     "full"
+    ]
+   },
+   "readout": {
+    "ch": [
+     5
+    ],
+    "nyquist": [
+     1
+    ],
+    "type": [
+     "full"
+    ]
+   },
+   "sideband": {
+    "ch": [
+     0
+    ],
+    "nyquist": [
+     1
+    ],
+    "type": [
+     "full"
+    ]
+   },
+   "storage_in": {
+    "ch": [
+     null
+    ],
+    "nyquist": [
+     2
+    ],
+    "type": [
+     null
+    ]
+   }
+  }
+ },
+ "note": "labdev config document of bf5 (target '' only) and the setup's mm_hw; tests/test_legacy.py",
+ "setup": "bf5",
+ "values": {
+  "": {
+   "mm.floquet_swap_csv": "stor_name,pi_frac,freq (MHz),gain (DAC units),len (mus),ramp_sigma (mus),phase_from_M1-S1 (deg),phase_from_M1-S2 (deg),phase_from_M1-S3 (deg),phase_from_M1-S4 (deg),phase_from_M1-S5 (deg),phase_from_M1-S6 (deg),phase_from_M1-S7 (deg),last_update,gauss_n_sigma,waveform,gauss_sigma (mus)\r\nM1-S1,40,354.5034190763498,1059,0.06,0.002,0.0,-1.237667902196069,1.8099155118912047,4.666294823125154,2.585837174808608,2.638303259622452,0.993509041888343,2026-12-08 20:56:17.550144,4.0,preload_flattop,0.02\r\nM1-S2,40,525.0190093637624,1182,0.06,0.002,1.239629502221952,0.0,2.899267688460608,3.08979185217874,5.8957105583584255,3.974437691762297,2.3124302354060404,2026-12-08 21:03:06.445697,4.0,preload_flattop,0.02\r\nM1-S3,40,700.978288725667,1658,0.06,0.002,-1.8058193119401589,-2.991938969624909,0.0,0.0071720014823062,1.4307789850219503,2.659233696603085,-0.7336555344832707,2026-12-08 21:09:49.308979,4.0,preload_flattop,0.02\r\nM1-S4,40,880.6219667059659,3924,0.06,0.002,-1.801938338674395,-3.028798599114598,-0.161135655029949,0.0,1.3493108159443747,1.405332181706455,-0.5141018086935413,2026-12-12 01:11:43.920031,4.0,preload_flattop,0.02\r\nM1-S5,40,1056.776952092368,4387,0.06,0.002,-3.13282365165397,-4.339288235435779,-1.5284829354456253,-1.4074191727415122,0.0,0.08657945821476447,-1.8573564515572523,2026-12-12 01:13:42.277905,4.0,preload_flattop,0.02\r\nM1-S6,40,1248.5152775624429,4355,0.06,0.002,-3.129088634367971,-4.183508262999596,-1.4781478982136456,-1.3958524782850543,0.0902325447727676,0.0,-1.905194787253821,2026-12-12 01:15:40.622799,4.0,preload_flattop,0.02\r\nM1-S7,40,1426.7572258564571,4488,0.06,0.002,-1.1352933173584496,-2.455871299258261,0.4159206088998388,0.4585315942851538,1.9106894526219855,2.614521463230566,0.0,2026-12-12 01:17:37.386617,4.0,preload_flattop,0.02\r\n",
+   "mm.hardware.aliases.soc": "Qick101",
+   "mm.hardware.data_management.output_root": "C:/experiments",
+   "mm.hardware.data_management.vault_root": "G:\\Shared drives\\SLab\\Multimode",
+   "mm.hardware.device.active_reset.M_lossy": [
+    [
+     2312.9,
+     5000.0,
+     10.0,
+     2.0,
+     2.0
+    ],
+    [
+     2094.05,
+     8000.0,
+     15.0,
+     2.0,
+     2.0
+    ]
+   ],
+   "mm.hardware.device.active_reset.qubit_ef": [
+    3000,
+    0.15377089082752435,
+    0.005
+   ],
+   "mm.hardware.device.active_reset.qubit_ge": [
+    4000,
+    0.1422665780546079,
+    0.005
+   ],
+   "mm.hardware.device.active_reset.relax_delay": [
+    50.0
+   ],
+   "mm.hardware.device.manipulate.alpha_scale": [
+    0.9510173462651573,
+    0.935175335940079
+   ],
+   "mm.hardware.device.manipulate.chi_ef": [
+    -0.2759
+   ],
+   "mm.hardware.device.manipulate.chi_ge": [
+    -0.3175
+   ],
+   "mm.hardware.device.manipulate.displace_sigma": [
+    0.05,
+    0.05
+   ],
+   "mm.hardware.device.manipulate.f_ge": [
+    4980.274557848938,
+    5161.827472817564
+   ],
+   "mm.hardware.device.manipulate.freq_to_alpha": [
+    0.495062203431879,
+    0.0
+   ],
+   "mm.hardware.device.manipulate.gain_to_alpha": [
+    0.0012415236494570027,
+    0.0017105168459374022
+   ],
+   "mm.hardware.device.manipulate.kerr": [
+    -0.00252,
+    -0.005478642952353132
+   ],
+   "mm.hardware.device.manipulate.ramp_sigma": 0.005,
+   "mm.hardware.device.manipulate.revival_stark_shift": [
+    4.453160114927124,
+    -2.6792227141937364
+   ],
+   "mm.hardware.device.manipulate.revival_time": [
+    1.554145823746551,
+    1.6310072534531719
+   ],
+   "mm.hardware.device.manipulate.revival_time_fast": [
+    1.7378951097046815,
+    1.7378951097046815
+   ],
+   "mm.hardware.device.multiphoton.hpi.en-fn.frequency": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "mm.hardware.device.multiphoton.hpi.en-fn.gain": [
+    2018,
+    0,
+    0,
+    0
+   ],
+   "mm.hardware.device.multiphoton.hpi.en-fn.length": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "mm.hardware.device.multiphoton.hpi.en-fn.sigma": [
+    0.035,
+    0.035,
+    0.035,
+    0.035
+   ],
+   "mm.hardware.device.multiphoton.hpi.en-fn.type": [
+    "gauss",
+    "gauss",
+    "gauss",
+    "gauss"
+   ],
+   "mm.hardware.device.multiphoton.hpi.gn-en.frequency": [
+    3563.024491006753,
+    3569.7710426426165,
+    3567.7644237298246,
+    3565.49698806312
+   ],
+   "mm.hardware.device.multiphoton.hpi.gn-en.gain": [
+    6027,
+    1689,
+    1689,
+    1697
+   ],
+   "mm.hardware.device.multiphoton.hpi.gn-en.length": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "mm.hardware.device.multiphoton.hpi.gn-en.sigma": [
+    0.02,
+    0.035,
+    0.035,
+    0.035
+   ],
+   "mm.hardware.device.multiphoton.hpi.gn-en.type": [
+    "gauss",
+    "gauss",
+    "gauss",
+    "gauss"
+   ],
+   "mm.hardware.device.multiphoton.pi.en-fn.frequency": [
+    3419.6120457755533,
+    3419.347589478054,
+    3419.0108237507197,
+    3419.6445760680676
+   ],
+   "mm.hardware.device.multiphoton.pi.en-fn.gain": [
+    5627,
+    5634,
+    5617,
+    7629
+   ],
+   "mm.hardware.device.multiphoton.pi.en-fn.length": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "mm.hardware.device.multiphoton.pi.en-fn.sigma": [
+    0.035,
+    0.035,
+    0.035,
+    0.035
+   ],
+   "mm.hardware.device.multiphoton.pi.en-fn.type": [
+    "gauss",
+    "gauss",
+    "gauss",
+    "gauss"
+   ],
+   "mm.hardware.device.multiphoton.pi.fn-gn+1.frequency": [
+    1998.6845833536408,
+    1998.1524454467058,
+    1997.274,
+    1998.55
+   ],
+   "mm.hardware.device.multiphoton.pi.fn-gn+1.gain": [
+    8000,
+    8000,
+    8000,
+    8000
+   ],
+   "mm.hardware.device.multiphoton.pi.fn-gn+1.length": [
+    0.5363752693376299,
+    0.37794820119412303,
+    0.2803249948535338,
+    0.506711999697728
+   ],
+   "mm.hardware.device.multiphoton.pi.fn-gn+1.sigma": [
+    0.005,
+    0.005,
+    0.005,
+    0.005
+   ],
+   "mm.hardware.device.multiphoton.pi.fn-gn+1.type": [
+    "flat_top",
+    "flat_top",
+    "flat_top",
+    "flat_top"
+   ],
+   "mm.hardware.device.multiphoton.pi.gn-en.frequency": [
+    3563.024491006753,
+    3562.7267862693193,
+    3562.3688353897132,
+    3563.0291943570255
+   ],
+   "mm.hardware.device.multiphoton.pi.gn-en.gain": [
+    6884,
+    6855,
+    6827,
+    9213
+   ],
+   "mm.hardware.device.multiphoton.pi.gn-en.length": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "mm.hardware.device.multiphoton.pi.gn-en.sigma": [
+    0.035,
+    0.035,
+    0.035,
+    0.035
+   ],
+   "mm.hardware.device.multiphoton.pi.gn-en.type": [
+    "gauss",
+    "gauss",
+    "gauss",
+    "gauss"
+   ],
+   "mm.hardware.device.multiphoton_config.file": "multiphoton_config.yml",
+   "mm.hardware.device.multiphoton_joint.M2.pi.frequency.0,0": 1817.976637022404,
+   "mm.hardware.device.multiphoton_joint.M2.pi.frequency.0,1": 1817.5069207729919,
+   "mm.hardware.device.multiphoton_joint.M2.pi.frequency.0,2": 1817.976637022404,
+   "mm.hardware.device.multiphoton_joint.M2.pi.frequency.0,3": 1817.976637022404,
+   "mm.hardware.device.multiphoton_joint.M2.pi.frequency.0,4": 1817.976637022404,
+   "mm.hardware.device.multiphoton_joint.M2.pi.frequency.0,5": 1817.976637022404,
+   "mm.hardware.device.multiphoton_joint.M2.pi.frequency.0,6": 1817.976637022404,
+   "mm.hardware.device.multiphoton_joint.M2.pi.frequency.0,7": 1817.976637022404,
+   "mm.hardware.device.multiphoton_joint.M2.pi.frequency.0,8": 1817.976637022404,
+   "mm.hardware.device.multiphoton_joint.M2.pi.frequency.0,9": 1817.976637022404,
+   "mm.hardware.device.multiphoton_joint.M2.pi.frequency.1,0": 1817.4939525577443,
+   "mm.hardware.device.multiphoton_joint.M2.pi.frequency.1,1": 1817.976637022404,
+   "mm.hardware.device.multiphoton_joint.M2.pi.frequency.1,2": 1817.976637022404,
+   "mm.hardware.device.multiphoton_joint.M2.pi.frequency.1,3": 1817.976637022404,
+   "mm.hardware.device.multiphoton_joint.M2.pi.gain.0,0": 15000,
+   "mm.hardware.device.multiphoton_joint.M2.pi.gain.0,1": 15000,
+   "mm.hardware.device.multiphoton_joint.M2.pi.gain.0,2": 15000,
+   "mm.hardware.device.multiphoton_joint.M2.pi.gain.0,3": 15000,
+   "mm.hardware.device.multiphoton_joint.M2.pi.gain.0,4": 15000,
+   "mm.hardware.device.multiphoton_joint.M2.pi.gain.0,5": 15000,
+   "mm.hardware.device.multiphoton_joint.M2.pi.gain.0,6": 15000,
+   "mm.hardware.device.multiphoton_joint.M2.pi.gain.0,7": 15000,
+   "mm.hardware.device.multiphoton_joint.M2.pi.gain.0,8": 15000,
+   "mm.hardware.device.multiphoton_joint.M2.pi.gain.0,9": 15000,
+   "mm.hardware.device.multiphoton_joint.M2.pi.gain.1,0": 15000,
+   "mm.hardware.device.multiphoton_joint.M2.pi.gain.1,1": 15000,
+   "mm.hardware.device.multiphoton_joint.M2.pi.gain.1,2": 15000,
+   "mm.hardware.device.multiphoton_joint.M2.pi.gain.1,3": 15000,
+   "mm.hardware.device.multiphoton_joint.M2.pi.length.0,0": 0.6385196294779811,
+   "mm.hardware.device.multiphoton_joint.M2.pi.length.0,1": 0.45714496733731586,
+   "mm.hardware.device.multiphoton_joint.M2.pi.length.0,2": 0.6385196294779811,
+   "mm.hardware.device.multiphoton_joint.M2.pi.length.0,3": 0.6385196294779811,
+   "mm.hardware.device.multiphoton_joint.M2.pi.length.0,4": 0.6385196294779811,
+   "mm.hardware.device.multiphoton_joint.M2.pi.length.0,5": 0.6385196294779811,
+   "mm.hardware.device.multiphoton_joint.M2.pi.length.0,6": 0.6385196294779811,
+   "mm.hardware.device.multiphoton_joint.M2.pi.length.0,7": 0.6385196294779811,
+   "mm.hardware.device.multiphoton_joint.M2.pi.length.0,8": 0.6385196294779811,
+   "mm.hardware.device.multiphoton_joint.M2.pi.length.0,9": 0.6385196294779811,
+   "mm.hardware.device.multiphoton_joint.M2.pi.length.1,0": 0.6355379941010788,
+   "mm.hardware.device.multiphoton_joint.M2.pi.length.1,1": 0.6385196294779811,
+   "mm.hardware.device.multiphoton_joint.M2.pi.length.1,2": 0.6385196294779811,
+   "mm.hardware.device.multiphoton_joint.M2.pi.length.1,3": 0.6385196294779811,
+   "mm.hardware.device.multiphoton_joint.M2.pi.sigma.0,0": 0.005,
+   "mm.hardware.device.multiphoton_joint.M2.pi.sigma.0,1": 0.005,
+   "mm.hardware.device.multiphoton_joint.M2.pi.sigma.1,0": 0.005,
+   "mm.hardware.device.multiphoton_joint.M2.pi.type.0,0": "flat_top",
+   "mm.hardware.device.multiphoton_joint.M2.pi.type.0,1": "flat_top",
+   "mm.hardware.device.multiphoton_joint.M2.pi.type.1,0": "flat_top",
+   "mm.hardware.device.multiphoton_joint.ef.pi.frequency.0,1": 3419.4947339822984,
+   "mm.hardware.device.multiphoton_joint.ef.pi.frequency.0,2": 3419.701878860812,
+   "mm.hardware.device.multiphoton_joint.ef.pi.frequency.0,3": 3419.701878860812,
+   "mm.hardware.device.multiphoton_joint.ef.pi.frequency.0,4": 3419.701878860812,
+   "mm.hardware.device.multiphoton_joint.ef.pi.frequency.0,5": 3419.701878860812,
+   "mm.hardware.device.multiphoton_joint.ef.pi.frequency.0,6": 3419.701878860812,
+   "mm.hardware.device.multiphoton_joint.ef.pi.frequency.0,7": 3419.701878860812,
+   "mm.hardware.device.multiphoton_joint.ef.pi.frequency.0,8": 3419.701878860812,
+   "mm.hardware.device.multiphoton_joint.ef.pi.frequency.0,9": 3419.701878860812,
+   "mm.hardware.device.multiphoton_joint.ef.pi.frequency.1,1": 3419.4596244394334,
+   "mm.hardware.device.multiphoton_joint.ef.pi.frequency.1,2": 3419.4596244394334,
+   "mm.hardware.device.multiphoton_joint.ef.pi.frequency.1,3": 3419.4596244394334,
+   "mm.hardware.device.multiphoton_joint.ef.pi.gain.0,1": 7648,
+   "mm.hardware.device.multiphoton_joint.ef.pi.gain.0,2": 7738,
+   "mm.hardware.device.multiphoton_joint.ef.pi.gain.0,3": 7738,
+   "mm.hardware.device.multiphoton_joint.ef.pi.gain.0,4": 7738,
+   "mm.hardware.device.multiphoton_joint.ef.pi.gain.0,5": 7738,
+   "mm.hardware.device.multiphoton_joint.ef.pi.gain.0,6": 7738,
+   "mm.hardware.device.multiphoton_joint.ef.pi.gain.0,7": 7738,
+   "mm.hardware.device.multiphoton_joint.ef.pi.gain.0,8": 7738,
+   "mm.hardware.device.multiphoton_joint.ef.pi.gain.0,9": 7738,
+   "mm.hardware.device.multiphoton_joint.ef.pi.gain.1,1": 7674,
+   "mm.hardware.device.multiphoton_joint.ef.pi.gain.1,2": 7674,
+   "mm.hardware.device.multiphoton_joint.ef.pi.gain.1,3": 7674,
+   "mm.hardware.device.multiphoton_joint.ge.pi.frequency.0,1": 3563.409409947921,
+   "mm.hardware.device.multiphoton_joint.ge.pi.frequency.0,2": 3563.12229586089,
+   "mm.hardware.device.multiphoton_joint.ge.pi.frequency.0,3": 3563.12229586089,
+   "mm.hardware.device.multiphoton_joint.ge.pi.frequency.0,4": 3563.12229586089,
+   "mm.hardware.device.multiphoton_joint.ge.pi.frequency.0,5": 3563.12229586089,
+   "mm.hardware.device.multiphoton_joint.ge.pi.frequency.0,6": 3563.12229586089,
+   "mm.hardware.device.multiphoton_joint.ge.pi.frequency.0,7": 3563.12229586089,
+   "mm.hardware.device.multiphoton_joint.ge.pi.frequency.0,8": 3563.12229586089,
+   "mm.hardware.device.multiphoton_joint.ge.pi.frequency.0,9": 3563.12229586089,
+   "mm.hardware.device.multiphoton_joint.ge.pi.frequency.1,1": 3563.352046164883,
+   "mm.hardware.device.multiphoton_joint.ge.pi.frequency.1,2": 3563.352046164883,
+   "mm.hardware.device.multiphoton_joint.ge.pi.frequency.1,3": 3563.352046164883,
+   "mm.hardware.device.multiphoton_joint.ge.pi.gain.0,1": 9300,
+   "mm.hardware.device.multiphoton_joint.ge.pi.gain.0,2": 9361,
+   "mm.hardware.device.multiphoton_joint.ge.pi.gain.0,3": 9361,
+   "mm.hardware.device.multiphoton_joint.ge.pi.gain.0,4": 9361,
+   "mm.hardware.device.multiphoton_joint.ge.pi.gain.0,5": 9361,
+   "mm.hardware.device.multiphoton_joint.ge.pi.gain.0,6": 9361,
+   "mm.hardware.device.multiphoton_joint.ge.pi.gain.0,7": 9361,
+   "mm.hardware.device.multiphoton_joint.ge.pi.gain.0,8": 9361,
+   "mm.hardware.device.multiphoton_joint.ge.pi.gain.0,9": 9361,
+   "mm.hardware.device.multiphoton_joint.ge.pi.gain.1,1": 9333,
+   "mm.hardware.device.multiphoton_joint.ge.pi.gain.1,2": 9333,
+   "mm.hardware.device.multiphoton_joint.ge.pi.gain.1,3": 9333,
+   "mm.hardware.device.optimal_control.GKP.Z.filename": "G:\\Shared drives\\SLab\\Multimode\\optimal_control\\pulse_GKP_Z.npz",
+   "mm.hardware.device.optimal_control.GKP.Z.frequency": [
+    3569.7028312412162,
+    5013.871083295973
+   ],
+   "mm.hardware.device.optimal_control.GKP.Z.gain": [
+    10,
+    10
+   ],
+   "mm.hardware.device.optimal_control.GKP.Z.phase": [
+    0.0,
+    0.0
+   ],
+   "mm.hardware.device.optimal_control.fock.0+2.filename": "G:\\Shared drives\\SLab\\Multimode\\optimal_control\\pulse_fock_0+2.npz",
+   "mm.hardware.device.optimal_control.fock.0+2.frequency": [
+    3569.7028312412162,
+    5013.871083295973
+   ],
+   "mm.hardware.device.optimal_control.fock.0+2.gain": [
+    10,
+    10
+   ],
+   "mm.hardware.device.optimal_control.fock.0+2.phase": [
+    0.0,
+    0.0
+   ],
+   "mm.hardware.device.optimal_control.fock.0+2i.filename": "G:\\Shared drives\\SLab\\Multimode\\optimal_control\\pulse_fock_0+2i.npz",
+   "mm.hardware.device.optimal_control.fock.0+2i.frequency": [
+    3569.7141623787825,
+    4979.505867743005
+   ],
+   "mm.hardware.device.optimal_control.fock.0+2i.gain": [
+    867,
+    2452
+   ],
+   "mm.hardware.device.optimal_control.fock.0+2i.phase": [
+    0.0,
+    0.0
+   ],
+   "mm.hardware.device.optimal_control.fock.0+4.filename": "G:\\Shared drives\\SLab\\Multimode\\optimal_control\\pulse_fock_0+4.npz",
+   "mm.hardware.device.optimal_control.fock.0+4.frequency": [
+    3569.7141623787825,
+    4979.505867743005
+   ],
+   "mm.hardware.device.optimal_control.fock.0+4.gain": [
+    1204,
+    2701
+   ],
+   "mm.hardware.device.optimal_control.fock.0+4.phase": [
+    0.0,
+    0.0
+   ],
+   "mm.hardware.device.optimal_control.fock.1.filename": "G:\\Shared drives\\SLab\\Multimode\\optimal_control\\pulse_fock_1.npz",
+   "mm.hardware.device.optimal_control.fock.1.frequency": [
+    3566.0761808637203,
+    4982.144721461986
+   ],
+   "mm.hardware.device.optimal_control.fock.1.gain": [
+    3839,
+    1291
+   ],
+   "mm.hardware.device.optimal_control.fock.1.phase": [
+    0.0,
+    0.0
+   ],
+   "mm.hardware.device.optimal_control.fock.2.filename": "G:\\Shared drives\\SLab\\Multimode\\optimal_control\\pulse_fock_2.npz",
+   "mm.hardware.device.optimal_control.fock.2.frequency": [
+    3566.0761808637203,
+    4982.143747484637
+   ],
+   "mm.hardware.device.optimal_control.fock.2.gain": [
+    5841,
+    1825
+   ],
+   "mm.hardware.device.optimal_control.fock.2.phase": [
+    0.0,
+    0.0
+   ],
+   "mm.hardware.device.optimal_control.fock.decode.filename": "G:\\Shared drives\\SLab\\Multimode\\optimal_control\\pulse_fock_decode.npz",
+   "mm.hardware.device.optimal_control.fock.decode.frequency": [
+    3569.7028312412162,
+    5013.871083295973
+   ],
+   "mm.hardware.device.optimal_control.fock.decode.gain": [
+    10,
+    10
+   ],
+   "mm.hardware.device.optimal_control.fock.decode.phase": [
+    0.0,
+    0.0
+   ],
+   "mm.hardware.device.optimal_control.fock.encode.filename": "G:\\Shared drives\\SLab\\Multimode\\optimal_control\\pulse_fock_encode.npz",
+   "mm.hardware.device.optimal_control.fock.encode.frequency": [
+    3569.7028312412162,
+    5013.871083295973
+   ],
+   "mm.hardware.device.optimal_control.fock.encode.gain": [
+    10,
+    10
+   ],
+   "mm.hardware.device.optimal_control.fock.encode.phase": [
+    0.0,
+    0.0
+   ],
+   "mm.hardware.device.optimal_control.test.1.filename": "G:\\Shared drives\\SLab\\Multimode\\optimal_control\\test.npz",
+   "mm.hardware.device.optimal_control.test.1.frequency": [
+    3569.7141623787825,
+    4979.505867743005
+   ],
+   "mm.hardware.device.optimal_control.test.1.gain": [
+    2995,
+    4002
+   ],
+   "mm.hardware.device.optimal_control.test.1.phase": [
+    0.0,
+    0.0
+   ],
+   "mm.hardware.device.optimal_control.test.2.filename": "G:\\Shared drives\\SLab\\Multimode\\optimal_control\\test_pi.npz",
+   "mm.hardware.device.optimal_control.test.2.frequency": [
+    3569.7028312412162,
+    5013.871083295973
+   ],
+   "mm.hardware.device.optimal_control.test.2.gain": [
+    850,
+    2413
+   ],
+   "mm.hardware.device.optimal_control.test.2.phase": [
+    0.0,
+    0.0
+   ],
+   "mm.hardware.device.qubit.T1": [
+    403.9518397564666
+   ],
+   "mm.hardware.device.qubit.T1_ef": [
+    173.96098321372338
+   ],
+   "mm.hardware.device.qubit.f_ef": [
+    3419.611306304632
+   ],
+   "mm.hardware.device.qubit.f_ge": [
+    3563.01966813032
+   ],
+   "mm.hardware.device.qubit.pulses.hpi_ef.gain": [
+    2816
+   ],
+   "mm.hardware.device.qubit.pulses.hpi_ef.sigma": [
+    0.035
+   ],
+   "mm.hardware.device.qubit.pulses.hpi_ef.type": [
+    "gauss"
+   ],
+   "mm.hardware.device.qubit.pulses.hpi_ge.gain": [
+    3427
+   ],
+   "mm.hardware.device.qubit.pulses.hpi_ge.length": [
+    0.0
+   ],
+   "mm.hardware.device.qubit.pulses.hpi_ge.sigma": [
+    0.035
+   ],
+   "mm.hardware.device.qubit.pulses.hpi_ge.type": [
+    "gauss"
+   ],
+   "mm.hardware.device.qubit.pulses.pi_ef.gain": [
+    5656
+   ],
+   "mm.hardware.device.qubit.pulses.pi_ef.length": [
+    0.0
+   ],
+   "mm.hardware.device.qubit.pulses.pi_ef.sigma": [
+    0.035
+   ],
+   "mm.hardware.device.qubit.pulses.pi_ef.type": [
+    "gauss"
+   ],
+   "mm.hardware.device.qubit.pulses.pi_ge.gain": [
+    6876
+   ],
+   "mm.hardware.device.qubit.pulses.pi_ge.length": [
+    0.0
+   ],
+   "mm.hardware.device.qubit.pulses.pi_ge.sigma": [
+    0.035
+   ],
+   "mm.hardware.device.qubit.pulses.pi_ge.type": [
+    "gauss"
+   ],
+   "mm.hardware.device.qubit.pulses.pi_ge_broadband.frequency": [
+    3566.2041944920056
+   ],
+   "mm.hardware.device.qubit.pulses.pi_ge_broadband.gain": [
+    18699
+   ],
+   "mm.hardware.device.qubit.pulses.pi_ge_broadband.length": [
+    0.0
+   ],
+   "mm.hardware.device.qubit.pulses.pi_ge_broadband.sigma": [
+    0.0175
+   ],
+   "mm.hardware.device.qubit.pulses.pi_ge_broadband.type": [
+    "gauss"
+   ],
+   "mm.hardware.device.qubit.pulses.slow_pi_ge.gain": [
+    15
+   ],
+   "mm.hardware.device.qubit.pulses.slow_pi_ge.length": [
+    8.064947514780105
+   ],
+   "mm.hardware.device.qubit.pulses.slow_pi_ge.sigma": [
+    0.1
+   ],
+   "mm.hardware.device.qubit.pulses.slow_pi_ge.type": [
+    "flat_top"
+   ],
+   "mm.hardware.device.qubit.pulses.very_slow_hpi_ge.gain": [
+    102
+   ],
+   "mm.hardware.device.qubit.pulses.very_slow_hpi_ge.length": [
+    0.0
+   ],
+   "mm.hardware.device.qubit.pulses.very_slow_hpi_ge.sigma": [
+    1.0
+   ],
+   "mm.hardware.device.qubit.pulses.very_slow_hpi_ge.type": [
+    "gauss"
+   ],
+   "mm.hardware.device.qubit.pulses.very_slow_pi_ge.gain": [
+    85
+   ],
+   "mm.hardware.device.qubit.pulses.very_slow_pi_ge.length": [
+    3.236415421075048
+   ],
+   "mm.hardware.device.qubit.pulses.very_slow_pi_ge.sigma": [
+    0.025
+   ],
+   "mm.hardware.device.qubit.pulses.very_slow_pi_ge.type": [
+    "flat_top"
+   ],
+   "mm.hardware.device.qubit.ramp_sigma": [
+    0.005
+   ],
+   "mm.hardware.device.qubit.ramp_sigma_num": [
+    3.0
+   ],
+   "mm.hardware.device.readout.Ie": [
+    1.7911275675855818
+   ],
+   "mm.hardware.device.readout.Ig": [
+    -6.926109821001816
+   ],
+   "mm.hardware.device.readout.confusion_matrix_with_active_reset": [
+    0.9949302915082385,
+    0.005069708491761471,
+    0.014659018483110254,
+    0.9853409815168898
+   ],
+   "mm.hardware.device.readout.confusion_matrix_with_reset": [
+    0.9964530022802125,
+    0.0035469977197875036,
+    0.013768302080657598,
+    0.9862316979193424
+   ],
+   "mm.hardware.device.readout.confusion_matrix_without_reset": [
+    0.9814000000000004,
+    0.018599999999999617,
+    0.05440000000000002,
+    0.9456
+   ],
+   "mm.hardware.device.readout.frequency": [
+    750.1
+   ],
+   "mm.hardware.device.readout.gain": [
+    1720
+   ],
+   "mm.hardware.device.readout.man1_drive_list": [
+    0.0
+   ],
+   "mm.hardware.device.readout.man2_drive_list": [
+    0.0
+   ],
+   "mm.hardware.device.readout.phase": [
+    259.6931599859906
+   ],
+   "mm.hardware.device.readout.readout_length": [
+    1.5
+   ],
+   "mm.hardware.device.readout.relax_delay": [
+    2500
+   ],
+   "mm.hardware.device.readout.threshold": [
+    -2.919195983827171
+   ],
+   "mm.hardware.device.readout.threshold_list": [
+    [
+     -67.98917132050852
+    ]
+   ],
+   "mm.hardware.device.readout.trig_offset": [
+    500
+   ],
+   "mm.hardware.device.storage.idling_freq": [
+    -2.5937677197135596,
+    -2.85371864950844,
+    -2.446015004544113,
+    -1.8393250164457633,
+    -3.231025833205897,
+    -3.2053137013077597,
+    -2.935087792327744
+   ],
+   "mm.hardware.device.storage.idling_phase": [
+    [
+     -52.6696123,
+     -22.7088024,
+     4.32404839,
+     1.74059096,
+     3.07928552,
+     131.15854816947694,
+     -90.34878087129891
+    ],
+    [
+     -0.8543699,
+     -116.043431,
+     3.45837055,
+     0.608331428,
+     -2.036,
+     9.45,
+     95.59156092221656
+    ],
+    [
+     1.04040701,
+     -3.74923237,
+     -117.783814,
+     0.356992259,
+     -2.45519509,
+     0.647967825,
+     12.8401564
+    ],
+    [
+     1.66740192,
+     -4.21812224,
+     3.29786448,
+     -154.122273,
+     -1.60291285,
+     -1.18402153,
+     5.044314
+    ],
+    [
+     4.82521854,
+     0.209877344,
+     5.59148305,
+     7.67963852,
+     -91.167355,
+     1.30630108,
+     5.65421906
+    ],
+    [
+     3.70780701,
+     0.0768208841,
+     4.16044796,
+     2.61829414,
+     3.48690085,
+     -37.3968965,
+     4.05643677
+    ],
+    [
+     3.84028579,
+     -0.418792628,
+     4.0522379,
+     3.24634888,
+     2.06016015,
+     3.24251258,
+     -22.4708301
+    ]
+   ],
+   "mm.hardware.device.storage.ramp_sigma": 0.005,
+   "mm.hardware.hw.soc.adcs.cavity_out.ch": [
+    1
+   ],
+   "mm.hardware.hw.soc.adcs.readout.ch": [
+    0
+   ],
+   "mm.hardware.hw.soc.dacs.flux_high.ch": [
+    1
+   ],
+   "mm.hardware.hw.soc.dacs.flux_high.nyquist": [
+    1
+   ],
+   "mm.hardware.hw.soc.dacs.flux_high.type": [
+    "full"
+   ],
+   "mm.hardware.hw.soc.dacs.flux_low.ch": [
+    1
+   ],
+   "mm.hardware.hw.soc.dacs.flux_low.nyquist": [
+    1
+   ],
+   "mm.hardware.hw.soc.dacs.flux_low.type": [
+    "full"
+   ],
+   "mm.hardware.hw.soc.dacs.manipulate_in.ch": [
+    3
+   ],
+   "mm.hardware.hw.soc.dacs.manipulate_in.nyquist": [
+    2
+   ],
+   "mm.hardware.hw.soc.dacs.manipulate_in.type": [
+    "full"
+   ],
+   "mm.hardware.hw.soc.dacs.qubit.ch": [
+    2
+   ],
+   "mm.hardware.hw.soc.dacs.qubit.nyquist": [
+    1
+   ],
+   "mm.hardware.hw.soc.dacs.qubit.type": [
+    "full"
+   ],
+   "mm.hardware.hw.soc.dacs.readout.ch": [
+    5
+   ],
+   "mm.hardware.hw.soc.dacs.readout.nyquist": [
+    1
+   ],
+   "mm.hardware.hw.soc.dacs.readout.type": [
+    "full"
+   ],
+   "mm.hardware.hw.soc.dacs.sideband.ch": [
+    0
+   ],
+   "mm.hardware.hw.soc.dacs.sideband.nyquist": [
+    1
+   ],
+   "mm.hardware.hw.soc.dacs.sideband.type": [
+    "full"
+   ],
+   "mm.hardware.hw.soc.dacs.storage_in.ch": [
+    6
+   ],
+   "mm.hardware.hw.soc.dacs.storage_in.nyquist": [
+    2
+   ],
+   "mm.hardware.hw.soc.dacs.storage_in.type": [
+    "full"
+   ],
+   "mm.hardware.hw.yoko_coupler.current": 0.00045,
+   "mm.multiphoton.pulses.hpi_e0-f0.frequency": 3428.4217571066574,
+   "mm.multiphoton.pulses.hpi_e0-f0.gain": 1318,
+   "mm.multiphoton.pulses.hpi_e0-f0.length": 0,
+   "mm.multiphoton.pulses.hpi_e0-f0.sigma": 0.035,
+   "mm.multiphoton.pulses.hpi_e0-f0.type": "gauss",
+   "mm.multiphoton.pulses.hpi_e1-f1.frequency": 3423.7266366015674,
+   "mm.multiphoton.pulses.hpi_e1-f1.gain": 4390,
+   "mm.multiphoton.pulses.hpi_e1-f1.length": 0,
+   "mm.multiphoton.pulses.hpi_e1-f1.sigma": 0.035,
+   "mm.multiphoton.pulses.hpi_e1-f1.type": "gauss",
+   "mm.multiphoton.pulses.hpi_e2-f2.frequency": 3423.464917683452,
+   "mm.multiphoton.pulses.hpi_e2-f2.gain": 4494,
+   "mm.multiphoton.pulses.hpi_e2-f2.length": 0,
+   "mm.multiphoton.pulses.hpi_e2-f2.sigma": 0.035,
+   "mm.multiphoton.pulses.hpi_e2-f2.type": "gauss",
+   "mm.multiphoton.pulses.hpi_e3-f3.frequency": 3423.2192518006295,
+   "mm.multiphoton.pulses.hpi_e3-f3.gain": 3860,
+   "mm.multiphoton.pulses.hpi_e3-f3.length": 0,
+   "mm.multiphoton.pulses.hpi_e3-f3.sigma": 0.035,
+   "mm.multiphoton.pulses.hpi_e3-f3.type": "gauss",
+   "mm.multiphoton.pulses.hpi_g0-e0.frequency": 3571.676792043458,
+   "mm.multiphoton.pulses.hpi_g0-e0.gain": 18038,
+   "mm.multiphoton.pulses.hpi_g0-e0.length": 0,
+   "mm.multiphoton.pulses.hpi_g0-e0.sigma": 0.005,
+   "mm.multiphoton.pulses.hpi_g0-e0.type": "gauss",
+   "mm.multiphoton.pulses.hpi_g1-e1.frequency": 3567.0799647644612,
+   "mm.multiphoton.pulses.hpi_g1-e1.gain": 5146,
+   "mm.multiphoton.pulses.hpi_g1-e1.length": 0,
+   "mm.multiphoton.pulses.hpi_g1-e1.sigma": 0.035,
+   "mm.multiphoton.pulses.hpi_g1-e1.type": "gauss",
+   "mm.multiphoton.pulses.hpi_g2-e2.frequency": 3566.7644237298246,
+   "mm.multiphoton.pulses.hpi_g2-e2.gain": 5026,
+   "mm.multiphoton.pulses.hpi_g2-e2.length": 0,
+   "mm.multiphoton.pulses.hpi_g2-e2.sigma": 0.035,
+   "mm.multiphoton.pulses.hpi_g2-e2.type": "gauss",
+   "mm.multiphoton.pulses.hpi_g3-e3.frequency": 3566.49698806312,
+   "mm.multiphoton.pulses.hpi_g3-e3.gain": 4856,
+   "mm.multiphoton.pulses.hpi_g3-e3.length": 0,
+   "mm.multiphoton.pulses.hpi_g3-e3.sigma": 0.035,
+   "mm.multiphoton.pulses.hpi_g3-e3.type": "gauss",
+   "mm.multiphoton.pulses.pi_e0-f0.frequency": 3428.4217571066574,
+   "mm.multiphoton.pulses.pi_e0-f0.gain": 2770,
+   "mm.multiphoton.pulses.pi_e0-f0.length": 0,
+   "mm.multiphoton.pulses.pi_e0-f0.sigma": 0.035,
+   "mm.multiphoton.pulses.pi_e0-f0.type": "gauss",
+   "mm.multiphoton.pulses.pi_e1-f1.frequency": 3423.7266366015674,
+   "mm.multiphoton.pulses.pi_e1-f1.gain": 9159,
+   "mm.multiphoton.pulses.pi_e1-f1.length": 0,
+   "mm.multiphoton.pulses.pi_e1-f1.sigma": 0.035,
+   "mm.multiphoton.pulses.pi_e1-f1.type": "gauss",
+   "mm.multiphoton.pulses.pi_e2-f2.frequency": 3423.464917683452,
+   "mm.multiphoton.pulses.pi_e2-f2.gain": 9266,
+   "mm.multiphoton.pulses.pi_e2-f2.length": 0,
+   "mm.multiphoton.pulses.pi_e2-f2.sigma": 0.035,
+   "mm.multiphoton.pulses.pi_e2-f2.type": "gauss",
+   "mm.multiphoton.pulses.pi_e3-f3.frequency": 3423.2192518006295,
+   "mm.multiphoton.pulses.pi_e3-f3.gain": 8326,
+   "mm.multiphoton.pulses.pi_e3-f3.length": 0,
+   "mm.multiphoton.pulses.pi_e3-f3.sigma": 0.035,
+   "mm.multiphoton.pulses.pi_e3-f3.type": "gauss",
+   "mm.multiphoton.pulses.pi_f0-g1.frequency": 2005.8600000000006,
+   "mm.multiphoton.pulses.pi_f0-g1.gain": 15000,
+   "mm.multiphoton.pulses.pi_f0-g1.length": 1.0955314021401903,
+   "mm.multiphoton.pulses.pi_f0-g1.sigma": 0.005,
+   "mm.multiphoton.pulses.pi_f0-g1.type": "flat_top",
+   "mm.multiphoton.pulses.pi_f1-g2.frequency": 2005.3250648263681,
+   "mm.multiphoton.pulses.pi_f1-g2.gain": 15000,
+   "mm.multiphoton.pulses.pi_f1-g2.length": 0.7774181220945486,
+   "mm.multiphoton.pulses.pi_f1-g2.sigma": 0.005,
+   "mm.multiphoton.pulses.pi_f1-g2.type": "flat_top",
+   "mm.multiphoton.pulses.pi_f2-g3.frequency": 2004.900423280029,
+   "mm.multiphoton.pulses.pi_f2-g3.gain": 15000,
+   "mm.multiphoton.pulses.pi_f2-g3.length": 0.6274662037166608,
+   "mm.multiphoton.pulses.pi_f2-g3.sigma": 0.005,
+   "mm.multiphoton.pulses.pi_f2-g3.type": "flat_top",
+   "mm.multiphoton.pulses.pi_f3-g4.frequency": 2004.3350000000019,
+   "mm.multiphoton.pulses.pi_f3-g4.gain": 15000,
+   "mm.multiphoton.pulses.pi_f3-g4.length": 0.5491206701698654,
+   "mm.multiphoton.pulses.pi_f3-g4.sigma": 0.005,
+   "mm.multiphoton.pulses.pi_f3-g4.type": "flat_top",
+   "mm.multiphoton.pulses.pi_g0-e0.frequency": 3571.676792043458,
+   "mm.multiphoton.pulses.pi_g0-e0.gain": 33953,
+   "mm.multiphoton.pulses.pi_g0-e0.length": 0,
+   "mm.multiphoton.pulses.pi_g0-e0.sigma": 0.005,
+   "mm.multiphoton.pulses.pi_g0-e0.type": "gauss",
+   "mm.multiphoton.pulses.pi_g1-e1.frequency": 3567.0799647644612,
+   "mm.multiphoton.pulses.pi_g1-e1.gain": 10480,
+   "mm.multiphoton.pulses.pi_g1-e1.length": 0,
+   "mm.multiphoton.pulses.pi_g1-e1.sigma": 0.035,
+   "mm.multiphoton.pulses.pi_g1-e1.type": "gauss",
+   "mm.multiphoton.pulses.pi_g2-e2.frequency": 3566.7644237298246,
+   "mm.multiphoton.pulses.pi_g2-e2.gain": 10373,
+   "mm.multiphoton.pulses.pi_g2-e2.length": 0,
+   "mm.multiphoton.pulses.pi_g2-e2.sigma": 0.035,
+   "mm.multiphoton.pulses.pi_g2-e2.type": "gauss",
+   "mm.multiphoton.pulses.pi_g3-e3.frequency": 3566.49698806312,
+   "mm.multiphoton.pulses.pi_g3-e3.gain": 10349,
+   "mm.multiphoton.pulses.pi_g3-e3.length": 0,
+   "mm.multiphoton.pulses.pi_g3-e3.sigma": 0.035,
+   "mm.multiphoton.pulses.pi_g3-e3.type": "gauss",
+   "mm.storage_swap_csv": "stor_name,freq (MHz),precision (MHz),pi (mus),h_pi (mus),gain (DAC units),last_update,bs_rate_coeffs_g,bs_rate_coeffs_e,freq_coeffs_g,freq_coeffs_e,gain_range_g,gain_range_e,joint_parity,dr_ac_stark_rate,dr_jp_phase\r\nM1-S1,351.82851425134135,,1.1114097826551754,0.5557048913275877,4003,2026-12-13 00:24:44.944709,\"[2.71800440497595e-10, 3.5345716702085755e-05, 0.004637980538245213]\",\"[2.617101263255993e-10, 3.5294007231684914e-05, 0.004325734776586894]\",\"[-5.581106410081517e-38, 3.497594370968036e-33, -9.616887835396205e-29, 1.5254876413827937e-24, -1.5436052438661202e-20, 1.0394805991067596e-16, -4.710657008562842e-13, 1.4165457172288612e-09, -2.702315932518365e-06, 0.002951349575509457, 351.4091770706108]\",\"[-5.787229142339564e-38, 3.802111265047564e-33, -1.0946991493160453e-28, 1.814289229539757e-24, -1.9113770560369206e-20, 1.3333788599713357e-16, -6.216883781567148e-13, 1.9059796222834023e-09, -3.6619565848027495e-06, 0.003960513805308279, 351.27622864846916]\",\"[2823.494166114352, 10936.689003179721]\",\"[2834.8504180018463, 11002.012121829115]\",\"[352.95224967922866, 3259, 3.513105914802541, 3.3374506190624142]\",,\r\nM1-S2,524.4882607248654,,0.7866057115527331,0.3933028557763665,3876,2026-12-12 19:00:39.487956,,,,,,,,,\r\nM1-S3,700.5010592847182,,0.8639282207407366,0.4319641103703683,5950,2026-12-12 20:13:23.338336,,,,,,,,,\r\nM1-S4,881.31,,1.150539137156214,0.5752695685781071,8987,2026-12-12 17:30:24.973199,,,,,,,,,\r\nM1-S5,1057.1631199975468,,1.291245816398602,0.645622908199301,8972,2026-12-12 20:27:33.371665,,,,,,,,,\r\nM1-S6,1248.9311906046817,,1.2598646143356966,0.6299323071678483,8280,2026-12-12 21:53:16.669353,,,,,,,,,\r\nM1-S7,1449.004787742162,,1.2891623164461994,0.6445811582230997,9159,2026-12-12 22:49:14.714610,,,,,,,,,\r\nM1-S8,-1.0,-1.0,-1.0,-1.0,-1,51:31.3,,,,,,,,,\r\nM1-S9,-1.0,-1.0,-1.0,-1.0,-1,51:31.3,,,,,,,,,\r\nM1-S10,-1.0,-1.0,-1.0,-1.0,-1,51:31.3,,,,,,,,,\r\nM1-S11,-1.0,-1.0,-1.0,-1.0,-1,51:31.3,,,,,,,,,\r\nM1-S12,-1.0,-1.0,-1.0,-1.0,-1,51:31.3,,,,,,,,,\r\nM1,1998.6845833536408,,0.5363752693376299,0.253355999848864,8000,2026-12-12 14:23:15.059619,,,,,,,,,\r\nM2,1834.95,0.01,1.054456464253018,0.5205148610361164,15000,2025-04-30 11:22:11.432806,,,,,,,,,\r\nM2-S1,175.63,0.01,2.173484394930442,1.086742197465221,1000,28:20.8,,,,,,,,,\r\nM2-S2,346.84,0.01,0.9088346637964616,0.4544173318982308,5000,33:56.1,,,,,,,,,\r\nM2-S3,523.22,0.01,1.5616152972943056,0.7808076486471528,5000,22:30.3,,,,,,,,,\r\nM2-S4,702.65,0.01,1.3867643810970816,0.6933821905485408,9000,25:33.1,,,,,,,,,\r\nM2-S5,878.78,0.01,1.303372428742593,0.6516862143712965,13500,00:05.4,,,,,,,,,\r\nM2-S6,1070.1,0.01,2.379621852651983,1.1898109263259915,9000,30:59.0,,,,,,,,,\r\nM2-S7,1249.7,0.01,1.796981380675857,0.8984906903379285,12000,56:07.5,,,,,,,,,\r\nM2-M1,173.79,0.01,0.463481103729313,0.2317405518646565,2000,2024-10-06 01:47:25.946153,,,,,,,,,\r\nM1-D2,2309.5330855877382,0.01,50.0,25.0,9000,2026-12-08 12:27:37.169260,,,,,,,,,\r\nM2-D2,2094.05,0.01,15.0,0.0,8000,2025-01-23 17:22:53.776061,,,,,,,,,\r\nM1-C,919.0,0.02,0.2511274014927775,0.1223541653088929,1000,2025-12-08 16:40:53.078714,,,,,,,,,\r\nM1_ce,2008.78,0.02,0.6179152963739796,0.3045227479057782,15000,2025-01-20 09:52:35.311227,,,,,,,,,\r\nM1-D1,2313.348929964947,,100.0,50.0,6000,2026-08-14 11:58:26.722474,,,,,,,,,\r\n"
+  }
+ },
+ "version": "90f5578ba37b"
+}
