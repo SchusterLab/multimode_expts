@@ -48,7 +48,10 @@ uv run mm-infra board fw v1     # v1 on the board, C:\python\qick at the v1 comm
 Both refuse while a job runs. All checkouts import the qick in `C:\python\qick` (`../qick` in
 `pyproject.toml`), so the command checks out the matching commit there: v1 = `645f8905`
 (0.2.291), v2 = `fc183845` (0.2.418). The worker stays stopped on v2: it follows a board restart,
-so it would run our v1 programs on the v2 firmware. A kernel that imported qick during the slot
+so it would run our v1 programs on the v2 firmware. `up` (also the boot autostart) and
+`restart worker` enforce this: they start the worker only if the board has `FW=v1` and
+`C:\python\qick` is at v1. Any other firmware (v2, labdev's v2l) or an unreadable board: the
+other pieces start, the worker does not, and `up` prints why. A kernel that imported qick during the slot
 has the v2 qick: restart it after `fw v1`. `infra status` shows both sides (`FW=v2, PC qick v2`).
 Do not use the launch cell of the board notebook any more.
 

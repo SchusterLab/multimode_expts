@@ -1,9 +1,9 @@
 """End to end: one autocal ladder through labdev's real engine on bf5sim (see e2e_labdev.py for the setup: a private
 Postgres, the pinned calibration as values, `labdev engine bf5sim` as a process).
 
-Submits `mmlab.autocal:autocal ladder=readout` (mock zeros: the resonator scan passes, being report-only; the single shot
-cannot calibrate and stops the ladder) and checks the store: two runs for the one job, `autocal.readout.res_spec` ok
-and `autocal.readout.single_shot` not ok, the job done but not ok with the stop as its error.
+Submits `mmlab.autocal:autocal ladder=readout recover=false` (mock zeros: the single shot cannot calibrate and stops the
+ladder) and checks the store: one run for the job, `autocal.readout.single_shot` not ok, the job done but not ok with
+the stop as its error.
 
 The snapshot is this checkout's working tree (tracked and untracked files, not the ignored ones), so it runs before a
 commit; e2e_labdev.py snapshots HEAD.
@@ -53,7 +53,7 @@ def main():
     eng = subprocess.Popen([E.PY, "-P", "-W", "ignore", "-m", "labdev.cli", "engine", "bf5sim", "--no-update"], env=E.ENV,
                            cwd=E.LABDEV, stdout=open(E.tmp / "engine.log", "w"), stderr=subprocess.STDOUT)
     try:
-        rc, out = E.labdev("submit", "bf5sim", "mmlab.autocal:autocal", "--wait", "ladder=readout",
+        rc, out = E.labdev("submit", "bf5sim", "mmlab.autocal:autocal", "--wait", "ladder=readout", "recover=false",
                            'overrides={"*": {"reps": 10}}', cwd=snap)
         print(out)
         c = db.connect()
@@ -65,8 +65,8 @@ def main():
             print("run", r["code"], r["experiment"], "ok", r["ok"], r["result"].get("reason", ""))
         assert job["status"] == "done" and job["ok"] is False, dict(job)
         assert "stopped at readout.single_shot" in (job["error"] or ""), dict(job)
-        assert [r["experiment"] for r in runs] == ["autocal.readout.res_spec", "autocal.readout.single_shot"], runs
-        assert [r["ok"] for r in runs] == [True, False] and runs[0]["fig"]
+        assert [r["experiment"] for r in runs] == ["autocal.readout.single_shot"], runs
+        assert [r["ok"] for r in runs] == [False]
         print("E2E AUTOCAL OK: job", job["id"], "runs", [r["code"] for r in runs])
     finally:
         eng.terminate()
