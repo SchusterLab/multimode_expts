@@ -5,23 +5,23 @@ this repo. Human contributors: see `README.md` for install/run, and `docs/` for
 long-form design specs. This file is for the things we otherwise re-explain at
 the start of every session.
 
-## This branch: labdev (tProc v2) — read this before the rest
+## The labdev line (tProc v2) — read this before the rest
 
-Branch `labdev-autocal-night` (guan) moves bf5 device work to labdev. Goal: a minimally
-supervised autocalibration on labdev, tested on real measurement runs. Where this section and
-the rest of this file disagree, this section wins. The rest describes the v1 path (job server,
-worker on `main`, `MultimodeStation`, `mm-infra`, Obsidian vault): it still runs on `main` for
-other people, but it does not apply to work on this branch.
+Branch `labdev` moves bf5 device work to labdev (tProc v2). guan and jonginn own this repo; Dave's
+agents did the first port. Where this section and the rest of this file disagree, this section
+wins. The rest describes the v1 path (job server, worker on `main`, `MultimodeStation`,
+`mm-infra`, Obsidian vault): it still exists on `main`, but it does not apply to work on `labdev`.
+Work on the labdev line goes on branches `labdev-<owner>/<step>` cut from `labdev`, merged by PR.
 
-- **State:** `docs/status/autocal.md` (labdev autocal, current). Design and port notes from
-  Dave's line: `docs/labdev/` on `origin/labdev`. Ignore `docs/STATUS.md` and
+- **State:** `docs/status/autocal.md` (labdev autocal, current). Design and port notes:
+  `docs/labdev/`. Ignore `docs/STATUS.md` and
   `docs/running_experiments.md` for device work here (v1).
 - **Device jobs:** through labdev only: `labdev submit bf5 mmlab.autocal:autocal --config <branch> ...`
   (or `mmlab.jobs:run`). The engine runs the **pushed** commit of the submitting checkout:
-  commit and push before every submit. One job at a time (shared FIFO queue with Dave's agent).
+  commit and push before every submit. One job at a time (one FIFO queue per setup, shared with others).
   Never load firmware. Never message Dave without guan's OK.
 - **Config:** one labdev config branch per coupler bias (`flux-0.15mA`, `flux-0.40mA`, ...).
-  No branch is canonical. Never write `main` (Dave's agent works there). Pass the matching
+  No branch is canonical. Do not write config `main` without the owner's OK (Dave's agent used it). Pass the matching
   `coupler_A` on every job.
 - **Records:** the labdev notebook `bf5`, not the vault and not `docs/log` (skill
   `labdev-notebook` in `qubit-measurement/skills/`). Keep measured numbers and model numbers
