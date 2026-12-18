@@ -1,0 +1,158 @@
+"""mmlab.core.timeline: the IR, frames, sweeps and JSON. Pure (no qick): runs in the repo env.
+
+Frame values are checked against numbers worked out by hand (360 * detuning * wait), not against the code."""
+import numpy as np
+import pytest
+
+from mmlab.core.pulse import Envelope, Pulse, Sweep
+from mmlab.core.readout import Readout
+from mmlab.core.timeline import (
+    Branch,
+    LBranch,
+    LDelay,
+    Lin,
+    LPlay,
+    Parallel,
+    Timeline,
+    axis_values,
+    branch,
+    delay,
+    lower,
+    measure,
+    parallel,
+    play,
+    raw,
+    repeat,
+    vz,
+)
+
+G = Envelope("gauss", sigma=0.02)
+HPI = Pulse("qubit", 3562.6, 0.1, 0.08, G, name="hpi_ge")
+PI = Pulse("qubit", 3562.6, 0.2, 0.08, G, name="pi_ge")
+RO = Readout(freq=750.0, gain=0.05, length=2.0, trig_offset=0.47, phase=317.5, threshold=-2.6)
+
+
+def ramsey(det=1.0, n=101):
+    w = Sweep(0.0, 10.0, n, "wait")
+    return Timeline(play(HPI, "q.ge"), delay(w), play(HPI, "q.ge"), measure(RO), frames={"q.ge": det})
+
+
+def test_ramsey_phase_follows_the_wait():
+    low = lower(ramsey(det=1.0))
+    second = [s for s in low.steps if isinstance(s, LPlay)][1].pulse
+    # 1 MHz for 10 us: 3600 deg at the last point, 0 at the first
+    assert second.phase.at({"wait": 0}, low.axes) == pytest.approx(0.0)
+    assert second.phase.at({"wait": 100}, low.axes) == pytest.approx(3600.0)
+    assert second.phase.at({"wait": 50}, low.axes) == pytest.approx(1800.0)
+    assert low.axes == {"wait": 101}
+
+
+def test_fixed_delay_and_virtual_z_add_constant_phase():
+    tl = Timeline(play(HPI, "q.ge"), delay(0.25), vz("q.ge", 30), play(HPI, "q.ge"), frames={"q.ge": 2.0})
+    p = [s for s in lower(tl).steps if isinstance(s, LPlay)][1].pulse
+    assert float(p.phase) == pytest.approx(360 * 2.0 * 0.25 + 30)
+
+
+def test_pulse_without_frame_keeps_its_phase():
+    tl = Timeline(delay(1.0), play(HPI.with_(phase=45)), frames={"q.ge": 3.0})
+    assert float([s for s in lower(tl).steps if isinstance(s, LPlay)][0].pulse.phase) == 45
+
+
+def test_echo_frame_from_two_half_waits():
+    w = Sweep(0.0, 5.0, 11, "wait")
+    tl = Timeline(play(HPI, "f"), delay(w), play(PI), delay(w), play(HPI, "f"), frames={"f": 0.5})
+    last = [s for s in lower(tl).steps if isinstance(s, LPlay)][-1].pulse
+    assert last.phase.at({"wait": 10}, {"wait": 11}) == pytest.approx(360 * 0.5 * 10.0)
+
+
+def test_shared_axis_and_two_axes():
+    tl = Timeline(play(PI.with_(gain=Sweep(0, 0.5, 21, "amp"))), delay(Sweep(0, 1, 5, "t")),
+                  play(PI.with_(freq=Sweep(3500, 3600, 21, "amp"))))
+    low = lower(tl)
+    assert list(low.axes.items()) == [("amp", 21), ("t", 5)]
+    with pytest.raises(ValueError, match="21 points and 5"):
+        lower(Timeline(play(PI.with_(gain=Sweep(0, 0.5, 21, "a"))), delay(Sweep(0, 1, 5, "a"))))
+
+
+def test_time_quantum_snaps_the_step_and_the_frame_follows():
+    q = 1 / 399.36
+    tl = Timeline(play(HPI, "f"), delay(Sweep(0.0, 0.2 * 100, 101, "w")), play(HPI, "f"), frames={"f": 1.0})
+    low = lower(tl, time_quantum=q)
+    step = 80 * q                                     # 0.2 us = 79.87 cycles -> 80
+    assert axis_values(low, "w")[1] == pytest.approx(step)
+    last = [s for s in low.steps if isinstance(s, LPlay)][-1].pulse
+    assert last.phase.at({"w": 100}, low.axes) == pytest.approx(360 * 1.0 * 100 * step)
+    with pytest.raises(ValueError, match="below half a clock cycle"):
+        lower(Timeline(delay(Sweep(0, 0.0005 * 9, 10))), time_quantum=q)
+
+
+def test_repeat_unrolls_and_reads_are_named():
+    tl = Timeline(repeat(3, play(PI), delay(0.01)), measure(RO, "herald"), measure(RO, "m"), measure(RO, "m"))
+    low = lower(tl)
+    assert sum(isinstance(s, LPlay) for s in low.steps) == 3
+    assert sum(isinstance(s, LDelay) for s in low.steps) == 3
+    assert low.reads == ["herald", "m", "m2"]
+
+
+def test_branch_holds_plays_only():
+    b = branch(RO, play(PI), name="reset")
+    assert isinstance(b, Branch)
+    with pytest.raises(TypeError, match="plays only"):
+        branch(RO, delay(1.0))
+    low = lower(Timeline(b, measure(RO)))
+    assert isinstance(low.steps[0], LBranch) and low.reads == ["reset", "m"]
+
+
+def test_parallel_and_nesting():
+    p = parallel(play(PI), measure(RO))
+    assert isinstance(p, Parallel)
+    with pytest.raises(TypeError):
+        parallel(delay(1.0))
+    inner = Timeline(play(HPI, "a"), frames={"a": 1.0})
+    tl = Timeline(inner, [delay(1.0), None], play(HPI, "a"))
+    assert tl.frames == {"a": 1.0} and len(tl) == 3
+    with pytest.raises(ValueError, match="two detunings"):
+        Timeline(inner, Timeline(frames={"a": 2.0}))
+
+
+def test_undeclared_frame_and_gauss_length_sweep_refused():
+    with pytest.raises(ValueError, match="does not declare"):
+        lower(Timeline(play(HPI, "nope")))
+    with pytest.raises(ValueError, match="Gaussian"):
+        lower(Timeline(play(PI.with_(length=Sweep(0.01, 0.1, 5)))))
+
+
+def test_lin_arithmetic():
+    a = Lin.of(Sweep(1.0, 3.0, 3, "x"))
+    b = a + 2 + a * 0.5
+    assert b.at({"x": 2}, {"x": 3}) == pytest.approx(3 + 2 + 1.5)
+    assert np.allclose(b.values("x", 3), [3.5, 5.0, 6.5])
+    with pytest.raises(TypeError):
+        float(a)
+
+
+def _fn(prog):
+    return None
+
+
+def test_json_round_trip():
+    tl = Timeline(play(HPI, "q.ge"), delay(Sweep(0, 1, 11, "w")), branch(RO, play(PI)), repeat(2, play(PI)),
+                  parallel(play(PI), measure(RO.with_(freq=Sweep(740, 760, 11, "w")))), vz("q.ge", 90),
+                  measure(RO, "m"), raw(_fn), frames={"q.ge": 0.5}, name="demo")
+    back = Timeline.from_json(tl.to_json())
+    assert back == tl and back.name == "demo"
+    assert back.ops[-1].fn is _fn
+
+
+def test_frame_starts_at_its_first_pulse():
+    """Waits before the first pulse of a frame do not count (the state starts in g: only relative phases matter)."""
+    tl = Timeline(delay(5.0), play(HPI, "f"), delay(0.5), play(HPI, "f"), frames={"f": 1.0})
+    a, b = [s.pulse.phase for s in lower(tl).steps if isinstance(s, LPlay)]
+    assert float(a) == 0.0 and float(b) == pytest.approx(180.0)
+
+
+def test_measure_takes_the_core_readout_only():
+    with pytest.raises(TypeError, match="Readout"):
+        measure({"freq": 750.0})
+    with pytest.raises(TypeError, match="Readout"):
+        branch(object(), play(PI))

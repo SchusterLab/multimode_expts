@@ -1,0 +1,2660 @@
+{
+ "amplitude_rabi_ef": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.0,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.142728
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.282953
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.450721
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.497396
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.497467,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.142728
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.282953
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.450721
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.497396
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "2": {
+     "envelopes": {
+      "env0": 896
+     },
+     "maxlen": 65536,
+     "used": 896
+    }
+   },
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "qubit": 2,
+    "readout": 5
+   },
+   "loops": [
+    [
+     "gain",
+     101
+    ]
+   ],
+   "pulses": 2,
+   "reads": [
+    "m"
+   ]
+  }
+ },
+ "amplitude_rabi_ge": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.0,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.165264
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.211939
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.497467,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.165264
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.211939
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "2": {
+     "envelopes": {
+      "env0": 896
+     },
+     "maxlen": 65536,
+     "used": 896
+    }
+   },
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "qubit": 2,
+    "readout": 5
+   },
+   "loops": [
+    [
+     "gain",
+     101
+    ]
+   ],
+   "pulses": 1,
+   "reads": [
+    "m"
+   ]
+  }
+ },
+ "echo_cp": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.070112,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.070112
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.070112,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.210337
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.330529
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.377204
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.070112,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 50.02504
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.070112,
+    "line": "qubit",
+    "phase": 7193.509614,
+    "style": "arb",
+    "t": 100.120192
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 100.240385
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 101.287059
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "2": {
+     "envelopes": {
+      "env0": 448,
+      "env1": 896
+     },
+     "maxlen": 65536,
+     "used": 1344
+    }
+   },
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "qubit": 2,
+    "readout": 5
+   },
+   "loops": [
+    [
+     "wait",
+     51
+    ]
+   ],
+   "pulses": 3,
+   "reads": [
+    "m"
+   ]
+  }
+ },
+ "echo_cpmg_2": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.070112,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 90.0,
+    "style": "arb",
+    "t": 0.070112
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 90.0,
+    "style": "arb",
+    "t": 0.210337
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.070112,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.350561
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.470753
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.517428
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.070112,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 90.0,
+    "style": "arb",
+    "t": 25.110176
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 90.0,
+    "style": "arb",
+    "t": 75.330529
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.070112,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 100.510817
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 100.63101
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 101.677684
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "2": {
+     "envelopes": {
+      "env0": 448,
+      "env1": 896
+     },
+     "maxlen": 65536,
+     "used": 1344
+    }
+   },
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "qubit": 2,
+    "readout": 5
+   },
+   "loops": [
+    [
+     "wait",
+     51
+    ]
+   ],
+   "pulses": 2,
+   "reads": [
+    "m"
+   ]
+  }
+ },
+ "error_amplification_ge_hpi_freq": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3566.132651,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.200321
+   },
+   {
+    "cond": null,
+    "freq": 3566.132651,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.363081
+   },
+   {
+    "cond": null,
+    "freq": 3566.132651,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 0.525841
+   },
+   {
+    "cond": null,
+    "freq": 3566.132651,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 0.688602
+   },
+   {
+    "cond": null,
+    "freq": 3566.132651,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.851362
+   },
+   {
+    "cond": null,
+    "freq": 3566.132651,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 1.014123
+   },
+   {
+    "cond": null,
+    "freq": 3566.132651,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 1.176883
+   },
+   {
+    "cond": null,
+    "freq": 3566.132651,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 1.339643
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 1.527444
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 2.574119
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3567.132645,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.200321
+   },
+   {
+    "cond": null,
+    "freq": 3567.132645,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.363081
+   },
+   {
+    "cond": null,
+    "freq": 3567.132645,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 0.525841
+   },
+   {
+    "cond": null,
+    "freq": 3567.132645,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 0.688602
+   },
+   {
+    "cond": null,
+    "freq": 3567.132645,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.851362
+   },
+   {
+    "cond": null,
+    "freq": 3567.132645,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 1.014123
+   },
+   {
+    "cond": null,
+    "freq": 3567.132645,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 1.176883
+   },
+   {
+    "cond": null,
+    "freq": 3567.132645,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 1.339643
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 1.527444
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 2.574119
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "2": {
+     "envelopes": {
+      "env0": 896
+     },
+     "maxlen": 65536,
+     "used": 896
+    }
+   },
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "qubit": 2,
+    "readout": 5
+   },
+   "loops": [
+    [
+     "x",
+     21
+    ]
+   ],
+   "pulses": 2,
+   "reads": [
+    "m"
+   ]
+  }
+ },
+ "error_amplification_ge_pi_gain": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.262528,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.200321
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.262528,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.363081
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.262528,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.525841
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.262528,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.688602
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.876402
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.923077
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.320515,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.200321
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.320515,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.363081
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.320515,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.525841
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.320515,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.688602
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.876402
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.923077
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "2": {
+     "envelopes": {
+      "env0": 896
+     },
+     "maxlen": 65536,
+     "used": 896
+    }
+   },
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "qubit": 2,
+    "readout": 5
+   },
+   "loops": [
+    [
+     "x",
+     21
+    ]
+   ],
+   "pulses": 1,
+   "reads": [
+    "m"
+   ]
+  }
+ },
+ "length_rabi_const": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.049991,
+    "kind": "pulse",
+    "length": 0.020032,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "const",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.070112
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.116787
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.049991,
+    "kind": "pulse",
+    "length": 1.001603,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "const",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 1.051683
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 2.098357
+   }
+  ],
+  "report": {
+   "envelopes": {},
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "qubit": 2,
+    "readout": 5
+   },
+   "loops": [
+    [
+     "length",
+     50
+    ]
+   ],
+   "pulses": 1,
+   "reads": [
+    "m"
+   ]
+  }
+ },
+ "length_rabi_ge": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.798778,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.848858
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.895533
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.798778,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.848858
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.895533
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "2": {
+     "envelopes": {
+      "env0": 5104
+     },
+     "maxlen": 65536,
+     "used": 5104
+    }
+   },
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "qubit": 2,
+    "readout": 5
+   },
+   "loops": [],
+   "pulses": 1,
+   "reads": [
+    "m"
+   ]
+  }
+ },
+ "qubit_spectroscopy_ef": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 3417.62063,
+    "gain": 0.002991,
+    "kind": "pulse",
+    "length": 0.999099,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.140224
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 1.159355
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 1.349659
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 2.396334
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 3427.620569,
+    "gain": 0.002991,
+    "kind": "pulse",
+    "length": 0.999099,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.140224
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 1.159355
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 1.349659
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 2.396334
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "2": {
+     "envelopes": {
+      "env0": 896,
+      "env1": 128
+     },
+     "maxlen": 65536,
+     "used": 1024
+    }
+   },
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "qubit": 2,
+    "readout": 5
+   },
+   "loops": [
+    [
+     "freq",
+     101
+    ]
+   ],
+   "pulses": 2,
+   "reads": [
+    "m"
+   ]
+  }
+ },
+ "qubit_spectroscopy_ge": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3561.63265,
+    "gain": 0.002991,
+    "kind": "pulse",
+    "length": 0.999099,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 1.42478
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 2.471454
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3571.632589,
+    "gain": 0.002991,
+    "kind": "pulse",
+    "length": 0.999099,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 1.42478
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 2.471454
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "2": {
+     "envelopes": {
+      "env0": 2560
+     },
+     "maxlen": 65536,
+     "used": 2560
+    }
+   },
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "qubit": 2,
+    "readout": 5
+   },
+   "loops": [
+    [
+     "freq",
+     101
+    ]
+   ],
+   "pulses": 1,
+   "reads": [
+    "m"
+   ]
+  }
+ },
+ "ramsey_ef": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.10016
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.117195,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.250401
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.117195,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 10.8,
+    "style": "arb",
+    "t": 0.420673
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.560897
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.736178
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.782853
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.10016
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.117195,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.250401
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.117195,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 3616.569225,
+    "style": "arb",
+    "t": 10.436699
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 10.576923
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 10.752204
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 11.798878
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "2": {
+     "envelopes": {
+      "env0": 896
+     },
+     "maxlen": 65536,
+     "used": 896
+    }
+   },
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "qubit": 2,
+    "readout": 5
+   },
+   "loops": [
+    [
+     "wait",
+     101
+    ]
+   ],
+   "pulses": 3,
+   "reads": [
+    "m"
+   ]
+  }
+ },
+ "ramsey_ge": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.10016
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 10.8,
+    "style": "arb",
+    "t": 0.270433
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.435697
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.482372
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.10016
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 3616.569225,
+    "style": "arb",
+    "t": 10.286458
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 10.451723
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 11.498397
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "2": {
+     "envelopes": {
+      "env0": 896
+     },
+     "maxlen": 65536,
+     "used": 896
+    }
+   },
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "qubit": 2,
+    "readout": 5
+   },
+   "loops": [
+    [
+     "wait",
+     101
+    ]
+   ],
+   "pulses": 2,
+   "reads": [
+    "m"
+   ]
+  }
+ },
+ "ramsey_ge_active_reset": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.05008
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.096755
+   },
+   {
+    "arg1": "s_port_l",
+    "cond": null,
+    "kind": "branch",
+    "op": "-",
+    "t": 6.297576,
+    "test": "S",
+    "threshold": -51565
+   },
+   {
+    "cond": "skip_reset_ge",
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 6.297576
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 8.438502
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 8.628806
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 9.675481
+   },
+   {
+    "arg1": "s_port_l",
+    "cond": null,
+    "kind": "branch",
+    "op": "-",
+    "t": 14.876302,
+    "test": "S",
+    "threshold": -51565
+   },
+   {
+    "cond": "skip_reset_ef",
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 14.876302
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 17.117388
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 1.08,
+    "style": "arb",
+    "t": 17.28766
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 17.452925
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 18.499599
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.05008
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.096755
+   },
+   {
+    "arg1": "s_port_l",
+    "cond": null,
+    "kind": "branch",
+    "op": "-",
+    "t": 6.297576,
+    "test": "S",
+    "threshold": -51565
+   },
+   {
+    "cond": "skip_reset_ge",
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 6.297576
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 8.438502
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 8.628806
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 9.675481
+   },
+   {
+    "arg1": "s_port_l",
+    "cond": null,
+    "kind": "branch",
+    "op": "-",
+    "t": 14.876302,
+    "test": "S",
+    "threshold": -51565
+   },
+   {
+    "cond": "skip_reset_ef",
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 14.876302
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 17.117388
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.14277,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 361.656918,
+    "style": "arb",
+    "t": 27.303686
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 27.46895
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 28.515625
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "2": {
+     "envelopes": {
+      "env0": 896
+     },
+     "maxlen": 65536,
+     "used": 896
+    }
+   },
+   "feedback": {
+    "branches": 2,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "qubit": 2,
+    "readout": 5
+   },
+   "loops": [
+    [
+     "wait",
+     101
+    ]
+   ],
+   "pulses": 4,
+   "reads": [
+    "reset_ge",
+    "reset_ef",
+    "m"
+   ]
+  }
+ },
+ "resonator_spectroscopy": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 748.808197,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 0.0,
+    "style": "const",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.046675
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 750.307831,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 0.0,
+    "style": "const",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.046675
+   }
+  ],
+  "report": {
+   "envelopes": {},
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "readout": 5
+   },
+   "loops": [
+    [
+     "freq",
+     151
+    ]
+   ],
+   "pulses": 0,
+   "reads": [
+    "m"
+   ]
+  }
+ },
+ "single_shot": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.0,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.165264
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.211939
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.165264
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.211939
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "2": {
+     "envelopes": {
+      "env0": 896
+     },
+     "maxlen": 65536,
+     "used": 896
+    }
+   },
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "qubit": 2,
+    "readout": 5
+   },
+   "loops": [
+    [
+     "state",
+     2
+    ]
+   ],
+   "pulses": 1,
+   "reads": [
+    "m"
+   ]
+  }
+ },
+ "single_shot_active_reset": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.05008
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.096755
+   },
+   {
+    "arg1": "s_port_l",
+    "cond": null,
+    "kind": "branch",
+    "op": "-",
+    "t": 6.297576,
+    "test": "S",
+    "threshold": -51565
+   },
+   {
+    "cond": "skip_reset_ge",
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 6.297576
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 8.438502
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 8.628806
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 9.675481
+   },
+   {
+    "arg1": "s_port_l",
+    "cond": null,
+    "kind": "branch",
+    "op": "-",
+    "t": 14.876302,
+    "test": "S",
+    "threshold": -51565
+   },
+   {
+    "cond": "skip_reset_ef",
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 14.876302
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 17.017228
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 18.063902
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.0,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 25.0626
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 25.227865
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 26.274539
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.05008
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.096755
+   },
+   {
+    "arg1": "s_port_l",
+    "cond": null,
+    "kind": "branch",
+    "op": "-",
+    "t": 6.297576,
+    "test": "S",
+    "threshold": -51565
+   },
+   {
+    "cond": "skip_reset_ge",
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 6.297576
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 8.438502
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 8.628806
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 9.675481
+   },
+   {
+    "arg1": "s_port_l",
+    "cond": null,
+    "kind": "branch",
+    "op": "-",
+    "t": 14.876302,
+    "test": "S",
+    "threshold": -51565
+   },
+   {
+    "cond": "skip_reset_ef",
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 14.876302
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 17.017228
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 18.063902
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 25.0626
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 25.227865
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 26.274539
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "2": {
+     "envelopes": {
+      "env0": 896
+     },
+     "maxlen": 65536,
+     "used": 896
+    }
+   },
+   "feedback": {
+    "branches": 2,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "qubit": 2,
+    "readout": 5
+   },
+   "loops": [
+    [
+     "state",
+     2
+    ]
+   ],
+   "pulses": 3,
+   "reads": [
+    "reset_ge",
+    "reset_ef",
+    "herald",
+    "m"
+   ]
+  }
+ },
+ "t1_ef": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.140224
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.330529
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.470753
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.517428
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.140224
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 300.360577
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 300.500801
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 301.547476
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "2": {
+     "envelopes": {
+      "env0": 896
+     },
+     "maxlen": 65536,
+     "used": 896
+    }
+   },
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "qubit": 2,
+    "readout": 5
+   },
+   "loops": [
+    [
+     "wait",
+     61
+    ]
+   ],
+   "pulses": 2,
+   "reads": [
+    "m"
+   ]
+  }
+ },
+ "t1_ge": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 0.190304
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1.236979
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.0
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 1000.290465
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 1001.337139
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "2": {
+     "envelopes": {
+      "env0": 896
+     },
+     "maxlen": 65536,
+     "used": 896
+    }
+   },
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "qubit": 2,
+    "readout": 5
+   },
+   "loops": [
+    [
+     "wait",
+     101
+    ]
+   ],
+   "pulses": 1,
+   "reads": [
+    "m"
+   ]
+  }
+ }
+}

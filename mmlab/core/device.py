@@ -25,6 +25,7 @@ from typing import Any
 
 from . import keys as K
 from .pulse import CONST, Envelope, Pulse, Sweep, Value
+from .readout import Readout
 
 GAUSS_SIGMAS = 4.0            # a gauss pulse is 4 sigma long (the port's `_named_arb(..., 4, ...)`)
 SETUP_ROOTS = tuple(sorted({k.pattern.split(".")[0] for k in K.SETUP} | set(K.LEGACY_ROOTS)))
@@ -172,33 +173,6 @@ class Transition:
     def hpi(self, phase: Value = 0.0, **over) -> Pulse:
         """The calibrated pi/2 pulse at `phase` (deg); the same overrides as pi()."""
         return self._pulse("hpi", phase=phase, **over)
-
-
-@dataclass(frozen=True)
-class Readout:
-    """The qubit's readout, typed. `reads` lists the keys its fields came from."""
-    freq: float
-    gain: float
-    length: float
-    trig_offset: float
-    phase: float = 0.0
-    threshold: float | None = None
-    relax_delay: float | None = None
-    Ig: float | None = None
-    Ie: float | None = None
-    line: str = "readout"
-    reads: tuple[str, ...] = field(default=(), compare=False)
-
-    def pulse(self, **over) -> Pulse:
-        """The readout tone as a Pulse (const, `length` long); overrides for freq, gain, length, phase."""
-        fields = dict(freq=self.freq, gain=self.gain, length=self.length, phase=self.phase)
-        bad = set(over) - set(fields) - {"name"}
-        if bad:
-            raise TypeError(f"readout.pulse(): unknown override(s) {sorted(bad)}")
-        name = over.pop("name", "q.readout")
-        used = {f"readout.{f}" for f in fields if f not in over}
-        reads = tuple(k for k in self.reads if k.split(":", 1)[1] in used)
-        return Pulse(line=self.line, envelope=CONST, name=name, reads=reads, **{**fields, **over})
 
 
 @dataclass(frozen=True)

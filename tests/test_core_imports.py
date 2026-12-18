@@ -27,3 +27,10 @@ def test_the_check_sees_a_forbidden_import(tmp_path):
     p = tmp_path / "x.py"
     p.write_text("def f():\n    from slab import AttrDict\n")
     assert [m for m in _imports(p) if m.split('.')[0] in FORBIDDEN] == ["slab"]
+
+
+def test_only_compile_and_mock_import_qick():
+    """rebuild.md decision 6: the rest of the core is pure, so it runs and tests without qick."""
+    users = sorted({p.relative_to(CORE).as_posix() for p in CORE.rglob("*.py") for m in _imports(p)
+                    if m.split(".")[0] == "qick"})
+    assert set(users) <= {"compile.py", "mock.py"}, users
