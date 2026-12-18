@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .pulse import Sweep
+from .pulse import CONST, Pulse, Sweep
 
 
 @dataclass(frozen=True)
@@ -30,7 +30,8 @@ class Readout:
     trig_offset  window start after the tone start (us): the time of flight
     phase      tone phase (deg): rotates the IQ plane (calibrated so g -> e lies along +I)
     threshold  on I after `phase` (ADC units per cycle): above it reads as excited; used by `branch`
-    reads      config keys it was built from ("q:readout.freq")
+    relax_delay  wait between shots (us), Ig / Ie: mean I of g and e (calibration values that travel with it)
+    reads      config keys it was built from ("q:readout.freq"); the Device (mmlab/core/device.py) builds it
     """
     freq: float | Sweep
     gain: float
@@ -39,6 +40,9 @@ class Readout:
     phase: float = 0.0
     window: float | None = None
     threshold: float | None = None
+    relax_delay: float | None = None
+    Ig: float | None = None
+    Ie: float | None = None
     line: str = "readout"
     adc: str = "readout"
     reads: tuple = field(default=(), compare=False)
@@ -47,15 +51,16 @@ class Readout:
     def window_us(self) -> float:
         return float(self.length if self.window is None else self.window)
 
-    @classmethod
-    def of(cls, r) -> Readout:
-        """A core Readout from any readout-like object: itself, or the Device's typed readout
-        (mmlab.core.device.Readout: freq, gain, length, trig_offset, phase, threshold, reads)."""
-        if isinstance(r, cls):
-            return r
-        return cls(freq=r.freq, gain=float(r.gain), length=float(r.length), trig_offset=float(r.trig_offset),
-                   phase=float(r.phase or 0.0), threshold=None if r.threshold is None else float(r.threshold),
-                   line=getattr(r, "line", "readout"), reads=tuple(getattr(r, "reads", ())))
+    def pulse(self, **over) -> Pulse:
+        """The readout tone as a Pulse (const, `length` long); overrides for freq, gain, length, phase."""
+        fields = dict(freq=self.freq, gain=self.gain, length=self.length, phase=self.phase)
+        bad = set(over) - set(fields) - {"name"}
+        if bad:
+            raise TypeError(f"readout.pulse(): unknown override(s) {sorted(bad)}")
+        name = over.pop("name", "q.readout")
+        used = {f"readout.{f}" for f in fields if f not in over}
+        reads = tuple(k for k in self.reads if k.split(":", 1)[1] in used)
+        return Pulse(line=self.line, envelope=CONST, name=name, reads=reads, **{**fields, **over})
 
     def with_(self, **kw) -> Readout:
         from dataclasses import replace

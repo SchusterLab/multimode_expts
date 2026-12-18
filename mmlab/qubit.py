@@ -29,7 +29,6 @@ import json
 import numpy as np
 
 from mmlab.core.pulse import Envelope, Pulse, Sweep
-from mmlab.core.readout import Readout
 from mmlab.core.run import Coord, Data, Outer, Scan
 from mmlab.core.timeline import Timeline, branch, delay, measure, play, repeat
 
@@ -63,7 +62,7 @@ def active_reset(q, ef: bool = True, herald: bool = True) -> Timeline:
     50 ns, read and pi_ge if excited, 2 us; [pi_ef, 50 ns, read and pi_ge if excited, 2 us]; [herald read, 2 us].
     Reads: reset_ge, reset_ef, herald. Timing from the configuration (q:active_reset.settle, .margin, .wait)."""
     ar = q.active_reset
-    ro = Readout.of(ar.readout).with_(threshold=ar.threshold)
+    ro = ar.readout.with_(threshold=ar.threshold)
     fb = dict(settle=ar.settle, margin=ar.margin)
     ops = [delay(0.05), branch(ro, play(ar.pi_ge), name="reset_ge", **fb), delay(ar.wait)]
     if ef:
@@ -202,7 +201,7 @@ def resonator_spectroscopy(q, freq: Sweep, reps: int = 500, relax: float = 50.0,
     sent before every readout); the window is the tone length (v1 added one readout cycle); readout phase 0 as the
     port (the IQ phase is not calibrated across frequencies). Estimator: fitting.spectroscopy.fit_resonator on |z|."""
     freq = Sweep(freq.start, freq.stop, freq.n, "freq")
-    ro = Readout.of(q.readout).with_(freq=freq, phase=0.0)
+    ro = q.readout.with_(freq=freq, phase=0.0)
     tl = Timeline([play(q.ge.pi())] if pulse_e else [], measure(ro), delay(relax), name="resonator_spectroscopy")
     return Scan("resonator_spectroscopy", tl, [Coord("freq", "MHz", freq.values(), param="freq")], fit_resonator, reps=reps,
                 meta=dict(freq=[freq.start, freq.stop, freq.n], relax=relax, pulse_e=pulse_e))

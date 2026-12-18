@@ -20,7 +20,7 @@ labdev submit bf5 mmlab.qubit:run name=ramsey wait=0.01:10.01:101 detuning=1.0 c
 |---|---|
 | `mmlab/core/timeline.py` | The IR: `play`, `delay`, `parallel`, `measure`, `branch` (feedback), `repeat`, `vz`, `raw`; frames; sweeps on named axes; JSON. `lower()` gives the flat steps that the compiler and the simulator both read. Pure. |
 | `mmlab/core/compile.py` | Timeline -> `AveragerProgramV2` (qick 0.2.450). The only place that knows generator numbers and clocks. Reports what it chose. `schedule(prog)` lists what any v2 program plays, in physical units. |
-| `mmlab/core/readout.py` | `Readout` (what `measure` takes), `ShotLayout` (reads by name; replaces `lane_layout`), `Discriminator`. Pure. |
+| `mmlab/core/readout.py` | `Readout` (what `measure` and `branch` take; `dev.q.readout` builds it), `ShotLayout` (reads by name; replaces `lane_layout`), `Discriminator`. Pure. |
 | `mmlab/core/run.py` | `Scan` (timeline + coordinates + estimator), `acquire`, `run(ctx, scan)`: one `ctx.save` per experiment (arrays, result, timeline JSON, compile report, figure). No station object. |
 | `mmlab/core/sim.py` | A qutrit with T1/T2, detuning, amplitude error and dispersive IQ blobs that answers a lowered timeline. Plugs into the mock board. Pure. |
 | `mmlab/core/mock.py` | The mock board for qick 0.2.450 programs, with the drivers' resource checks; imports nothing from `experiments`. |

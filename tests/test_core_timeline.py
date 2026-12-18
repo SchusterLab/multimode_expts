@@ -149,3 +149,10 @@ def test_frame_starts_at_its_first_pulse():
     tl = Timeline(delay(5.0), play(HPI, "f"), delay(0.5), play(HPI, "f"), frames={"f": 1.0})
     a, b = [s.pulse.phase for s in lower(tl).steps if isinstance(s, LPlay)]
     assert float(a) == 0.0 and float(b) == pytest.approx(180.0)
+
+
+def test_measure_takes_the_core_readout_only():
+    with pytest.raises(TypeError, match="Readout"):
+        measure({"freq": 750.0})
+    with pytest.raises(TypeError, match="Readout"):
+        branch(object(), play(PI))

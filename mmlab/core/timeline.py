@@ -150,18 +150,22 @@ def parallel(*items) -> Parallel:
     return Parallel(items)
 
 
-def measure(readout, name: str = "m") -> Measure:
-    """readout: a core Readout or the Device's (dev.q.readout)."""
-    return Measure(Readout.of(readout), name)
+def measure(readout: Readout, name: str = "m") -> Measure:
+    if not isinstance(readout, Readout):
+        raise TypeError(f"measure() takes a Readout (dev.q.readout), got {type(readout).__name__}")
+    return Measure(readout, name)
 
 
-def branch(readout, *ops, name: str = "branch", settle: float | None = None, margin: float | None = None) -> Branch:
+def branch(readout: Readout, *ops, name: str = "branch", settle: float | None = None,
+           margin: float | None = None) -> Branch:
     """settle / margin (us): the feedback timing (dev.q.active_reset.settle / .margin); None: the compiler's."""
     ops = _flat(ops)
     bad = [type(o).__name__ for o in ops if not isinstance(o, (Play, Parallel))]
     if bad:
         raise TypeError(f"a branch body holds plays only (a frame cannot depend on a result), got {bad}")
-    return Branch(Readout.of(readout), ops, name, None if settle is None else float(settle),
+    if not isinstance(readout, Readout):
+        raise TypeError(f"branch() takes a Readout (dev.q.readout), got {type(readout).__name__}")
+    return Branch(readout, ops, name, None if settle is None else float(settle),
                   None if margin is None else float(margin))
 
 
