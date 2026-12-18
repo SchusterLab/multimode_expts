@@ -1,0 +1,5571 @@
+{
+ "floquet_error_amplification_S4_freq": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 2258.688801,
+    "gain": 0.213636,
+    "kind": "pulse",
+    "length": 50.0,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.15024
+   },
+   {
+    "cond": null,
+    "freq": 2259.919981,
+    "gain": 0.213636,
+    "kind": "pulse",
+    "length": 50.0,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 50.180288
+   },
+   {
+    "cond": null,
+    "freq": 2259.584963,
+    "gain": 0.213636,
+    "kind": "pulse",
+    "length": 50.0,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 100.210337
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 152.241086
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 153.28776
+   },
+   {
+    "arg1": "s_port_l",
+    "cond": null,
+    "kind": "branch",
+    "op": "-",
+    "t": 158.488582,
+    "test": "S",
+    "threshold": -51565
+   },
+   {
+    "cond": "skip_reset_ge",
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 158.488582
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 160.629507
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 160.819812
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 161.866486
+   },
+   {
+    "arg1": "s_port_l",
+    "cond": null,
+    "kind": "branch",
+    "op": "-",
+    "t": 167.067308,
+    "test": "S",
+    "threshold": -51565
+   },
+   {
+    "cond": "skip_reset_ef",
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 167.067308
+   },
+   {
+    "cond": null,
+    "freq": 868.676827,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 169.218249
+   },
+   {
+    "cond": null,
+    "freq": 2259.584963,
+    "gain": 0.213636,
+    "kind": "pulse",
+    "length": 50.0,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 170.612981
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 222.854067
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 223.014323
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 223.174579
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 223.763021
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 223.820613
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 223.878205
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 223.935797
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 223.993389
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.050982
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.108574
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.166166
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.223758
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.28135
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.338942
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.396534
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.454127
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.511719
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.569311
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.626903
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.684495
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.742087
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.799679
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.857272
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.914864
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.972456
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.030048
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.08764
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.145232
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.202825
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.260417
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.318009
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.375601
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.433193
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.490785
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.548377
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.60597
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.663562
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.721154
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.778746
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.836338
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.89393
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.951522
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 226.009115
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.066707
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.124299
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.181891
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.239483
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.297075
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.354667
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.41226
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.469852
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.527444
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.585036
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.642628
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.70022
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.757812
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.815405
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.872997
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.930589
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.988181
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.045773
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.103365
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.160958
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.21855
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.276142
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.333734
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.391326
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.448918
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.50651
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.564103
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.621695
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.679287
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.736879
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.794471
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.852063
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.909655
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.967248
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 228.02484
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 228.082432
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 228.140024
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 228.197616
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 228.255208
+   },
+   {
+    "cond": null,
+    "freq": 868.336345,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 228.3128
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 228.380409
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 228.978866
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 229.154147
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 230.200821
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 2258.688801,
+    "gain": 0.213636,
+    "kind": "pulse",
+    "length": 50.0,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.15024
+   },
+   {
+    "cond": null,
+    "freq": 2259.919981,
+    "gain": 0.213636,
+    "kind": "pulse",
+    "length": 50.0,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 50.180288
+   },
+   {
+    "cond": null,
+    "freq": 2259.584963,
+    "gain": 0.213636,
+    "kind": "pulse",
+    "length": 50.0,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 100.210337
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 152.241086
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 153.28776
+   },
+   {
+    "arg1": "s_port_l",
+    "cond": null,
+    "kind": "branch",
+    "op": "-",
+    "t": 158.488582,
+    "test": "S",
+    "threshold": -51565
+   },
+   {
+    "cond": "skip_reset_ge",
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 158.488582
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 160.629507
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 160.819812
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 161.866486
+   },
+   {
+    "arg1": "s_port_l",
+    "cond": null,
+    "kind": "branch",
+    "op": "-",
+    "t": 167.067308,
+    "test": "S",
+    "threshold": -51565
+   },
+   {
+    "cond": "skip_reset_ef",
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 167.067308
+   },
+   {
+    "cond": null,
+    "freq": 868.676827,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 169.218249
+   },
+   {
+    "cond": null,
+    "freq": 2259.584963,
+    "gain": 0.213636,
+    "kind": "pulse",
+    "length": 50.0,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 170.612981
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 222.854067
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 223.014323
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 223.174579
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 223.763021
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 223.820613
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 223.878205
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 223.935797
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 223.993389
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.050982
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.108574
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.166166
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.223758
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.28135
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.338942
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.396534
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.454127
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.511719
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.569311
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.626903
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.684495
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.742087
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.799679
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.857272
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.914864
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 224.972456
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.030048
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.08764
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.145232
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.202825
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.260417
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.318009
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.375601
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.433193
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.490785
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.548377
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.60597
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.663562
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.721154
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.778746
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.836338
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.89393
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 225.951522
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 226.009115
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.066707
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.124299
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.181891
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.239483
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.297075
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.354667
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.41226
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.469852
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.527444
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.585036
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.642628
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.70022
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.757812
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.815405
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.872997
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.930589
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 226.988181
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.045773
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.103365
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.160958
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.21855
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.276142
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.333734
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.391326
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.448918
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.50651
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.564103
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.621695
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.679287
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.736879
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.794471
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.852063
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.909655
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 227.967248
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 228.02484
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 228.082432
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 228.140024
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 228.197616
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 228.255208
+   },
+   {
+    "cond": null,
+    "freq": 868.436289,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 228.3128
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 228.380409
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 228.978866
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 229.154147
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 230.200821
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "0": {
+     "envelopes": {
+      "env2": 192
+     },
+     "maxlen": 65536,
+     "used": 192
+    },
+    "1": {
+     "envelopes": {
+      "env0": 192,
+      "env3": 336
+     },
+     "maxlen": 65536,
+     "used": 528
+    },
+    "2": {
+     "envelopes": {
+      "env1": 896
+     },
+     "maxlen": 65536,
+     "used": 896
+    }
+   },
+   "feedback": {
+    "branches": 2,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "flux_high": 1,
+    "flux_low": 1,
+    "qubit": 2,
+    "readout": 5,
+    "sideband": 0
+   },
+   "loops": [
+    [
+     "x",
+     50
+    ]
+   ],
+   "pulses": 9,
+   "reads": [
+    "reset_ge",
+    "reset_ef",
+    "m"
+   ]
+  }
+ },
+ "stark_amplification_S4_from_S6": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 2258.688801,
+    "gain": 0.213636,
+    "kind": "pulse",
+    "length": 50.0,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.15024
+   },
+   {
+    "cond": null,
+    "freq": 2259.919981,
+    "gain": 0.213636,
+    "kind": "pulse",
+    "length": 50.0,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 50.180288
+   },
+   {
+    "cond": null,
+    "freq": 2259.584963,
+    "gain": 0.213636,
+    "kind": "pulse",
+    "length": 50.0,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 100.210337
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 152.241086
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 153.28776
+   },
+   {
+    "arg1": "s_port_l",
+    "cond": null,
+    "kind": "branch",
+    "op": "-",
+    "t": 158.488582,
+    "test": "S",
+    "threshold": -51565
+   },
+   {
+    "cond": "skip_reset_ge",
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 158.488582
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 160.629507
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 160.819812
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 161.866486
+   },
+   {
+    "arg1": "s_port_l",
+    "cond": null,
+    "kind": "branch",
+    "op": "-",
+    "t": 167.067308,
+    "test": "S",
+    "threshold": -51565
+   },
+   {
+    "cond": "skip_reset_ef",
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 167.067308
+   },
+   {
+    "cond": null,
+    "freq": 868.676827,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 169.218249
+   },
+   {
+    "cond": null,
+    "freq": 2259.584963,
+    "gain": 0.213636,
+    "kind": "pulse",
+    "length": 50.0,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 170.612981
+   },
+   {
+    "cond": null,
+    "freq": 1236.785773,
+    "gain": 0.30672,
+    "kind": "pulse",
+    "length": 1.166867,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 222.653746
+   },
+   {
+    "cond": null,
+    "freq": 2259.584963,
+    "gain": 0.213636,
+    "kind": "pulse",
+    "length": 50.0,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 224.161158
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 276.201923
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 276.362179
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 276.522436
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.110877
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.16847
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.226062
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.283654
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.341246
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.398838
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.45643
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.514022
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.571615
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.629207
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.686799
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.744391
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.801983
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.859575
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.917167
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.97476
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.032352
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.089944
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.147536
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.205128
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.26272
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 278.320313
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.377905
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 278.435497
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.493089
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 278.550681
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.608273
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 278.665865
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.723458
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 278.78105
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.838642
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 278.896234
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.953826
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 279.011418
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 279.06901
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 279.126603
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": -48.0,
+    "style": "arb",
+    "t": 279.184195
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": -48.0,
+    "style": "arb",
+    "t": 279.241787
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": -48.0,
+    "style": "arb",
+    "t": 279.299379
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": -48.0,
+    "style": "arb",
+    "t": 279.356971
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": -48.0,
+    "style": "arb",
+    "t": 279.414563
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": -48.0,
+    "style": "arb",
+    "t": 279.472155
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": -48.0,
+    "style": "arb",
+    "t": 279.529748
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": -48.0,
+    "style": "arb",
+    "t": 279.58734
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": -48.0,
+    "style": "arb",
+    "t": 279.644932
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": -48.0,
+    "style": "arb",
+    "t": 279.702524
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": -48.0,
+    "style": "arb",
+    "t": 279.760116
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": -48.0,
+    "style": "arb",
+    "t": 279.817708
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": -48.0,
+    "style": "arb",
+    "t": 279.8753
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": -48.0,
+    "style": "arb",
+    "t": 279.932893
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": -48.0,
+    "style": "arb",
+    "t": 279.990485
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": -48.0,
+    "style": "arb",
+    "t": 280.048077
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": -48.0,
+    "style": "arb",
+    "t": 280.105669
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": -48.0,
+    "style": "arb",
+    "t": 280.163261
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": -48.0,
+    "style": "arb",
+    "t": 280.220853
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": -48.0,
+    "style": "arb",
+    "t": 280.278446
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 280.346054
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 280.959535
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 282.00621
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 2258.688801,
+    "gain": 0.213636,
+    "kind": "pulse",
+    "length": 50.0,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.15024
+   },
+   {
+    "cond": null,
+    "freq": 2259.919981,
+    "gain": 0.213636,
+    "kind": "pulse",
+    "length": 50.0,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 50.180288
+   },
+   {
+    "cond": null,
+    "freq": 2259.584963,
+    "gain": 0.213636,
+    "kind": "pulse",
+    "length": 50.0,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 100.210337
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 152.241086
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 153.28776
+   },
+   {
+    "arg1": "s_port_l",
+    "cond": null,
+    "kind": "branch",
+    "op": "-",
+    "t": 158.488582,
+    "test": "S",
+    "threshold": -51565
+   },
+   {
+    "cond": "skip_reset_ge",
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 158.488582
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 160.629507
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 160.819812
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 161.866486
+   },
+   {
+    "arg1": "s_port_l",
+    "cond": null,
+    "kind": "branch",
+    "op": "-",
+    "t": 167.067308,
+    "test": "S",
+    "threshold": -51565
+   },
+   {
+    "cond": "skip_reset_ef",
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 167.067308
+   },
+   {
+    "cond": null,
+    "freq": 868.676827,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 169.218249
+   },
+   {
+    "cond": null,
+    "freq": 2259.584963,
+    "gain": 0.213636,
+    "kind": "pulse",
+    "length": 50.0,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 170.612981
+   },
+   {
+    "cond": null,
+    "freq": 1236.785773,
+    "gain": 0.30672,
+    "kind": "pulse",
+    "length": 1.166867,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 222.653746
+   },
+   {
+    "cond": null,
+    "freq": 2259.584963,
+    "gain": 0.213636,
+    "kind": "pulse",
+    "length": 50.0,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 224.161158
+   },
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 276.201923
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 276.362179
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 276.522436
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.110877
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.16847
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.226062
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.283654
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.341246
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.398838
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.45643
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.514022
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.571615
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.629207
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.686799
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.744391
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.801983
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.859575
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.917167
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 277.97476
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.032352
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.089944
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.147536
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.205128
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.26272
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 278.320313
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.377905
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 278.435497
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.493089
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 278.550681
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.608273
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 278.665865
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.723458
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 278.78105
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.838642
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 278.896234
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 278.953826
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 279.011418
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 279.06901
+   },
+   {
+    "cond": null,
+    "freq": 1236.323243,
+    "gain": 0.20213,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "arb",
+    "t": 279.126603
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 47.999999,
+    "style": "arb",
+    "t": 279.184195
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 47.999999,
+    "style": "arb",
+    "t": 279.241787
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 47.999999,
+    "style": "arb",
+    "t": 279.299379
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 47.999999,
+    "style": "arb",
+    "t": 279.356971
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 47.999999,
+    "style": "arb",
+    "t": 279.414563
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 47.999999,
+    "style": "arb",
+    "t": 279.472155
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 47.999999,
+    "style": "arb",
+    "t": 279.529748
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 47.999999,
+    "style": "arb",
+    "t": 279.58734
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 47.999999,
+    "style": "arb",
+    "t": 279.644932
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 47.999999,
+    "style": "arb",
+    "t": 279.702524
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 47.999999,
+    "style": "arb",
+    "t": 279.760116
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 47.999999,
+    "style": "arb",
+    "t": 279.817708
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 47.999999,
+    "style": "arb",
+    "t": 279.8753
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 47.999999,
+    "style": "arb",
+    "t": 279.932893
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 47.999999,
+    "style": "arb",
+    "t": 279.990485
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 47.999999,
+    "style": "arb",
+    "t": 280.048077
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 47.999999,
+    "style": "arb",
+    "t": 280.105669
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 47.999999,
+    "style": "arb",
+    "t": 280.163261
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 47.999999,
+    "style": "arb",
+    "t": 280.220853
+   },
+   {
+    "cond": null,
+    "freq": 868.386346,
+    "gain": 0.182262,
+    "kind": "pulse",
+    "length": 0.052584,
+    "line": "flux_low",
+    "phase": 47.999999,
+    "style": "arb",
+    "t": 280.278446
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 280.346054
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 280.959535
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 282.00621
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "0": {
+     "envelopes": {
+      "env2": 192
+     },
+     "maxlen": 65536,
+     "used": 192
+    },
+    "1": {
+     "envelopes": {
+      "env0": 192,
+      "env3": 336
+     },
+     "maxlen": 65536,
+     "used": 528
+    },
+    "2": {
+     "envelopes": {
+      "env1": 896
+     },
+     "maxlen": 65536,
+     "used": 896
+    }
+   },
+   "feedback": {
+    "branches": 2,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "flux_high": 1,
+    "flux_low": 1,
+    "qubit": 2,
+    "readout": 5,
+    "sideband": 0
+   },
+   "loops": [
+    [
+     "advance",
+     51
+    ]
+   ],
+   "pulses": 12,
+   "reads": [
+    "reset_ge",
+    "reset_ef",
+    "m"
+   ]
+  }
+ },
+ "storage_chevron_S4": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3566.668891,
+    "gain": 0.295733,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.010016
+   },
+   {
+    "cond": null,
+    "freq": 3422.484974,
+    "gain": 0.235244,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.170272
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.330529
+   },
+   {
+    "cond": null,
+    "freq": 868.076826,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 0.020032,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.928986
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.999099
+   },
+   {
+    "cond": null,
+    "freq": 3422.484974,
+    "gain": 0.235244,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 1.597556
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 1.822917
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 2.869591
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3566.668891,
+    "gain": 0.295733,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.010016
+   },
+   {
+    "cond": null,
+    "freq": 3422.484974,
+    "gain": 0.235244,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.170272
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.330529
+   },
+   {
+    "cond": null,
+    "freq": 869.276816,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 4.927885,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.928986
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 5.906951
+   },
+   {
+    "cond": null,
+    "freq": 3422.484974,
+    "gain": 0.235244,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 6.505409
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 6.730769
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 7.777444
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "0": {
+     "envelopes": {
+      "env1": 192
+     },
+     "maxlen": 65536,
+     "used": 192
+    },
+    "1": {
+     "envelopes": {
+      "env2": 192
+     },
+     "maxlen": 65536,
+     "used": 192
+    },
+    "2": {
+     "envelopes": {
+      "env0": 896
+     },
+     "maxlen": 65536,
+     "used": 896
+    }
+   },
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "flux_low": 1,
+    "qubit": 2,
+    "readout": 5,
+    "sideband": 0
+   },
+   "loops": [
+    [
+     "freq",
+     11
+    ],
+    [
+     "length",
+     50
+    ]
+   ],
+   "pulses": 4,
+   "reads": [
+    "m"
+   ]
+  }
+ },
+ "storage_error_amplification_S4_freq": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.210337
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.370593
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.530849
+   },
+   {
+    "cond": null,
+    "freq": 868.526827,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 1.119291
+   },
+   {
+    "cond": null,
+    "freq": 868.526827,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "flat_top",
+    "t": 2.226062
+   },
+   {
+    "cond": null,
+    "freq": 868.526827,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 3.332833
+   },
+   {
+    "cond": null,
+    "freq": 868.526827,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "flat_top",
+    "t": 4.439603
+   },
+   {
+    "cond": null,
+    "freq": 868.526827,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 5.546374
+   },
+   {
+    "cond": null,
+    "freq": 868.526827,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "flat_top",
+    "t": 6.653145
+   },
+   {
+    "cond": null,
+    "freq": 868.526827,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 7.759916
+   },
+   {
+    "cond": null,
+    "freq": 868.526827,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "flat_top",
+    "t": 8.866687
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 9.983474
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 10.581931
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 10.757212
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 11.803886
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.210337
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.370593
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.530849
+   },
+   {
+    "cond": null,
+    "freq": 868.826718,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 1.119291
+   },
+   {
+    "cond": null,
+    "freq": 868.826718,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "flat_top",
+    "t": 2.226062
+   },
+   {
+    "cond": null,
+    "freq": 868.826718,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 3.332833
+   },
+   {
+    "cond": null,
+    "freq": 868.826718,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "flat_top",
+    "t": 4.439603
+   },
+   {
+    "cond": null,
+    "freq": 868.826718,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 5.546374
+   },
+   {
+    "cond": null,
+    "freq": 868.826718,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "flat_top",
+    "t": 6.653145
+   },
+   {
+    "cond": null,
+    "freq": 868.826718,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 7.759916
+   },
+   {
+    "cond": null,
+    "freq": 868.826718,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 180.0,
+    "style": "flat_top",
+    "t": 8.866687
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 9.983474
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 10.581931
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 10.757212
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 11.803886
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "0": {
+     "envelopes": {
+      "env1": 192
+     },
+     "maxlen": 65536,
+     "used": 192
+    },
+    "1": {
+     "envelopes": {
+      "env2": 192
+     },
+     "maxlen": 65536,
+     "used": 192
+    },
+    "2": {
+     "envelopes": {
+      "env0": 896
+     },
+     "maxlen": 65536,
+     "used": 896
+    }
+   },
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "flux_low": 1,
+    "qubit": 2,
+    "readout": 5,
+    "sideband": 0
+   },
+   "loops": [
+    [
+     "x",
+     75
+    ]
+   ],
+   "pulses": 5,
+   "reads": [
+    "m"
+   ]
+  }
+ },
+ "storage_error_amplification_S4_gain": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.210337
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.370593
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.530849
+   },
+   {
+    "cond": null,
+    "freq": 868.676827,
+    "gain": 0.255509,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 1.119291
+   },
+   {
+    "cond": null,
+    "freq": 868.676827,
+    "gain": 0.255509,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 2.226062
+   },
+   {
+    "cond": null,
+    "freq": 868.676827,
+    "gain": 0.255509,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 3.332833
+   },
+   {
+    "cond": null,
+    "freq": 868.676827,
+    "gain": 0.255509,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 4.439603
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 5.55639
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 6.154848
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 6.330128
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 7.376803
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.210337
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.370593
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.530849
+   },
+   {
+    "cond": null,
+    "freq": 868.676827,
+    "gain": 0.341329,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 1.119291
+   },
+   {
+    "cond": null,
+    "freq": 868.676827,
+    "gain": 0.341329,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 2.226062
+   },
+   {
+    "cond": null,
+    "freq": 868.676827,
+    "gain": 0.341329,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 3.332833
+   },
+   {
+    "cond": null,
+    "freq": 868.676827,
+    "gain": 0.341329,
+    "kind": "pulse",
+    "length": 1.054187,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 4.439603
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 5.55639
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 6.154848
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 6.330128
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 7.376803
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "0": {
+     "envelopes": {
+      "env1": 192
+     },
+     "maxlen": 65536,
+     "used": 192
+    },
+    "1": {
+     "envelopes": {
+      "env2": 192
+     },
+     "maxlen": 65536,
+     "used": 192
+    },
+    "2": {
+     "envelopes": {
+      "env0": 896
+     },
+     "maxlen": 65536,
+     "used": 896
+    }
+   },
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "flux_low": 1,
+    "qubit": 2,
+    "readout": 5,
+    "sideband": 0
+   },
+   "loops": [
+    [
+     "x",
+     75
+    ]
+   ],
+   "pulses": 4,
+   "reads": [
+    "m"
+   ]
+  }
+ },
+ "storage_length_rabi_S4": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3566.668891,
+    "gain": 0.295733,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.010016
+   },
+   {
+    "cond": null,
+    "freq": 3422.484974,
+    "gain": 0.235244,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.170272
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.330529
+   },
+   {
+    "cond": null,
+    "freq": 868.676827,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 0.020032,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.928986
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.999099
+   },
+   {
+    "cond": null,
+    "freq": 3422.484974,
+    "gain": 0.235244,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 1.597556
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 1.822917
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 2.869591
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3566.668891,
+    "gain": 0.295733,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.010016
+   },
+   {
+    "cond": null,
+    "freq": 3422.484974,
+    "gain": 0.235244,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.170272
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.330529
+   },
+   {
+    "cond": null,
+    "freq": 868.676827,
+    "gain": 0.300616,
+    "kind": "pulse",
+    "length": 2.97476,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.928986
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 3.953826
+   },
+   {
+    "cond": null,
+    "freq": 3422.484974,
+    "gain": 0.235244,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 4.552284
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 4.777644
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 5.824319
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "0": {
+     "envelopes": {
+      "env1": 192
+     },
+     "maxlen": 65536,
+     "used": 192
+    },
+    "1": {
+     "envelopes": {
+      "env2": 192
+     },
+     "maxlen": 65536,
+     "used": 192
+    },
+    "2": {
+     "envelopes": {
+      "env0": 896
+     },
+     "maxlen": 65536,
+     "used": 896
+    }
+   },
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "flux_low": 1,
+    "qubit": 2,
+    "readout": 5,
+    "sideband": 0
+   },
+   "loops": [
+    [
+     "length",
+     60
+    ]
+   ],
+   "pulses": 4,
+   "reads": [
+    "m"
+   ]
+  }
+ },
+ "storage_spectroscopy_S4": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3566.668891,
+    "gain": 0.295733,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.010016
+   },
+   {
+    "cond": null,
+    "freq": 3422.484974,
+    "gain": 0.235244,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.170272
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.330529
+   },
+   {
+    "cond": null,
+    "freq": 852.676827,
+    "gain": 0.030519,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "const",
+    "t": 0.91897
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 5.929487
+   },
+   {
+    "cond": null,
+    "freq": 3422.484974,
+    "gain": 0.235244,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 6.527945
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 6.728265
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 7.77494
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3566.668891,
+    "gain": 0.295733,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.010016
+   },
+   {
+    "cond": null,
+    "freq": 3422.484974,
+    "gain": 0.235244,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.170272
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.330529
+   },
+   {
+    "cond": null,
+    "freq": 884.67675,
+    "gain": 0.030519,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "const",
+    "t": 0.91897
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 5.929487
+   },
+   {
+    "cond": null,
+    "freq": 3422.484974,
+    "gain": 0.235244,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 6.527945
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 6.728265
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 7.77494
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "0": {
+     "envelopes": {
+      "env1": 192
+     },
+     "maxlen": 65536,
+     "used": 192
+    },
+    "2": {
+     "envelopes": {
+      "env0": 896
+     },
+     "maxlen": 65536,
+     "used": 896
+    }
+   },
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "flux_low": 1,
+    "qubit": 2,
+    "readout": 5,
+    "sideband": 0
+   },
+   "loops": [
+    [
+     "freq",
+     401
+    ]
+   ],
+   "pulses": 4,
+   "reads": [
+    "m"
+   ]
+  }
+ },
+ "storage_t1_S6": {
+  "first": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.010016
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.170272
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.330529
+   },
+   {
+    "cond": null,
+    "freq": 1236.785773,
+    "gain": 0.30672,
+    "kind": "pulse",
+    "length": 1.166867,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.928986
+   },
+   {
+    "cond": null,
+    "freq": 1236.785773,
+    "gain": 0.30672,
+    "kind": "pulse",
+    "length": 1.166867,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 2.145933
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 3.362881
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 3.961338
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 4.136619
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 5.183293
+   }
+  ],
+  "last": [
+   {
+    "cond": null,
+    "freq": 3566.632651,
+    "gain": 0.291705,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.010016
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 0.170272
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.330529
+   },
+   {
+    "cond": null,
+    "freq": 1236.785773,
+    "gain": 0.30672,
+    "kind": "pulse",
+    "length": 1.166867,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 0.928986
+   },
+   {
+    "cond": null,
+    "freq": 1236.785773,
+    "gain": 0.30672,
+    "kind": "pulse",
+    "length": 1.166867,
+    "line": "flux_low",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 2002.145933
+   },
+   {
+    "cond": null,
+    "freq": 1992.634769,
+    "gain": 0.244156,
+    "kind": "pulse",
+    "length": 0.548377,
+    "line": "sideband",
+    "phase": 0.0,
+    "style": "flat_top",
+    "t": 2003.362881
+   },
+   {
+    "cond": null,
+    "freq": 3422.620631,
+    "gain": 0.232314,
+    "kind": "pulse",
+    "length": 0.140224,
+    "line": "qubit",
+    "phase": 0.0,
+    "style": "arb",
+    "t": 2003.961338
+   },
+   {
+    "cond": null,
+    "freq": 749.5582,
+    "gain": 0.024416,
+    "kind": "pulse",
+    "length": 5.000501,
+    "line": "readout",
+    "phase": 513.654873,
+    "style": "const",
+    "t": 2004.136619
+   },
+   {
+    "cond": null,
+    "kind": "trigger",
+    "ros": [
+     0
+    ],
+    "t": 2005.183293
+   }
+  ],
+  "report": {
+   "envelopes": {
+    "0": {
+     "envelopes": {
+      "env1": 192
+     },
+     "maxlen": 65536,
+     "used": 192
+    },
+    "1": {
+     "envelopes": {
+      "env2": 192
+     },
+     "maxlen": 65536,
+     "used": 192
+    },
+    "2": {
+     "envelopes": {
+      "env0": 896
+     },
+     "maxlen": 65536,
+     "used": 896
+    }
+   },
+   "feedback": {
+    "branches": 0,
+    "margin_us": 0.0,
+    "settle_us": 0.2
+   },
+   "lines": {
+    "flux_low": 1,
+    "qubit": 2,
+    "readout": 5,
+    "sideband": 0
+   },
+   "loops": [
+    [
+     "wait",
+     41
+    ]
+   ],
+   "pulses": 4,
+   "reads": [
+    "m"
+   ]
+  }
+ }
+}

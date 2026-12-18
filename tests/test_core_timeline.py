@@ -233,7 +233,11 @@ def test_hardware_repeat_refusals():
     with pytest.raises(TypeError, match="no readout"):
         repeat(3, play(FA), measure(RO), hw=True)
     with pytest.raises(ValueError, match="depends on a sweep"):          # the advance per pass is swept
-        lower(Timeline(play(FA, "A"), repeat(3, play(FB, "B"), hw=True), couplings={"B": {"A": Sweep(0, 1, 2)}}))
+        lower(Timeline(play(FA, "A"), repeat(3, play(FB, "B"), play(FA, "A"), hw=True),
+                       couplings={"B": {"A": Sweep(0, 1, 2)}}))
+    # ... allowed when the body does not play in that frame (the Stark amplification's B pairs): A after the loop
+    low = lower(Timeline(repeat(3, play(FB, "B"), hw=True), play(FA, "A"), couplings={"B": {"A": Sweep(0, 1, 2, "x")}}))
+    assert [s for s in low.steps if isinstance(s, LPlay)][0].pulse.phase.at({"x": 1}, low.all_axes) == 3.0
     with pytest.raises(ValueError, match="same phase in every pass"):    # frame A starts inside the body
         lower(Timeline(repeat(3, delay(1.0), play(FA, "A"), hw=True), frames={"A": 0.1}))
     one = lower(Timeline(repeat(1, play(FA), hw=True)))                  # one pass: no loop

@@ -632,17 +632,18 @@ def lower(tl: Timeline, time_quantum: float | None = None) -> Lowered:
         one = dict(phases)
         walk(o.ops, trial)
         adv = {f: one[f] - entry[f] for f in phases}
+        played = {i.frame for i in _plays(o.ops)}
         for f in phases:
             if _key_lin(phases[f] - one[f]) != _key_lin(adv[f]):
                 raise ValueError(f"hardware repeat: frame {f!r} does not advance by the same phase in every pass "
                                  "(a frame that starts inside the body?): use repeat(..., hw=False)")
-            if adv[f].spans:
+            if adv[f].spans and f in played:
                 raise ValueError(f"hardware repeat: the phase advance of frame {f!r} per pass depends on a sweep "
-                                 f"({adv[f]}): use repeat(..., hw=False)")
+                                 f"({adv[f]}) and the body plays in it: use repeat(..., hw=False)")
         axis = f"rep{len(inner)}"
         inner[axis] = o.n
-        for f in phases:
-            phases[f] = entry[f] + (Lin(0.0, ((axis, adv[f].c * (o.n - 1)),)) if adv[f].c else 0.0)
+        for f in phases:      # a frame not played in the body needs no per-pass value (its advance may be swept)
+            phases[f] = entry[f] + (Lin(0.0, ((axis, adv[f].c * (o.n - 1)),)) if adv[f].c and f in played else 0.0)
         body: list = []
         walk(o.ops, body)
         for f in phases:
@@ -651,6 +652,14 @@ def lower(tl: Timeline, time_quantum: float | None = None) -> Lowered:
 
     walk(tl.ops, steps)
     return Lowered(steps, axes, reads, phases, delay_axes, inner)
+
+
+def _plays(ops):
+    for o in ops:
+        if isinstance(o, Play):
+            yield o
+        elif isinstance(o, (Parallel, Repeat)):
+            yield from _plays(o.items if isinstance(o, Parallel) else o.ops)
 
 
 def _key_lin(lin: Lin):

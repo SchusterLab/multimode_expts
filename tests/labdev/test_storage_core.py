@@ -61,3 +61,20 @@ def test_preload_flattop_is_one_arb_waveform(dev):
     with pytest.raises(ValueError, match="cannot be swept"):
         from mmlab.core.pulse import Sweep
         tl_compile(Timeline(play(p.with_(length=Sweep(0.05, 0.1, 3)))), SOCCFG, WIRING)
+
+
+def test_floquet_trains_are_hardware_loops(dev):
+    """The Floquet error amplification and the Stark amplification play their trains as tProc loops: 2 x 8 x 4
+    pulses compile to the same program size as 2 x 1 x 4."""
+    from mmlab import storage as S
+    from mmlab.core.pulse import Sweep
+    fl = dev["M1-S4"].floquet
+    x = Sweep(0.9 * fl.gain, 1.1 * fl.gain, 11)
+    scan = S.floquet_error_amplification(dev, 4, x, parameter="gain", n_max=8, n_start=1, reset=False, relax=1.0)
+    p1, r1 = tl_compile(scan.outer.build(1), SOCCFG, WIRING)
+    p8, r8 = tl_compile(scan.outer.build(8), SOCCFG, WIRING)
+    assert r1["hw_repeats"] == {"rep0": 8} and r8["hw_repeats"] == {"rep0": 64}
+    assert len(p8.macro_list) == len(p1.macro_list)
+    st = S.stark_amplification(dev, 4, 5, Sweep(-3, 3, 7), n_pulses=(6,), reset=False, relax=1.0)
+    _, rs = tl_compile(st.outer.build(6), SOCCFG, WIRING)
+    assert rs["hw_repeats"] == {"rep0": 2, "rep1": 6, "rep2": 2}
