@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from fitting import quality as Q
 from fitting.contract import Estimate, checks, failed, finite_xy, from_fit, judge
 from fitting.oscillation import fit_decaysin
 from fitting.quality import first_failure, noise_sigma
@@ -132,15 +133,15 @@ def check_ramsey(fit: dict, *, min_snr=2.5, band=(0.25, 1.75), max_freq_err=0.15
     s = fit["snr_white"] if snr_noise == "white" else fit["snr"]
     arf = abs(rf)
     return checks([
-        (arf > 0, "ramsey_freq = 0: no virtual detuning, the fringe frequency is not defined"),
+        (arf > 0, "ramsey_freq = 0: no virtual detuning, the fringe frequency is not defined", Q.SHAPE),
         (band[0] * arf <= f <= band[1] * arf,
-         f"fringe frequency {f:.4g} MHz outside {band[0]}-{band[1]} x ramsey_freq {arf:.4g} MHz (out of band)"),
+         f"fringe frequency {f:.4g} MHz outside {band[0]}-{band[1]} x ramsey_freq {arf:.4g} MHz (out of band)", Q.OUT_OF_BAND),
         (np.isfinite(ferr) and ferr < max_freq_err * arf,
-         f"frequency fit error {ferr:.3g} MHz >= {max_freq_err} x ramsey_freq"),
-        (s >= min_snr, f"low signal-to-noise: {s:.1f} < {min_snr}"),
-        (abs(decay) > 2 * step, f"decays within two points ({abs(decay):.3g} us, step {step:.3g} us)"),
+         f"frequency fit error {ferr:.3g} MHz >= {max_freq_err} x ramsey_freq", Q.NOISE),
+        (s >= min_snr, f"low signal-to-noise: {s:.1f} < {min_snr}", Q.NOISE),
+        (abs(decay) > 2 * step, f"decays within two points ({abs(decay):.3g} us, step {step:.3g} us)", Q.UNRESOLVED),
         (min_periods is None or fit["periods"] >= min_periods,
-         f"{fit['periods']:.2f} fringe periods in the scan, need {min_periods}"),
+         f"{fit['periods']:.2f} fringe periods in the scan, need {min_periods}", Q.SCAN_TOO_SHORT),
     ])
 
 

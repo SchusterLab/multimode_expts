@@ -125,6 +125,8 @@ QUBIT = [
     K("qubit.f_ef", "MHz", "e-f transition frequency", qmeas=True),
     K("qubit.T1", "us", "g-e energy relaxation time", lo=0.0, qmeas=True),
     K("qubit.T1_ef", "us", "e-f energy relaxation time", lo=0.0),
+    K("qubit.T2r", "us", "g-e Ramsey dephasing time T2*", lo=0.0, qmeas=True),
+    K("qubit.T2e", "us", "g-e Hahn echo time T2E", lo=0.0, qmeas=True),
     K("qubit.ramp_sigma", "us", "v1 device.qubit.ramp_sigma (read only by deprecated v1 experiments)", lo=0.0),
     K("qubit.ramp_sigma_num", "1", "v1 device.qubit.ramp_sigma_num (ramp length in sigmas; deprecated v1 experiments)"),
     *_qubit_pulse("pi", "g-e pi pulse", qmeas=True),

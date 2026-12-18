@@ -11,6 +11,36 @@ import numpy as np
 
 NAN = float("nan")
 
+# Reason codes: what kind of failure a check found. A program (a calibration node's recovery rule) chooses by the
+# code, never by the text; the text is for people. mmlab/core/node.py maps them to its Reason enum.
+EDGE = "edge"                       # the feature sits at or beyond the scan edge
+NOISE = "noise"                     # the feature does not stand out from the noise
+OUT_OF_BAND = "out_of_band"         # an oscillation frequency outside the band the scan was made for
+UNRESOLVED = "unresolved"           # the feature is too fast or too narrow for the scan step
+SCAN_TOO_SHORT = "scan_too_short"   # a decay longer than the scan can measure (time too long or its error too big)
+SHAPE = "shape"                     # an implausible shape (width, pi/2 to pi ratio, start phase, depth)
+LIMIT = "limit"                     # a value beyond a hardware or safety limit
+READOUT = "readout"                 # single-shot blobs not separated or badly assigned
+
+
+class Why(str):
+    """A check's reason: the text for people, ``code`` (one of the codes above) for programs. It is a str, so
+    every caller that reads reasons as text keeps working."""
+    code: str
+
+    def __new__(cls, text: str, code: str = ""):
+        s = super().__new__(cls, text)
+        s.code = code
+        return s
+
+    def __reduce__(self):
+        return (Why, (str(self), self.code))
+
+
+def code_of(reason) -> str:
+    """The code of a reason ('' for plain text, such as a failed fit's reason)."""
+    return getattr(reason, "code", "")
+
 
 def snr(y, yfit, amp) -> float:
     """|feature amplitude| / std of the fit residuals; 0 for flat or non-finite data. The amplitude is capped at the
@@ -42,8 +72,9 @@ def inside(x0, lo, hi, margin=0.1) -> bool:
 
 
 def first_failure(checks) -> str:
-    """The reason of the first failed check in ``checks`` [(passed, reason)], or '' when all pass."""
-    for passed, reason in checks:
+    """The reason of the first failed check in ``checks`` [(passed, reason) or (passed, reason, code)], or '' when
+    all pass. With a code the reason is a ``Why`` (text and code)."""
+    for passed, reason, *code in checks:
         if not passed:
-            return reason
+            return Why(reason, code[0]) if code and code[0] else reason
     return ""

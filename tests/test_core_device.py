@@ -54,8 +54,8 @@ def test_target_kinds():
 
 def test_qmeas_spelling_for_the_qubit_target():
     """Keys whose meaning is the same as in qubit-measurement's qmeas use its names (qmeas/experiments.py reads
-    qubit.f_ge, qubit.pi_gain, qubit.pi_sigma, readout.freq/gain/length/trig_offset, writes readout.threshold)."""
-    qmeas = {"qubit.f_ge", "qubit.f_ef", "qubit.T1", "qubit.pi_gain", "qubit.pi_sigma", "readout.freq", "readout.gain",
+    qubit.f_ge, qubit.pi_gain, qubit.pi_sigma, readout.freq/gain/length/trig_offset, writes readout.threshold; its fits read qubit.T2r and qubit.T2e)."""
+    qmeas = {"qubit.f_ge", "qubit.f_ef", "qubit.T1", "qubit.T2r", "qubit.T2e", "qubit.pi_gain", "qubit.pi_sigma", "readout.freq", "readout.gain",
              "readout.length", "readout.trig_offset", "readout.threshold"}
     flagged = {k.pattern for k in K.QUBIT if k.qmeas}
     assert flagged == qmeas

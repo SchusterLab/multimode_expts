@@ -100,6 +100,8 @@ The job converts, checks that the ports would get exactly the same cfg (it refus
 | `qubit.f_ef` | MHz | number | e-f transition frequency; qmeas name |
 | `qubit.T1` | us | number | g-e energy relaxation time; range [0.0, ]; qmeas name |
 | `qubit.T1_ef` | us | number | e-f energy relaxation time; range [0.0, ] |
+| `qubit.T2r` | us | number | g-e Ramsey dephasing time T2*; range [0.0, ]; qmeas name |
+| `qubit.T2e` | us | number | g-e Hahn echo time T2E; range [0.0, ]; qmeas name |
 | `qubit.ramp_sigma` | us | number | v1 device.qubit.ramp_sigma (read only by deprecated v1 experiments); range [0.0, ] |
 | `qubit.ramp_sigma_num` | 1 | number | v1 device.qubit.ramp_sigma_num (ramp length in sigmas; deprecated v1 experiments) |
 | `qubit.pi_gain` | fs | number | g-e pi pulse: gain; range [-1.0, 1.0]; qmeas name |

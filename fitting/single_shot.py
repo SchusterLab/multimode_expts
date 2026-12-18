@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from fitting import quality as Q
 from fitting.contract import NAN, Estimate, failed, judge
 from fitting.quality import first_failure
 
@@ -113,12 +114,12 @@ def check_single_shot(fit: dict, *, min_sep=3.0, min_assign=0.7, min_fid=0.75, m
     """The check of the blobs (module doc): '' or the reason of the first failed test. A None limit is not tested."""
     sep_w, fid, p_eg, p_ge = fit["separation_widths"], fit["fidelity"], fit["p_e_given_g"], fit["p_g_given_e"]
     return first_failure([
-        (min_sep is None or sep_w >= min_sep, f"blobs not separated: {sep_w:.1f} widths < {min_sep}"),
-        (1 - p_eg >= min_assign, f"P(g|g) = {1 - p_eg:.2f} < {min_assign}"),
-        (1 - p_ge >= min_assign, f"P(e|e) = {1 - p_ge:.2f} < {min_assign} (pi pulse or readout)"),
-        (min_fid is None or fid >= min_fid, f"fidelity {fid:.3f} < {min_fid} (readout or pi pulse off)"),
+        (min_sep is None or sep_w >= min_sep, f"blobs not separated: {sep_w:.1f} widths < {min_sep}", Q.READOUT),
+        (1 - p_eg >= min_assign, f"P(g|g) = {1 - p_eg:.2f} < {min_assign}", Q.READOUT),
+        (1 - p_ge >= min_assign, f"P(e|e) = {1 - p_ge:.2f} < {min_assign} (pi pulse or readout)", Q.READOUT),
+        (min_fid is None or fid >= min_fid, f"fidelity {fid:.3f} < {min_fid} (readout or pi pulse off)", Q.READOUT),
         (fid < max_fid,
-         f"assignment too perfect to be physical (F = {fid:.4f}, P(e|g) = {p_eg:.4f}, P(g|e) = {p_ge:.4f})"),
+         f"assignment too perfect to be physical (F = {fid:.4f}, P(e|g) = {p_eg:.4f}, P(g|e) = {p_ge:.4f})", Q.READOUT),
     ])
 
 
