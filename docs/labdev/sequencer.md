@@ -160,6 +160,37 @@ Deviations from the ports (each checked exactly in `tests/labdev/test_m1_equival
 
 Tests: `tests/labdev/test_m1_equivalence.py` (22 cases against the ports), `tests/labdev/test_m1_golden.py` (`tests/data/m1_golden.json`), `tests/labdev/test_m1_sim.py` (known truth on `mmlab.core.sim.CavityModel`: qutrit x Fock with chi, Kerr, sideband, displacement, photon loss; two no-signal cases; the job entry), `tests/test_core_sim_cavity.py` (the cavity model against physics worked by hand).
 
+### On the device (bf5, coupler 0.4 mA)
+
+Each pair: the port (`mmlab.jobs:run`, config `rebuild-0.40mA`) and the timeline (`mmlab.m1:run`, config `rebuild-native-0.40mA`) back to back, one job at a time. The port's data is analysed again with the timeline's estimator. No configuration was written. Errors are the fit's 1 sigma. Notebook `bf5`: `N20261217-d05bac` (pass 1), `N20261217-f28d17` (pass 2).
+
+- `rebuild-0.40mA` has a stale readout (phase about 100 deg off). So the port gets the readout phase, threshold and Ig/Ie of `rebuild-native-0.40mA` as `device_overrides`. Pass 1 rung Ramsey and rung amplitude Rabi ran before this change; their estimators use the principal axis and do not depend on the phase. The pass 1 error amplification pairs ran again with the overrides.
+- Parity revival: the port's x is shifted by +30 ns (its table gaps), so both columns give the wait between the pi/2 pulses (see the deviations above).
+- gain_to_alpha: the port's value is its own fit (the port has no trust rule), scaled by 32766. alpha_scale (parity contrast): port 0.918, timeline 0.895 (pass 1).
+
+| Experiment | Pass 1 port / timeline (runs) | Pass 1 | Pass 2 port / timeline (runs) | Pass 2 |
+|---|---|---|---|---|
+| rung Ramsey g1-e1: delta (kHz) | `cgvb7` / `czw24` | -28.6 (5.1) / -20.1 (3.3) | `cy8mz` / `cm4kd` | -25.3 (3.3) / -26.6 (5.6) |
+| rung amplitude Rabi g1-e1: pi gain | `cpb8n` / `cxn6e` | 0.2075 (0.0020) / 0.2087 (0.0019) | `cm9w8` / `che7q` | 0.2075 (0.0022) / 0.2065 (0.0022) |
+| error amplification g1-e1: pi gain | `c6b4t` / `cp5n2` | 0.20931 (0.00004) / 0.20916 (0.00008) | `cmd7a` / `csm7m` | 0.20918 (0.00005) / 0.20932 (0.00003) |
+| error amplification f0-g1: frequency (MHz) | `cak9w` / `cd3p8` | 1997.2566 (0.0004) / 1997.2572 (0.0003) | `c3ebr` / `c26m9` | 1997.2705 (0.0002) / 1997.2695 (0.0004) |
+| f1-g2 spectroscopy (MHz) | `c5tr5` / `ch6m8` | 2000.26 (0.05) / 2000.23 (0.01) | `c22e9` / `cff34` | 2000.22 (0.007) / 2000.22 (0.008) |
+| f0-g1 length Rabi: pi length (us) | `chb3z` / `cykk8` | 0.5366 (0.0038) / 0.5435 (0.0052) | `cgb83` / `cpap7` | 0.5268 (0.0039) / 0.5363 (0.0049) |
+| N = 1 map f0-g1 (MHz) | `cc75n` / `ccwv3` | 1997.318 (0.003) / 1997.310 (0.013) | `c9wv7` / `cprb3` | 1997.325 (0.0002) / 1997.330 (0.006) |
+| parity revival (us) | `cnp77` / `cx9nf` | 1.429 (0.004) / 1.419 (0.004) | `c3sx5` / `c77yp` | 1.404 (0.004) / 1.413 (0.004) |
+| parity frequency: M1 (MHz) | `cdn7d` / `c6zsp` | 4981.66 (0.11) / 4981.65 (0.12) | `ct32g` / `crqh8` | 4981.64 (0.11) / 4981.58 (0.10) |
+| cavity Ramsey: delta (kHz) | `c4ghv` / `cd7xm` | -34 (12) / -39 (11) | `cqgf3` / `c5fkc` | -28 (12) / -35 (12) |
+| gain_to_alpha (alpha per unit gain) | `czv2e` / `cc9q8` | 40.16 / 39.99 (0.29) | `c57th` / `cx2gd` | 40.08 / 40.91 (0.32) |
+| M1 T1 (us) | `cx24e` / `c6n9w` | 253 (11) / 252 (13) | `c6mwm` / `c2eeb` | 249 (12) / 245 (9) |
+
+The pairs agree within about 2.5 sigma of the fits. Notes:
+
+- f1-g2 spectroscopy reads about 3.5 MHz above the stored `M1:ladder.f1-g2.pi.freq` (1996.78 MHz) in both programs. This is autocal procedure finding 4 (`docs/status/autocal.md`): the sideband qubit spectroscopy reads about 3.5 MHz above the chevron. It is not a timeline defect.
+- f0-g1 length Rabi: the timeline's pi length is 1.3 % (pass 1) and 1.8 % (pass 2) longer, about 1.1 and 1.5 sigma. The swept plateau's rounding explains at most 0.2 %. Open; watch it in stream G.
+- gain_to_alpha: pass 2 differs by 2 % (2.6 sigma of the timeline's fit); pass 1 by 0.4 %. Open.
+- Error amplification: the fits are very precise, so small gaps are 1.7 to 2.4 sigma: 0.07 % in the g1-e1 pi gain, 1 kHz in the f0-g1 frequency. The 14 kHz f0-g1 step between passes is the same on both sides (device drift).
+- Pass 1 f1-g2 spectroscopy port: the fit's SNR is 3.3 (the trust rule wants 5); pass 2 is good.
+
 ### Ports: kept until stream G
 
 No M1 port is deleted yet: autocal's ladder and manipulate phases still run them by class name (`mmlab/autocal.py`, `port_class`).
