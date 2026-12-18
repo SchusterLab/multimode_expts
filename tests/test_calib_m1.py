@@ -107,7 +107,9 @@ def test_edges_across_phases():
     assert by["manipulate"] == []                                     # |1> does not use e1-f1
     assert calib.rerun_by_phase(["q:qubit.T1"])["ladder"] == []
     by = calib.rerun_by_phase(["M1:alpha_scale"])
-    assert by.pop("manipulate") == ["gain_to_alpha"] and not any(by.values())
+    assert by.pop("manipulate") == ["gain_to_alpha"]
+    # the acceptance port scans read all of M1 (the v1 Experiment takes the whole configuration; interim)
+    assert by.pop("acceptance") == ["readout_calibration", "walk_n3"] and not any(by.values())
 
 
 def test_photon_one_ramseys_write_the_measured_chi():
