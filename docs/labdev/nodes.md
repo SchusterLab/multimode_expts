@@ -277,6 +277,39 @@ Groups: the four EA nodes of a mode (`floquet.M1-S<k>`, skippable); each phase-m
 
 `readout_calibration` (writes `q:readout.confusion.sequential` and `..._modes`) and `walk_n<n>` (writes nothing) run the ported Experiments through a `PortScan` (interim, see "Open design items"). Checks: `CONFUSION_AUTOCAL`, `WALK_AUTOCAL`.
 
+### On the device (bf5, coupler 0.40 mA, 12-18)
+
+Graph (G) on config branch `rebuild-graph-st-0.40mA` (`mmlab.calib:run phase=storage stors=<k>`), old phase (O) on `rebuild-graph-st-v1-0.40mA` (`mmlab.autocal:autocal ladder=storage storage_mode=<k>`, from a detached worktree at labdev 8e8448f, before the old autocal was deleted). Both branches started from the same values. The jobs alternated O / G, one at a time. G ran cef32ab (S4, S1), 8ed7241 (S5, S6, S7; same timelines), e91aeda (S6 again), 224342b (S7 again) and d6dd240 (Floquet). Notebook bf5, tag +rebuild (N20261218-a11a1d).
+
+Storage, as freq (MHz) / gain (DAC) / pi (us). "skipped" means the graph skipped the mode and put its values back.
+
+| Mode | Old phase (O) | Graph (G) | G - O | Notes |
+|---|---|---|---|---|
+| S4 | 878.8118 / 9738 / 1.6729 (c8jey, 13 min) | 878.8109 / 9763 / 1.6709 (cmr5g, 12 min) | -0.9 kHz, +0.25 %, -0.12 % | Both ok at the first try of every step. gain x pi agrees within 0.14 %. |
+| S1 | stopped at spec (czhr9, 4 min) | 351.2193 / 4136 / 1.5287 (cqce9, 17 min) | - | O: spec SNR 3.6, then 4.6 < 5. G: spec NOISE once (passed with 3x reps); `ea_gain_fine` NOT_CONVERGED once (1.2 %), converged on the restart round. 12-14 night: 351.2191 / 4079 / 1.545. |
+| S5 | 1055.0227 / 8201 / 2.5806 (cjb2z, 13 min) | 1055.0155 / 8553 / 2.4832 (c93z7, 12 min) | -7.2 kHz, +4.3 %, -3.8 % | Two full swaps (gain x pi within 0.35 %). O lands on another (gain, pi) pair: its 3 us length Rabi holds 0.6 period of a 2.5 us pi (finding 12), and the EA gain then follows the pi it was given. G agrees with the 12-14 night value (1055.016 / 8521 / 2.488). |
+| S6 | stopped at spec (cgnr9, 4 min) | skipped (cn3w2 2 min; ckp54 18 min) | - | cn3w2: the 32 MHz spec window held the gain-dependent feature at 1232.8 MHz (finding 15); fixed in e91aeda (window = +- the 6 MHz limit). ckp54: spec 1247.148, then the slow low-gain point (2971-2994 DAC, pi 7.50 us); `ea_freq_fine2` NOT_CONVERGED twice (-5.1 kHz, then -2.0 kHz against the 1.5 kHz limit), so skipped. **Finding:** at the slow low-gain point the frequency does not converge to 1.5 kHz (2-5 kHz residual; the 12-14 night missed by 0.4 kHz). |
+| S7 | 1425.5969 / 8924 / 2.1054 (c464m, 17 min) | skipped (cmvw5 15 min; ccan4 8 min) | - | G before the gain scan, both runs: spec 1425.21 / 1425.25, lenrabi pi 2.057 / 2.069, `ea_freq_coarse` 1425.6184. `ea_gain`: cmvw5 noise, edge at the low end, noise on a widened window; with the recentre (224342b) ccan4 SHAPE (width 70 % of the window, product median 0.54: the broad "gain plateau" of 12-14). O passed `ea_gain` (8469 DAC, R^2 0.91) and walked in frequency (1425.62 -> 1425.56 -> 1425.60) to converge at 8924. **Remaining cause: finding 2 (L6)**: the swap frequency moves with the gain, so a gain scan at the frequency of another gain is flat. |
+| S2, S3 | not run | not run | | Not needed by the Floquet modes; no time left. |
+
+Floquet (stors 4-7):
+
+| | Old phase (O) | Graph (G) |
+|---|---|---|
+| Jobs | cgnd5, 21 min, stopped at `phase_fine.S7<-S6` (no product peak) | crv6g (before d6dd240): stopped at `M1-S4.fl_locate` (READOUT: darkest P(e) 0.45 > 0.35). c3wzn (d6dd240, 2 min): stopped at `M1-S4.fl_locate`, NO_FIT twice (100 and 300 reps): P(e) flat at 0.83-0.89 in every row and length, start 0.88 (crv6g / c5ktr: start 0.72, dip band to 0.47). Same config version (28a2530c38ae) and the same scan as c5ktr; only the device changed between 06:39 and 06:49, after the two readout_calibration jobs (c2abs, chp6x). **Open:** check the readout and the storage swap on the device before the next Floquet run. |
+| Result | No mode got a gain: S4 gain fit error, S5 no product peak (x2), S6 freq no peak (x2), S7 freq fit outside / no peak. It wrote freq S4 878.360, S5 1054.561, S7 1425.592 and two phase entries (probably noise: the graph data show no feature at 878.36). | The seed (shift model, 878.858 MHz / gain 0.18858) is right. Diagnostic c5ktr (300 reps, plateau to 0.41 us) is a clean chevron: f0 878.8457(27), rate 0.190 against the target 0.189, 10 rows, rate form within 2 %. d6dd240 replaced the dark-level test by a contrast test (>= 0.15, else NOISE). |
+
+**Open physics question:** the Floquet swap contrast on M1-S4 is about 0.25 P(e) (0.8 -> 0.5), far below the plain swap's 0.78 on the same mode. Candidates: the preparation, a detuning during the Floquet pulse train (phase or timing per cycle), or the readout mapping after the train.
+
+Acceptance (`readout_calibration` only; the walk needs Floquet): G c2abs min diagonal 0.20 (fidelity n0 0.35, n3 0.40); O chp6x step-4 diagonal 0.04. Both fail, caused by the stale S6/S7 swaps (both codes skipped or stopped on them) that the sequential readout plays; not a code difference.
+
+What the comparison shows:
+
+- Where both codes converge (S4), they agree within 1 kHz and 0.25 % in gain. On S5 they find two different full swaps; the graph's matches the night value, the old one is the known finding 12.
+- The graph got past the old phase's two spectroscopy stops (S1, S6: SNR < 5). Reasons: the graph fits the principal IQ axis, has more_reps, and (S6) the narrower window.
+- Open in both codes: S6 frequency convergence at its slow low-gain point; S7 gain (L6); the Floquet contrast at 0.40 mA; readout calibration with S6/S7 not calibrated.
+- Job time per mode is about the same (12-18 min).
+
 ### Phase 2 follow-ups (in `mmlab/calib/m1.py`)
 
 - **f<n>-g<n+1> spectroscopy for n >= 1 removed.** The energy-conservation seed centres the chevron (offset 0, the same 5 MHz window). Reason: at the old settings the line has SNR 2.0-3.0 on bf5 in both codes, it reads 3.5-3.8 MHz above the resonance, and the seed is within 35 kHz of the N = 1 map result. 3x reps would cost 3 x 15 min for a number that only places a 5 MHz window. Sim: `tests/labdev/test_calib_m1_sim.py` (f1-g2 spoiled by 0.7 MHz: the seed and the chevron find it).
