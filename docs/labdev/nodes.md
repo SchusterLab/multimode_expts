@@ -79,7 +79,7 @@ Differences from the old autocal, on purpose:
 
 - SCAN_TOO_SHORT: a decay (T1, T1_ef, echo) is accepted only when its time is at most half the scan and its error at most 30 %. The old check passed bf5 run c5g5v (T1 215 +- 110 us on a 200 us scan); the new one refuses it (`tests/test_calib_nodes.py`, real-data pin) and the rule makes the scan 3x longer.
 - The amplitude Rabis sweep their own gain, so they do not read (or declare) the old pi gain: a new pi gain makes the Rabi run again only through the nodes that play the pulse. The audit found this.
-- The relax time is the configuration's `q:readout.relax_delay` (2500 us on bf5 0.40 mA) for every node; the old steps used 250 us (ge spec, fine ge Ramsey) and 500 us (ef spec). A node parameter once `mmlab/qubit.py` takes one (stream C, part 2).
+- Relax times (node parameter `relax`, us) are the old steps': 250 for ge_spec and the fine ge Ramsey, 500 for ef_spec, 2500 for the others. The new echo and active-reset nodes use the configuration's `q:readout.relax_delay`.
 - Echo and the active-reset check are new; the old autocal has no error amplification for the bare qubit, so neither has the graph.
 - Ramsey frequency from the timeline frame convention (`delta = detuning - fringe frequency`), the same candidate as the old `f_adjust` (the smaller of the two) whenever the fringe frequency is positive.
 
