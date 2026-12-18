@@ -244,7 +244,7 @@ labdev submit bf5 mmlab.calib:run phase=acceptance stors=4,5,6,7 walk_n=3
 | Node | Scan (old settings, v2 units) | Writes | Rule |
 |---|---|---|---|
 | `M1-S<k>.seed` | none: M2-S<k> + median(M1-Sj - M2-Sj) over the other modes (finding 5) | `swap.freq`, only when the stored value is unset or more than 2 MHz away | |
-| `M1-S<k>.spec` | weak line: 400 x 0.08 MHz around swap.freq, 5 us at 1000 DAC, 250 reps, relax 500 us; change limit 6 MHz | `swap.line_freq`, `swap.line_gain`; `swap.freq` only when the line is >= 1 MHz away (cold start) | |
+| `M1-S<k>.spec` | weak line: 151 x 0.08 MHz (+- the 6 MHz change limit; 400 points until 12-18, see S6 below) around swap.freq, 5 us at 1000 DAC, 250 reps, relax 500 us; change limit 6 MHz | `swap.line_freq`, `swap.line_gain`; `swap.freq` only when the line is >= 1 MHz away (cold start) | |
 | `M1-S<k>.gain_seed` | none; acts only with the parameter `gain` (a new working gain): shift model through the weak line and the stored swap, pi from the rate linear in gain (finding 15) | `swap.gain`, `swap.freq`, `swap.pi`, `swap.hpi` | |
 | `M1-S<k>.chevron` | 11 rows over 6 on-resonance rates around swap.freq (finding 16), 50 lengths to 1.5 periods from the stored pi, 200 reps; STORAGE_FIT + AUTOCAL_STORAGE on P(e) | `swap.freq` = f0, `swap.pi` = 1/(2 rabi), `swap.hpi` | recentre on f0 of a good rate fit (finding 4, once); widen `scale`; narrow when rows are too coarse |
 | `M1-S<k>.lenrabi` | 60 points over 3 pi of the chevron pi (finding 12), 300 reps; SWAP_AUTOCAL | `swap.pi`, `swap.hpi` | widen `span_pi` |

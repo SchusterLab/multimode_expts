@@ -135,3 +135,18 @@ def test_chevron_estimator_known_truth_and_the_edge_rule():
     r = C.fit_chevron_node(-3.0, 4.0)(_chevron_data(f0, 1e-4, freqs, t))
     assert not r["ok"] and not np.isfinite(r["next_center"])
 
+
+
+def test_spec_window_is_the_jump_limit():
+    """The spectroscopy scans +- max_jump (6 MHz) around the stored swap in 0.08 MHz steps: a line outside is refused
+    (CHANGE_TOO_LARGE) and a wider window only lets the fit take another feature (bf5 0.40 mA M1-S6, 12-18, cn3w2: the
+    old 32 MHz window held the gain-dependent feature 14 MHz below, finding 15)."""
+    dev = bf5_device()
+    nd = calib.graphs(stors=(6,))["storage"]["M1-S6.spec"]
+    m = nd(N.view(dev, nd))
+    f = dev.get("M1-S6", "swap.freq")
+    x = m.scan.coords[0].values
+    assert x.min() == pytest.approx(f - 6.0) and x.max() == pytest.approx(f + 6.0)
+    assert x[1] - x[0] == pytest.approx(0.08)
+    assert m.check(dict(ok=True, f0=f - 5.9)).ok
+    assert m.check(dict(ok=True, f0=f - 14.4)).reason == N.Reason.CHANGE_TOO_LARGE

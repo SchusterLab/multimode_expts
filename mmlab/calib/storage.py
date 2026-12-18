@@ -208,10 +208,12 @@ def gain_seed(dev, stor, gain=None):
 
 
 # ---- scans ----------------------------------------------------------------------------------------------------------
-def spec_node(dev, stor, center=None, span=32.0, npts=400, gain=SPEC_GAIN, length=5.0, keep=SPEC_KEEP, max_jump=6.0,
+def spec_node(dev, stor, center=None, span=12.0, npts=151, gain=SPEC_GAIN, length=5.0, keep=SPEC_KEEP, max_jump=6.0,
               reps=250, relax=500.0):
-    """The weak line (old storage.<row>.spec, cell 110: 400 points of 0.08 MHz around the swap frequency, gain 1000
-    DAC, 5 us, relax 500 us). Writes swap.line_freq and swap.line_gain (the shift-model point of findings 14 and 15),
+    """The weak line (old storage.<row>.spec, cell 110: steps of 0.08 MHz around the swap frequency, gain 1000 DAC,
+    5 us, relax 500 us), over +- max_jump (12 MHz in 151 points; the old step had 400 points, 32 MHz). A line farther
+    away is refused anyway, and a wider window lets the fit take another feature: bf5 0.40 mA M1-S6 12-18 (cn3w2), the
+    32 MHz window held the gain-dependent feature 14 MHz below the swap (finding 15) and the fit took it. Writes swap.line_freq and swap.line_gain (the shift-model point of findings 14 and 15),
     and swap.freq only when the line is `keep` (1 MHz) or more from it (theory.storage_seeds.swap_seed_from_spec: the
     drive shifts the swap from the weak line by up to 0.4 MHz, so a close line is no better than the stored value).
     A line more than 6 MHz from the stored swap is CHANGE_TOO_LARGE (the seed node handles cold starts)."""
