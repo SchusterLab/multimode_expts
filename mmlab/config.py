@@ -3,9 +3,10 @@
 Two sources, one shape:
   * files: the four configs the station loads (hardware YAML, multiphoton YAML, M1-storage and Floquet swap CSVs),
     e.g. a pinned set (`pinned()`, tests) or a config version from pippin's archive;
-  * labdev: the setup's values (`from_values`): `mm.hardware` (the hardware config document), `mm.multiphoton`,
-    `mm.storage_swap_csv` and `mm.floquet_swap_csv` (the CSV text, byte for byte), with `mm_hw` from the setup
-    description as the v2 wiring. A job updates one field with ctx.set_param("mm.hardware.device.qubit.f_ge", [...]).
+  * labdev, v1 form: the setup's values (`from_values`): `mm.hardware` (the hardware config document),
+    `mm.multiphoton`, `mm.storage_swap_csv` and `mm.floquet_swap_csv` (the CSV text, byte for byte), with `mm_hw` from
+    the setup description as the v2 wiring. A job updates one field with ctx.set_param("mm.hardware.device...", [...]).
+    A configuration with native keys is read by mmlab/legacy.py instead (docs/labdev/keys.md).
 
 `hw.soc` is always replaced by the v2 wiring: from the setup description when given, else translated port by port
 from the v1 indices (mmlab/hw.py). Gains, frequencies and lengths stay in the units of the v1 config.
@@ -13,7 +14,6 @@ from the v1 indices (mmlab/hw.py). Gains, frequencies and lengths stay in the un
 from __future__ import annotations
 
 import copy
-import tempfile
 from pathlib import Path
 
 import yaml
@@ -24,16 +24,8 @@ from . import hw as HW
 
 
 def _datasets(storage_path: Path, floquet_path: Path):
-    from experiments.dataset import FloquetStorageSwapDataset, StorageManSwapDataset
-    out = (StorageManSwapDataset(storage_path.name, storage_path.parent),
-           FloquetStorageSwapDataset(floquet_path.name, floquet_path.parent))
-    for ds in out:
-        # pandas >= 3 reads text columns as its string dtype, and MMDataset.update_value writes datetime.now() into
-        # `last_update`, which that dtype refuses (TypeError). The repository pins pandas < 3; labdev's environment
-        # has 3.x. An object column takes both and writes the same CSV text.
-        if "last_update" in ds.df.columns:
-            ds.df["last_update"] = ds.df["last_update"].astype(object)
-    return out
+    from .legacy import datasets_from_text
+    return datasets_from_text(Path(storage_path).read_text(), Path(floquet_path).read_text())
 
 
 def attach(cfg: AttrDict, ds_storage, ds_floquet, multiphoton: dict | None = None) -> AttrDict:
@@ -73,17 +65,14 @@ def pinned(name: str = "preload_current", **v2kw) -> AttrDict:
     return from_files(**pinned_config_set(name), **v2kw)
 
 
-def from_values(values: dict, wiring: dict | None, workdir: Path | None = None) -> AttrDict:
-    """From labdev values: `values["mm"]` = {hardware, multiphoton, storage_swap_csv, floquet_swap_csv}.
-    The CSV text is written to `workdir` (a job's scratch directory) because the dataset classes read files."""
+def from_values(values: dict, wiring: dict | None) -> AttrDict:
+    """From labdev values in the v1 form: `values["mm"]` = {hardware, multiphoton, storage_swap_csv, floquet_swap_csv}.
+    The datasets are held in memory (mmlab.legacy.datasets_from_text). A configuration with native keys goes through
+    mmlab.legacy.to_v1 instead (LabdevStation.from_ctx)."""
+    from .legacy import datasets_from_text
     mm = values["mm"]
     cfg = AttrDict(copy.deepcopy(mm["hardware"]))
-    d = Path(workdir or tempfile.mkdtemp(prefix="mmlab-"))
-    d.mkdir(parents=True, exist_ok=True)
-    sp, fp = d / "storage_swap.csv", d / "floquet_swap.csv"
-    sp.write_text(mm["storage_swap_csv"])
-    fp.write_text(mm["floquet_swap_csv"])
-    ds_s, ds_f = _datasets(sp, fp)
+    ds_s, ds_f = datasets_from_text(mm["storage_swap_csv"], mm["floquet_swap_csv"])
     cfg = attach(cfg, ds_s, ds_f, mm.get("multiphoton"))
     cfg, report = to_v2(cfg, wiring=wiring)
     cfg._v2_report = report

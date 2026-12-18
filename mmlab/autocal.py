@@ -35,9 +35,10 @@ AutocalRun:
   * storage: one labdev run per step (`ctx.save`, experiment `autocal.<step>`), saved when autocal records the step:
     the Experiment's arrays, the check numbers (ok = the step's check passed), the old/new values, autocal's step figure;
   * write-back: after each step's run, every calibration value that differs from what was last written goes to
-    `ctx.set_param("mm.hardware.<path>", value)` (as mmlab.jobs.run), so each value records the run that set it; a
-    changed man1-storage-swap / Floquet dataset goes back as its whole CSV text, `mm.storage_swap_csv` /
-    `mm.floquet_swap_csv` (as mmlab.config.values_from_files stores it). autocal's end-of-phase config versions
+    ctx.set_param (LabdevStation.calibration_writes, as mmlab.jobs.run), so each value records the run that set it.
+    On a native configuration these are native keys (a dataset cell is a key of its row target, `M1-S4:swap.freq`);
+    on one in the v1 form `mm.hardware.<path>`, and a changed dataset goes back as its whole CSV text
+    (`mm.storage_swap_csv` / `mm.floquet_swap_csv`). autocal's end-of-phase config versions
     (`snapshot`) are not made: labdev's configuration is the version record (one version per job, store_config).
 
 A stopped ladder (failed check, error, unported class) is not a failed job: it returns ok=false with `error` naming the
@@ -71,7 +72,6 @@ from .station import LabdevStation  # noqa: E402
 PORTS = "mmlab.experiments"
 PHASES = ("readout", "qubit", "ladder", "manipulate", "storage", "floquet", "acceptance")
 ON_REQUEST = ("storage_rabi",)          # phases run only when named in `ladder`, never by `all`
-DATASETS = (("ds_storage", "mm.storage_swap_csv"), ("ds_floquet", "mm.floquet_swap_csv"))
 
 
 # Bare names that more than one v1 module defines: v1's `experiments.<Name>` is then whichever module experiments/
@@ -234,7 +234,7 @@ class LabdevAutocal(AutocalRun):
         self._stored = 0
         self._total = 0
         self.updated: list[str] = []
-        self._written = self._state()
+        self._written = station.calibration_state()
 
     # ---- what autocal does through the job server, here on the station
     def _runner(self, step):
@@ -279,29 +279,12 @@ class LabdevAutocal(AutocalRun):
         except Exception:      # noqa: BLE001  (an estimate must not stop a calibration)
             pass
 
-    def _state(self) -> dict:
-        cfg = self.station.plain_cfg()
-        state = {"hardware": {k: v for k, v in cfg.items() if not str(k).startswith("_")}}
-        for attr, key in DATASETS:
-            ds = getattr(self.station, attr, None)
-            state[key] = ds.df.to_csv(index=False) if ds is not None else None
-        return state
-
     def _write_back(self) -> list[str]:
-        now = self._state()
         keys = []
-        for top, after in now["hardware"].items():
-            for path, value in jobs.changed_leaves(self._written["hardware"].get(top), after, str(top)):
-                if path == "hw.soc" or path.startswith("hw.soc."):       # the v2 wiring is the setup's, not a value
-                    continue
-                key = f"mm.hardware.{path}"
-                self.ctx.set_param(key, _plain(value), target="")
-                keys.append(key)
-        for _, key in DATASETS:
-            if now[key] is not None and now[key] != self._written[key]:
-                self.ctx.set_param(key, now[key], target="")
-                keys.append(key)
-        self._written = now
+        for target, key, value in self.station.calibration_writes(self._written):
+            self.ctx.set_param(key, value, target=target)
+            keys.append(f"{target}:{key}" if target else key)
+        self._written = self.station.calibration_state()
         self.updated += [k for k in keys if k not in self.updated]
         return keys
 
