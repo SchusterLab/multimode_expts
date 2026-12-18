@@ -38,7 +38,6 @@ from mmlab.qubit import (
     _readout_tail,
     _relax,
     _with_curve,
-    fit_len_rabi,
     fit_qubit_line,
     parse_sweep,
 )
@@ -163,7 +162,7 @@ def storage_length_rabi(dev, stor, length: Sweep, freq: float | None = None, gai
     tl = _swap_test(dev, stor, L, freq, gain, mode, relax)
     p = dev.pair(stor)
     return Scan(f"storage_length_rabi_{p.target}", tl, [Coord("length", "us", L.values(), param="length")],
-                fit_len_rabi, reps=reps,
+                fit_swap_rabi, reps=reps,
                 meta=dict(stor=p.target, length=[L.start, L.stop, L.n], freq=freq, gain=gain, mode=mode,
                           relax=_relax(dev.q, relax)))
 
@@ -185,7 +184,7 @@ def storage_chevron(dev, stor, freq: Sweep, length: Sweep, gain: float | None = 
 
 
 def _ea_scan(dev, name, base: Pulse, frame: str, x: Sweep, parameter, ns, pi_frac, phase, gap, pre, post, reset,
-             reps, relax, meta, final="e", hw=False):
+             reps, relax, meta, final="e", hw=False, check="swap", fine=False):
     """The error-amplification rows. hw: the trains are hardware loops (Floquet: up to 2 x 8 x 40 pulses)."""
     sw = _sweep(x, "x")
 
@@ -214,9 +213,10 @@ def _ea_scan(dev, name, base: Pulse, frame: str, x: Sweep, parameter, ns, pi_fra
                         name="error_amplification")
 
     q = dev.q
-    from mmlab.qubit import _fit_error_amp
+    fit = (_fit_swap_ea(q.readout.Ig, q.readout.Ie, parameter, fine, final) if check == "swap"
+           else _fit_floquet_ea(q.readout.Ig, q.readout.Ie, final))
     return Scan(name, None, [Coord("x", "fraction" if parameter == "gain" else "MHz", sw.values(), param=parameter[:4])],
-                _fit_error_amp(q.readout.Ig, q.readout.Ie, final), reps=reps, outer=Outer("n", tuple(ns), build),
+                fit, reps=reps, outer=Outer("n", tuple(ns), build),
                 meta=dict(meta, x=[x.start, x.stop, x.n], parameter=parameter, n=list(ns), phase=phase, final=final,
                           relax=_relax(q, relax)))
 
@@ -226,21 +226,23 @@ def _ns(n_start, n_max, n_step):
 
 
 def storage_error_amplification(dev, stor, x: Sweep, parameter: str = "frequency", kind: str = "pi", n_max: int = 12,
-                                n_start: int = 0, n_step: int = 2, phase: float = 0.0, mode: str = MODE,
-                                reps: int = 50, relax: float = 2500.0) -> Scan:
+                                n_start: int = 0, n_step: int = 2, phase: float = 0.0, fine: bool = False,
+                                mode: str = MODE, reps: int = 50, relax: float = 2500.0) -> Scan:
     """Error amplification of the M1-S<k> swap (port error_amplification, pulse type ['storage', row, kind, 0];
     autocal's storage.<row>.ea_*: n 0..12 in steps of 2 for a frequency scan, 0..6 in steps of 1 (coarse gain) or
     0..12 in steps of 2 (fine gain)): 0.2 us, ge pi, e-f pi, f0-g1 (|1> in M1, table pulses), N repetitions (gain:
     2 N pi_frac pulses; frequency: 2 N groups at phases 0, phase+180, phase, ...), EA_GAP after each pulse, f0-g1 and
     e-f back, 25 ns, readout. One timeline per N. Estimator: the product of the rows scaled to e (the photon back in
-    M1 after an even number of full swaps); `best` is the frequency (MHz) or gain (fraction)."""
+    M1 after an even number of full swaps), fitting.storage.fit_swap_ea and check_swap_ea (SWAP_EA_AUTOCAL; `fine`:
+    the fine-scan rule, the product fit and the mirror centre must agree); `best` is the frequency (MHz) or gain
+    (fraction): the value check_swap_ea gives (the mirror centre on a coarse frequency scan whose product fit is off)."""
     p = dev.pair(stor)
     sw = p.swap
     base = sw.pi() if kind == "pi" else sw.hpi()
     pre, post = _m1_photon(dev, mode)
     return _ea_scan(dev, f"storage_error_amplification_{p.target}_{parameter}", base, "", x, parameter,
                     _ns(n_start, n_max, n_step), 1 if kind == "pi" else 2, phase, EA_GAP, pre, post, [], reps, relax,
-                    dict(stor=p.target, kind=kind, mode=mode))
+                    dict(stor=p.target, kind=kind, mode=mode, fine=fine), fine=fine)
 
 
 def floquet_error_amplification(dev, stor, x: Sweep, parameter: str = "frequency", n_max: int | None = None,
@@ -250,7 +252,8 @@ def floquet_error_amplification(dev, stor, x: Sweep, parameter: str = "frequency
     autocal's floquet.<row>.ea_*: n 0..7 (frequency) or 0..8 (gain)): [active reset with the M1 dump and this
     storage's dump], 0.2 us, ge pi, e-f pi, f0-g1, 2 N pi_frac Floquet pulses (frequency: 2 N groups of pi_frac at phases
     0, phase+180, ...), `gap` after each (scramble_sync_cycles: 2 v1 cycles), f0-g1 and e-f back, 25 ns, readout.
-    Estimator: as storage_error_amplification (product scaled to e)."""
+    Estimator: the product scaled to e, fitting.error_amplification.fit_error_amplification and
+    fitting.storage.check_floquet_ea (FLOQUET_EA_AUTOCAL, the 11-07 rule): `best`."""
     p = dev.pair(stor)
     fl = p.floquet
     n_max = (7 if parameter == "frequency" else 8) if n_max is None else n_max
@@ -258,11 +261,12 @@ def floquet_error_amplification(dev, stor, x: Sweep, parameter: str = "frequency
     rst = [active_reset_full(dev, man=True, storages=[stor], mode=mode)] if reset else []
     return _ea_scan(dev, f"floquet_error_amplification_{p.target}_{parameter}", fl.pulse(), fl.frame, x, parameter,
                     _ns(n_start, n_max, n_step), fl.pi_frac, phase, gap, pre, post, rst, reps, relax,
-                    dict(stor=p.target, mode=mode, gap=gap, reset=reset), hw=True)
+                    dict(stor=p.target, mode=mode, gap=gap, reset=reset), hw=True, check="floquet")
 
 
 def stark_amplification(dev, stor_a, stor_b, advance: Sweep, n_pulses=(0, 8, 16, 24, 32, 40), gap: float = FLOQUET_GAP,
-                        reset: bool = True, mode: str = MODE, reps: int = 100, relax: float = 100.0) -> Scan:
+                        reset: bool = True, limits: str | None = None, mode: str = MODE, reps: int = 100,
+                        relax: float = 100.0) -> Scan:
     """One entry of the Floquet phase matrix, M1-S<A>:floquet.phase_from.M1-S<B> (port SidebandStarkAmplification,
     autocal's floquet.phase_*): [active reset with the M1 dump and the dumps of A and B], ge pi, e-f pi, f0-g1 (|1> in
     M1), pi_frac(A) / 2 Floquet pulses of A in frame A (half a swap), n pairs of B pulses at 0 and 180 deg in frame B,
@@ -272,7 +276,8 @@ def stark_amplification(dev, stor_a, stor_b, advance: Sweep, n_pulses=(0, 8, 16,
     2 n advance (the port's phase), and the photon ends in S<A> (qubit in g) when it equals the matrix entry.
     DEVIATION: the phase is a hardware sweep (one program per pulse count; the port ran one per point).
     Estimator: per pulse count the success g, the product over the counts, its periodic Gaussian peak
-    (fitting.error_amplification): `phase_from` (deg)."""
+    (fitting.error_amplification) and fitting.storage.check_stark_phase with STARK_AUTOCAL[limits] (limits: "coarse"
+    or "fine"; default by the scan: coarse when it spans more than 10 deg): `phase_from` (deg)."""
     pa, pb = dev.pair(stor_a), dev.pair(stor_b)
     a, b = pa.floquet, pb.floquet
     adv = _sweep(advance, "advance")
@@ -292,7 +297,8 @@ def stark_amplification(dev, stor_a, stor_b, advance: Sweep, n_pulses=(0, 8, 16,
                         name="stark_amplification")
 
     return Scan(f"stark_amplification_{pa.target}_from_{pb.target}", None, [Coord("advance", "deg", adv.values())],
-                _fit_stark(q.readout.Ig, q.readout.Ie), reps=reps, outer=Outer("n", tuple(int(n) for n in n_pulses), build),
+                _fit_stark(q.readout.Ig, q.readout.Ie, limits or ("coarse" if abs(adv.stop - adv.start) > 10 else "fine")),
+                reps=reps, outer=Outer("n", tuple(int(n) for n in n_pulses), build),
                 meta=dict(a=pa.target, b=pb.target, advance=[adv.start, adv.stop, adv.n], n=list(n_pulses), gap=gap,
                           reset=reset, mode=mode, relax=_relax(q, relax)))
 
@@ -316,44 +322,115 @@ def _principal(z) -> np.ndarray:
     return pr(z)
 
 
-def fit_storage_chevron(d: Data) -> dict:
-    """fitting.chevron.fit_chevron with check_chevron (AUTOCAL_STORAGE) on the principal-axis signal, oriented so
-    that the photon-in-M1 level (qubit in e) is high: `freq` = f0, `pi_length` = pi / Omega (M1-S<k>:swap.pi)."""
-    from fitting.chevron import AUTOCAL_STORAGE, check_chevron
-    from fitting.chevron import fit_chevron as fit
-    from fitting.contract import judge
+def _oriented(d: Data) -> np.ndarray:
+    """The principal-axis signal, signed so that it follows I (the readout puts e at higher I: the photon-in-M1
+    level is high)."""
     z = _principal(d.z["m"])
     zm = np.asarray(d.z["m"])
-    if np.corrcoef(z.ravel(), zm.real.ravel())[0, 1] < 0:   # the e level up (a readout with e at higher I)
-        z = -z
-    r = dict(fit(d.x["freq"], d.x["length"], z))
+    c = np.corrcoef(np.ravel(z), np.ravel(zm.real))[0, 1] if np.ptp(zm.real) > 0 else 1.0
+    return -z if c < 0 else z
+
+
+def fit_storage_chevron(d: Data) -> dict:
+    """fitting.chevron.fit_chevron with STORAGE_FIT (rows from half a period) and check_chevron (AUTOCAL_STORAGE: the
+    resonance row starts at the photon-in-M1 level, rows on both sides of f0) on the oriented principal-axis signal:
+    `freq` = f0, `pi_length` = pi / Omega (M1-S<k>:swap.pi)."""
+    from fitting.chevron import AUTOCAL_STORAGE, STORAGE_FIT, check_chevron
+    from fitting.chevron import fit_chevron as fit
+    from fitting.contract import judge
+    r = dict(fit(d.x["freq"], d.x["length"], _oriented(d), **STORAGE_FIT))
     if r.get("ok"):
         r = judge(r, check_chevron(r, **AUTOCAL_STORAGE))
     r["freq"], r["freq_err"] = r.get("f0"), r.get("f0_err")
     return {k: v for k, v in r.items() if k != "_rows"}
 
 
-def _fit_stark(ig: float, ie: float):
+def fit_swap_rabi(d: Data) -> dict:
+    """fitting.rabi.fit_length_rabi and check_rabi (SWAP_AUTOCAL: starts at the photon-in-M1 level, at least 6 points
+    per period) on the oriented principal-axis signal: `pi_length` is M1-S<k>:swap.pi."""
+    from fitting.contract import judge
+    from fitting.rabi import SWAP_AUTOCAL, check_rabi, fit_length_rabi
+    x = d.x["length"]
+    r = dict(fit_length_rabi(x, _oriented(d)))
+    if r.get("ok"):
+        r = judge(r, check_rabi(r, **SWAP_AUTOCAL))
+    return _with_curve(r, x)
+
+
+def _product(d: Data, ig: float, ie: float, final: str):
+    from fitting.error_amplification import ea_product
+    return ea_product(np.asarray(d.z["m"]).real, (ig, ie), final)
+
+
+def _fit_swap_ea(ig: float, ie: float, param: str, fine: bool, final: str = "e"):
+    def fit(d: Data) -> dict:
+        """The rows scaled to `final`, their product, fitting.storage.fit_swap_ea (product peak, mirror centre, sharp
+        peak) and check_swap_ea (SWAP_EA_AUTOCAL): `best` is the checked value; `recentre` says to move the window."""
+        from fitting.storage import SWAP_EA_AUTOCAL, check_swap_ea, fit_swap_ea
+        x = np.asarray(d.x["x"], float)
+        try:
+            prod = _product(d, ig, ie, final)
+        except Exception as ex:       # noqa: BLE001
+            return dict(ok=False, reason=f"product failed: {ex}")
+        r = dict(fit_swap_ea(x, prod, rows=np.asarray(d.z["m"]).real))
+        if r.get("ok"):
+            v = check_swap_ea(r, param="frequency" if param.startswith("freq") else "gain", fine=fine,
+                              baseline=not param.startswith("freq") and not fine, step=float(x[1] - x[0]),
+                              **SWAP_EA_AUTOCAL)
+            if v["reason"]:
+                r.update(ok=False, reason=v["reason"])
+            r.update(best=v["value"], how=v["how"], recentre=v["recentre"])
+        else:
+            r["best"] = np.nan
+        r["best_err"] = r.get("center_err")
+        r = {k: v for k, v in r.items() if k not in ("_x", "_y")}
+        r["_arrays"] = dict(product=prod)
+        return _with_curve(r, x)
+    return fit
+
+
+def _fit_floquet_ea(ig: float, ie: float, final: str = "e"):
+    def fit(d: Data) -> dict:
+        """The rows scaled to `final`, their product, the Gaussian peak (fitting.error_amplification) and
+        fitting.storage.check_floquet_ea (FLOQUET_EA_AUTOCAL): `best`."""
+        from fitting.error_amplification import fit_error_amplification
+        from fitting.storage import FLOQUET_EA_AUTOCAL, check_floquet_ea
+        x = np.asarray(d.x["x"], float)
+        try:
+            prod = _product(d, ig, ie, final)
+        except Exception as ex:       # noqa: BLE001
+            return dict(ok=False, reason=f"product failed: {ex}")
+        r = dict(fit_error_amplification(x, prod))
+        v = check_floquet_ea(r, x, prod, **FLOQUET_EA_AUTOCAL)
+        if v["reason"]:
+            r.update(ok=False, reason=v["reason"])
+        r.update(best=v["value"] if not v["reason"] else r.get("center", np.nan), best_err=r.get("center_err"),
+                 recentre=v["recentre"])
+        r = {k: v for k, v in r.items() if k not in ("_x", "_y")}
+        r["_arrays"] = dict(product=prod)
+        return _with_curve(r, x)
+    return fit
+
+
+def _fit_stark(ig: float, ie: float, limits: str = "fine"):
     def fit(d: Data) -> dict:
         """The rows (one per B pulse count) scaled to g (the photon ends in the storage), their product, the periodic
         Gaussian peak (fitting.error_amplification.fit_error_amplification(periodic=True), as the port's Experiment)
-        and its check: `phase_from` = the peak (deg)."""
+        and fitting.storage.check_stark_phase (STARK_AUTOCAL[limits]): `phase_from` = the peak (deg)."""
         from fitting.contract import judge
-        from fitting.error_amplification import (
-            check_error_amplification,
-            ea_product,
-            fit_error_amplification,
-        )
+        from fitting.error_amplification import fit_error_amplification
+        from fitting.storage import STARK_AUTOCAL, check_stark_phase
         x = np.asarray(d.x["advance"], float)
         try:
-            prod = ea_product(np.asarray(d.z["m"]).real, (ig, ie), "g")
+            prod = _product(d, ig, ie, "g")
         except Exception as ex:       # noqa: BLE001
             return dict(ok=False, reason=f"product failed: {ex}")
         r = dict(fit_error_amplification(x, prod, periodic=True))
         if r.get("ok"):
-            r = judge(r, check_error_amplification(r)[0])
+            r = judge(r, check_stark_phase(r, x, **STARK_AUTOCAL[limits]))
         r = {k: v for k, v in r.items() if k not in ("_x", "_y")}
         r["phase_from"], r["phase_from_err"] = r.get("center"), r.get("center_err")
+        r["limits"] = limits
         r["_arrays"] = dict(product=prod)
         return _with_curve(r, x)
     return fit
@@ -365,8 +442,8 @@ EXPERIMENTS = dict(storage_spectroscopy=storage_spectroscopy, storage_length_rab
                    floquet_error_amplification=floquet_error_amplification, stark_amplification=stark_amplification,
                    storage_t1=storage_t1)
 INTS = ("reps", "n_max", "n_start", "n_step", "stor", "stor_a", "stor_b")
-BOOLS = ("reset",)
-STRS = ("kind", "parameter", "mode")
+BOOLS = ("reset", "fine")
+STRS = ("kind", "parameter", "mode", "limits")
 
 
 def build(dev, name: str, **params) -> Scan:

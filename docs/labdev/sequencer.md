@@ -229,15 +229,15 @@ Hardware repeats. `repeat(n, *body, hw=True)` compiles to a tProc loop inside th
 | Function | Port it replaces (autocal step) | Estimator | Value |
 |---|---|---|---|
 | `storage_spectroscopy` | `rf_flux_spectroscopy_f0g1` with `stor_spec_pre` (`storage.<row>.spec`) | `fitting.spectroscopy.fit_lorentzian` | `freq` (the weak line: seeds the chevron window) |
-| `storage_chevron` (frequency x length, one program) | `sideband_general` through SweepRunner (`storage.<row>.chevron`) | `fitting.chevron.fit_chevron`, AUTOCAL_STORAGE checks | `freq` = f0, `pi_length` |
-| `storage_length_rabi` | `sideband_general` (`storage.<row>.len_rabi`) | `fitting.rabi.fit_length_rabi` | `pi_length` -> `M1-S<k>:swap.pi` |
-| `storage_error_amplification` (frequency, gain) | `error_amplification`, pulse type storage (`storage.<row>.ea_*`) | `fitting.error_amplification` (product scaled to e) | `best` |
-| `floquet_error_amplification` (frequency, gain) | `error_amplification`, pulse type floquet (`floquet.<row>.ea_*`) | the same | `best` |
-| `stark_amplification` (phase as a hardware sweep) | `SidebandStarkAmplification` (`floquet.phase_*`) | `fit_error_amplification(periodic=True)` on the product scaled to g | `phase_from` -> `M1-S<A>:floquet.phase_from.M1-S<B>` |
+| `storage_chevron` (frequency x length, one program) | `sideband_general` through SweepRunner (`storage.<row>.chevron`) | `fitting.chevron.fit_chevron` (STORAGE_FIT) + `check_chevron` (AUTOCAL_STORAGE) | `freq` = f0, `pi_length` |
+| `storage_length_rabi` | `sideband_general` (`storage.<row>.len_rabi`) | `fitting.rabi.fit_length_rabi` + `check_rabi` (SWAP_AUTOCAL) | `pi_length` -> `M1-S<k>:swap.pi` |
+| `storage_error_amplification` (frequency, gain; `fine=`) | `error_amplification`, pulse type storage (`storage.<row>.ea_*`) | `fitting.storage.fit_swap_ea` + `check_swap_ea` (SWAP_EA_AUTOCAL) on the product scaled to e | `best` (the checked value), `recentre` |
+| `floquet_error_amplification` (frequency, gain) | `error_amplification`, pulse type floquet (`floquet.<row>.ea_*`) | `fit_error_amplification` + `fitting.storage.check_floquet_ea` (FLOQUET_EA_AUTOCAL) | `best`, `recentre` |
+| `stark_amplification` (phase as a hardware sweep) | `SidebandStarkAmplification` (`floquet.phase_*`) | `fit_error_amplification(periodic=True)` on the product scaled to g + `check_stark_phase` (STARK_AUTOCAL coarse/fine) | `phase_from` -> `M1-S<A>:floquet.phase_from.M1-S<B>` |
 | `storage_t1` | none in autocal (`t1_cavity_mode` has a storage path) | `fitting.decay.fit_t1` | `T1` |
 | `active_reset_full`, `man_dump` (composites) | `MMProgramV2.active_reset` with man and storage reset | - | - |
 
-The estimators are wrapped from fitting/ as they are today; stream I moves the storage fits onto the contract.
+The estimators are stream I's (`docs/labdev/fitting-contract.md`, storage), wrapped for a Scan in `mmlab/storage.py`. The 1D and 2D storage signals are the principal axis of the IQ trace, signed to follow I (the photon-in-M1 level high), so the start-high checks hold for any readout phase.
 
 Deviations from the ports (each checked exactly in `tests/labdev/test_storage_equivalence.py`; the full active reset with the M1 dump at the chi-dressed offsets and the storage dumps is equal pulse by pulse):
 
