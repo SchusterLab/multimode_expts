@@ -85,11 +85,15 @@ def test_storage_graph_ends_with_a_full_swap_on_resonance(one):
     assert r["ok"], (r.get("error"), [(n["node"], n["status"], n["attempts"][-1]["text"]) for n in r["nodes"]
                                       if n["status"] != "ok"])
     s = ctx.v["M1-S4"]
-    assert full_swap(ONE, 4, s["swap.gain"], s["swap.pi"]) == pytest.approx(1.0, abs=0.02)
+    assert full_swap(ONE, 4, s["swap.gain"], s["swap.pi"]) == pytest.approx(1.0, abs=0.01)
     assert s["swap.freq"] == pytest.approx(ONE.swap_freq(4, s["swap.gain"]), abs=0.004)
     assert s["swap.hpi"] == pytest.approx(s["swap.pi"] / 2)
     # the weak line of the spectroscopy: the model's resonance at the spectroscopy gain
     assert s["swap.line_freq"] == pytest.approx(ONE.swap_freq(4, s["swap.line_gain"]), abs=0.02)
+    # the length Rabi at the (spoiled) stored gain measured the model's full-swap plateau at that gain
+    g0 = SPOIL["swap.gain"] * ONE.ideal_storage_values()["M1-S4"]["swap.gain"]
+    lr = next(n for n in r["nodes"] if n["node"] == "M1-S4.lenrabi")["written"]["M1-S4:swap.pi"]
+    assert lr == pytest.approx(ONE.swap_area(4, g0) - RAMP, rel=0.015)
     names = [n["node"] for n in r["nodes"]]
     assert names[:5] == ["M1-S4.seed", "M1-S4.spec", "M1-S4.gain_seed", "M1-S4.chevron", "M1-S4.lenrabi"]
 
@@ -107,7 +111,7 @@ def test_a_mode_without_swap_is_skipped_and_put_back():
     for k in ("swap.freq", "swap.gain", "swap.pi", "swap.hpi"):
         assert ctx.v["M1-S4"][k] == v0["M1-S4"][k]
     s5 = ctx.v["M1-S5"]
-    assert full_swap(TWO, 5, s5["swap.gain"], s5["swap.pi"]) == pytest.approx(1.0, abs=0.02)
+    assert full_swap(TWO, 5, s5["swap.gain"], s5["swap.pi"]) == pytest.approx(1.0, abs=0.01)
     assert s5["swap.freq"] == pytest.approx(TWO.swap_freq(5, s5["swap.gain"]), abs=0.004)
 
 

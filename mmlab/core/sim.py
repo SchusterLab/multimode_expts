@@ -44,7 +44,7 @@ Pure: numpy and scipy.linalg.expm only.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from math import comb, erf, sqrt
 
@@ -61,6 +61,7 @@ from .timeline import (
     LRepeat,
     Timeline,
     lower,
+    snap_pulse_steps,
 )
 
 TAU = 2 * np.pi
@@ -658,6 +659,26 @@ def simulate(low: Lowered, model: Model, reps: int, index: dict, rng: np.random.
     return out
 
 
+def _snap_lengths(steps, fabric, axes) -> list:
+    """The lowered steps with every swept pulse length snapped to its generator's clock (as compile._gen_snap)."""
+    def play(p: LPlay) -> LPlay:
+        if not p.pulse.length.spans:
+            return p
+        return LPlay(replace(p.pulse, length=snap_pulse_steps(p.pulse.length, fabric(p.pulse.line), axes)))
+
+    def one(s):
+        if isinstance(s, LPlay):
+            return play(s)
+        if isinstance(s, LParallel):
+            return replace(s, items=tuple(play(i) if isinstance(i, LPlay) else i for i in s.items))
+        if isinstance(s, LBranch):
+            return replace(s, ops=tuple(one(o) for o in s.ops))
+        if isinstance(s, LRepeat):
+            return replace(s, steps=tuple(one(o) for o in s.steps))
+        return s
+    return [one(s) for s in steps]
+
+
 class Responder:
     """`respond(n_shots, reads_per_shot)` for the mock board: simulates the timeline last given to `load()` (run.acquire
     calls the mock's load_timeline before each acquisition). Shots in qick's order: repetitions outermost, then the
@@ -668,8 +689,14 @@ class Responder:
         self.ro_cycles_per_us, self.time_quantum = ro_cycles_per_us, time_quantum
         self.low: Lowered | None = None
 
-    def load(self, tl: Timeline):
-        self.low = lower(tl, time_quantum=self.time_quantum)
+    def load(self, tl: Timeline, fabric=None):
+        """fabric(line) -> the generator's fabric clock (MHz) behind a line (the mock board passes it from its soccfg
+        and the wiring): swept pulse lengths are then played at the steps the compiler plays and reports
+        (timeline.snap_pulse_steps), not at the requested ones."""
+        low = lower(tl, time_quantum=self.time_quantum)
+        if fabric is not None:
+            low = replace(low, steps=_snap_lengths(low.steps, fabric, low.all_axes))
+        self.low = low
 
     def __call__(self, n_shots: int, reads_per_shot: list) -> list:
         low = self.low

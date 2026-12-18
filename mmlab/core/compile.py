@@ -60,6 +60,7 @@ from .timeline import (
     Timeline,
     axis_values,
     lower,
+    snap_pulse_steps,
 )
 
 FEEDBACK_SETTLE_US = 0.20      # bf5 v2, 2026-12-11: 0.05 us loses 48 % of resets, 0.10 us 10-17 %, 0.15-0.20 us work
@@ -110,21 +111,9 @@ def _qp(lin: Lin):
 
 
 def _gen_snap(lin: Lin, ch: int, soccfg, loops: dict) -> Lin:
-    """A swept pulse length with its step rounded to whole cycles of the generator's fabric clock: qick truncates
-    the step (0.02 us on a 399.36 MHz generator is 7.99 cycles -> 7, 12 % short), rounding keeps it within half a
-    cycle of the request, and the played values are reported (`swept`)."""
-    if not lin.spans:
-        return lin
-    f = float(soccfg["gens"][ch]["f_fabric"])
-    spans = []
-    for a, s in lin.spans:
-        n = loops[a]
-        k = int(round(s / (n - 1) * f))
-        if k == 0:
-            raise ValueError(f"pulse length step {s / (n - 1) * 1e3:.3f} ns on axis {a!r} is below half a generator "
-                             f"cycle ({1e3 / f:.3f} ns)")
-        spans.append((a, k * (n - 1) / f))
-    return Lin(lin.c, tuple(spans))
+    """A swept pulse length snapped to generator `ch`'s fabric clock (timeline.snap_pulse_steps; the played values are
+    reported, `swept`)."""
+    return snap_pulse_steps(lin, float(soccfg["gens"][ch]["f_fabric"]), loops)
 
 
 def _key(lin: Lin):

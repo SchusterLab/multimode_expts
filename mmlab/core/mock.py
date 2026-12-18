@@ -83,11 +83,19 @@ class MockQickSocV2:
     def get_tproc_counter(self, addr=None):
         return self._total_count
 
-    def load_timeline(self, tl):
-        """Tell a timeline-aware responder (mmlab.core.sim.Responder) what is about to run (run.acquire calls this)."""
+    def load_timeline(self, tl, wiring: dict | None = None):
+        """Tell a timeline-aware responder (mmlab.core.sim.Responder) what is about to run (run.acquire calls this).
+        With the wiring and this board's soccfg it also gets each line's generator clock, so it plays swept pulse
+        lengths at the steps the compiler plays."""
         load = getattr(self.respond, "load", None)
-        if callable(load):
+        if not callable(load):
+            return
+        if wiring is None or self.soccfg is None:
             load(tl)
+            return
+        from .compile import gen_of
+        soccfg = self.soccfg
+        load(tl, fabric=lambda line: float(soccfg["gens"][gen_of(wiring, line)[0]]["f_fabric"]))
 
     # ---- no-ops (the board would configure itself) ----------------------------------------------------------------
     def _noop(self, *args, **kwargs):

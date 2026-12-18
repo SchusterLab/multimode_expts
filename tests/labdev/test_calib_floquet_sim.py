@@ -73,12 +73,12 @@ def test_floquet_graph_locates_and_calibrates_from_a_far_start(run):
                                       if n["status"] != "ok"])
     for k in (4, 5):
         s = ctx.v[f"M1-S{k}"]
-        assert swap_fraction(TWO, k, s["floquet.gain"], s["floquet.length"]) == pytest.approx(1 / PI_FRAC, rel=0.02)
+        assert swap_fraction(TWO, k, s["floquet.gain"], s["floquet.length"]) == pytest.approx(1 / PI_FRAC, rel=0.01)
         assert s["floquet.freq"] == pytest.approx(TWO.swap_freq(k, s["floquet.gain"]), abs=0.005)
     # the locate node alone already lands within the EA windows (gain within 10 %, frequency within 50 kHz)
     loc = next(n for n in r["nodes"] if n["node"] == "M1-S4.fl_locate")["written"]
     ideal = TWO.ideal_storage_values(pi_frac=PI_FRAC, floquet_sigma=SIG)["M1-S4"]
-    assert loc["M1-S4:floquet.gain"] == pytest.approx(ideal["floquet.gain"], rel=0.10)
+    assert loc["M1-S4:floquet.gain"] == pytest.approx(ideal["floquet.gain"], rel=0.03)
     assert loc["M1-S4:floquet.freq"] == pytest.approx(TWO.swap_freq(4, loc["M1-S4:floquet.gain"]), abs=0.05)
 
 

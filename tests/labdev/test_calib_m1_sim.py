@@ -200,22 +200,18 @@ def test_rerun_after_a_qubit_change_reaches_the_ladder_and_manipulate():
     assert r["ok"] and r["nodes"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="known defect of the old final length Rabi setting: a 1.5 pi scan (0.75 of a "
-                                       "period) reads the pi length 3-5 % short in fit_length_rabi")
-def test_final_length_rabi_on_1_5_pi_is_unbiased():
-    """Known truth: the ideal device, the f0-g1 final length Rabi at the old setting (100 points over 1.5 pi) must give
-    the model's pi length within 1.5 %. It does not (0.499-0.506 against 0.527, errors ~0.002); on 3 pi it does."""
+def test_final_length_rabi_is_unbiased():
+    """Known truth: the ideal device, the f0-g1 final length Rabi (100 points) on 3 pi and on
+    the old 1.5 pi gives the model's pi length within 1.5 %. Until 12-18 this was a strict xfail (0.4999 / 0.5016 / 0.548 on 1.5 / 3 / 5 pi
+    against 0.5268): the simulator played the requested length steps while the data's x were the compiler's
+    generator-snapped steps (tests/labdev/test_sim_played_lengths.py); the estimator was right."""
     from mmlab.calib import m1 as C
     from mmlab.core.node import view
     from tests.labdev.test_m1_sim import device
     from tests.labdev.test_m1_sim import go as go_scan
     nd = calib.graphs()["ladder"]["f0-g1.lenrabi_final"]
     dev = device()
-    for span_pi, must in ((3.0, True), (1.5, None)):
+    for seed, span_pi in ((2, 3.0), (5, 3.0), (2, 1.5)):
         m = nd(view(dev, nd), reps=300, span_pi=span_pi)
-        _, r = go_scan(replace(m.scan, fit=C.fit_lenrabi_node), seed=2)
-        good = r["pi_length"] == pytest.approx(M["ladder.f0-g1.pi.length"], rel=0.015)
-        if must:
-            assert good, r["pi_length"]
-        else:
-            assert good, f"1.5 pi: {r['pi_length']:.4f} vs {M['ladder.f0-g1.pi.length']:.4f}"
+        _, r = go_scan(replace(m.scan, fit=C.fit_lenrabi_node), seed=seed)
+        assert r["pi_length"] == pytest.approx(M["ladder.f0-g1.pi.length"], rel=0.015), r["pi_length"]
