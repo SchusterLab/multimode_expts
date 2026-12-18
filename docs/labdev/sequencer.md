@@ -85,7 +85,25 @@ Kept until stream D (autocal on timelines), because autocal or other ports still
 
 Each pair: the port (`mmlab.jobs:run`) and the timeline (`mmlab.qubit:run`) in the same slot, analysed again with the same estimator. Run codes are labdev runs.
 
-DEVICE_TABLE
+Pass 1 (2026-12-17, both on rebuild-0.40mA, readout phase about 100 deg off) and pass 2 (port on rebuild-0.40mA, timeline on rebuild-native-0.40mA after the readout recalibration `cex3n`; the active-reset pairs both on native). Errors are the fit's 1 sigma.
+
+| Experiment | Pass 1 port / timeline (runs) | Pass 1 result | Pass 2 port / timeline (runs) | Pass 2 result | Agree |
+|---|---|---|---|---|---|
+| single shot | `cs2tq` / `ckp9c` | F 0.957 / 0.960 | `ca64h` / `c8473` | F 0.955 / 0.956; timeline angle 0.4 deg after recalibration | yes |
+| qubit spec ge (MHz) | `c6d2b` / `cpba9` | 3562.986(14) / 3563.002(13) | `cwn7g` / `cd4dt` | 3562.952(17) / 3563.012(15) | yes (spread 60 kHz on a 300 kHz line; Ramsey below is the precise check) |
+| Ramsey ge (delta, kHz; T2*, us) | `c3ggj` / `c4wfm` | -21.7(5) / -21.0(6); 86(24) / 102(37) | `ch6xq` / `c2hjf` | -24.6(5) / -25.3(6); 129(53) / 107(46) | yes |
+| amplitude Rabi ge (pi gain) | `chs8x` / `c9kmw` | 0.21003 / 0.21007 | `c6v5d` / `c9fjq` | 0.21044 / 0.21017 | yes (0.13 %) |
+| T1 (us) | `cw67b` / `czz8g` | 347(15) / 329(12) | `c6cny` / `ctf8e` | 353(17) / 366(20) | yes |
+| qubit spec ef (MHz) | `ct79w` / `cb3wv` | 3419.569(25) / 3419.584(22) | `csw85` / `cdkt2` | 3419.610(27) / 3419.540(27) | yes (spread 70 kHz on a 340-400 kHz line) |
+| Ramsey ef (delta, kHz; T2, us) | `cc8a5` / `cg3my` | -9.8(2) / -14.5(9); 36(2) / 24(1.4) | `cc9h4` / `crn9v` | -13.1(6) / -13.4(10); 28(1.3) / 26(1.8) | yes in pass 2; pass 1 was a device fluctuation (same program, equivalence test) |
+| amplitude Rabi ef (pi gain) | `c6dna` / `cs26k` | 0.17208 / 0.17193 | `cx5r3` / `c4xf2` | 0.17244 / 0.17348 | yes (0.1 %, 0.6 %) |
+| T1 ef (us) | `cyj2t` / `c2jw2` | 112(12) / 95(10) | `c7dv9` / `c6by4` | 97(10) / 103(13) | yes |
+| echo (T2E, us) | `c7k7d` / `chdr9` | 211(17) / 190(16) | `cse8j` / `cer44` | 198(18) / 245(20) | yes (the sign of the difference changes between passes) |
+| length Rabi (pi length, us) | `cs9p4` / `c4vke` | 0.03584 / 0.03549 | `c82az` / `chnn3` | 0.03564 / 0.03565 | yes |
+| resonator spec (MHz) | `cfkm5` / `cztt6` | 750.158(6) / 750.147(3) | `cx8cx` / `cxww6` | 750.153(8) / 750.143(4) | yes; the timeline is 10 kHz lower in both passes (1.1 to 1.6 sigma; open) |
+| error amplification ge pi (gain) | `czb4f` / `c5k3v` | 0.20975(6) / 0.21069(7) | `c2rja` / `cqa8f` | 0.21029(2) / 0.21037(6) | yes in pass 2 (0.04 %); pass 1 used the stale Ig/Ie on the timeline side |
+| single shot, active reset | `c9tbt` / `c2wd6` | both fail: stale readout phase | `cg974` / `ckh2w` | F 0.982(2) / 0.980(2); herald kept 0.992 / 0.991 | yes |
+| Ramsey ge, active reset (delta, kHz) | - | - | `c6dde` / `chx6q` | -25.8(6) / -26.0(6); T2* 94(32) / 103(41) | yes |
 
 ## Tests
 
