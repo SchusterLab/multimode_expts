@@ -1,0 +1,55 @@
+## Ladder chevron: old rule (row of largest contrast, ChevronFitting) against f0 of the rate fit
+run | node | autocal ok | old best | old now | new f0 +- err | new ok | N=1 map of the run
+c6azd.12 | ladder.f0-g1.chevron | True | 1986.2696 | 1986.2696 | 1986.0979 +- 0.0154 | True  | 1986.1379
+cf96b.11 | ladder.f1-g2.chevron | True | 1985.8358 | 1985.8358 | 1985.5039 +- 0.0083 | True  | 1985.5752
+crjr8.11 | ladder.f2-g3.chevron | True | 1984.7903 | 1984.7903 | 1984.9479 +- 0.0118 | True  | 1985.0115
+c2mqj | ladder.f0-g1.chevron | True | 1986.2778 | 1986.2778 | 1986.0732 +- 0.0099 | True  | 1986.1305
+c95a2.9 | ladder.f1-g2.chevron | True | 1985.3550 | 1985.3550 | 1985.5068 +- 0.0135 | True  | 1985.5734
+cyc74.12 | ladder.f0-g1.chevron | True | 1998.5935 | 1998.5935 | 1998.6421 +- 0.0048 | True  | 1998.6846
+c6vc4 | ladder.f1-g2.chevron | True | 1998.1000 | 1998.1000 | 1998.0727 +- 0.0286 | True  | 
+cq29e.12 | ladder.f0-g1.chevron | True | 1997.3116 | 1997.3116 | 1997.2938 +- 0.0106 | True  | 
+c3tf8 | ladder.f1-g2.chevron | True | 1997.2878 | 1997.2878 | 1996.7141 +- 0.0156 | True  | 1996.7792
+c2e3v.11 | ladder.f2-g3.chevron | False | 1995.8182 | 1995.8182 | 1996.1835 +- 0.0684 | True  | 1996.2631
+c2e3v.12 | ladder.f2-g3.chevron | True | 1996.3182 | 1996.3182 | 1996.0284 +- 0.0121 | True  | 1996.2631
+
+## N = 1 map, parity revival, parity frequency, cavity Ramsey, gain to alpha: stored -> new
+c6azd.16 ladder.f0-g1.n1_map: autocal True -> True; median 1986.137935 -> 1986.137935, spread 0.00698 -> 0.00698
+cf96b.16 ladder.f1-g2.n1_map: autocal True -> True; median 1985.575194 -> 1985.575194, spread 0.01453 -> 0.01453
+crjr8.15 ladder.f2-g3.n1_map: autocal True -> True; median 1985.011497 -> 1985.011498, spread 0.02309 -> 0.02310
+c4qm9 manipulate.revival_time: autocal True -> True; revival 1.34430 -> 1.34430 +- 0.00351 us, chi 0.3301 MHz
+c4qm9.2 manipulate.parity_freq: autocal True -> True; f0 4992.6252 -> 4992.6252 MHz
+c4qm9.3 manipulate.cavity_ramsey: autocal True -> True; freq 3.06577 -> 3.06577 MHz
+c4qm9.5 manipulate.gain_to_alpha: autocal False -> False; g2a 1.361736e-03 -> 1.361736e-03 (rel err 0.0068 -> 0.0068), contrast 0.9481 -> 0.9481
+cq9vj manipulate.cavity_ramsey: autocal True -> True; freq 3.00015 -> 3.00015 MHz
+cq9vj.3 manipulate.gain_to_alpha: autocal True -> True; g2a 1.342301e-03 -> 1.342301e-03 (rel err 0.0080 -> 0.0080), contrast 0.9430 -> 0.9430
+c2mqj.5 ladder.f0-g1.n1_map: autocal True -> True; median 1986.130507 -> 1986.130507, spread 0.00376 -> 0.00376
+c95a2.13 ladder.f1-g2.n1_map: autocal True -> True; median 1985.573401 -> 1985.573403, spread 0.01262 -> 0.01262
+c247a manipulate.revival_time: autocal True -> True; revival 1.34230 -> 1.34230 +- 0.00397 us, chi 0.3290 MHz
+c247a.2 manipulate.parity_freq: autocal True -> True; f0 4992.5166 -> 4992.5166 MHz
+c247a.3 manipulate.cavity_ramsey: autocal False -> False; freq 3.18902 -> 3.18902 MHz
+cxrw6 manipulate.cavity_ramsey: autocal False -> False; freq 3.13123 -> 3.13123 MHz
+cyhn2 manipulate.cavity_ramsey: autocal True -> True; freq 2.97893 -> 2.97893 MHz
+cyhn2.3 manipulate.gain_to_alpha: autocal False -> False; g2a 1.342546e-03 -> 1.342547e-03 (rel err 0.0309 -> 0.0309), contrast 0.9640 -> 0.9640
+cng7g manipulate.gain_to_alpha: autocal True -> True; g2a 1.386718e-03 -> 1.386717e-03 (rel err 0.0145 -> 0.0145), contrast 0.9620 -> 0.9620
+cyc74.15 ladder.f0-g1.n1_map: autocal True -> True; median 1998.684583 -> 1998.684584, spread 0.01144 -> 0.01144
+cw4h2 ladder.f1-g2.n1_map: autocal True -> True; median 1998.152445 -> 1998.152446, spread 0.02843 -> 0.02843
+c928y manipulate.revival_time: autocal True -> True; revival 1.55415 -> 1.55415 +- 0.00432 us, chi 0.2870 MHz
+c928y.2 manipulate.parity_freq: autocal True -> True; f0 4980.2730 -> 4980.2730 MHz
+c928y.3 manipulate.cavity_ramsey: autocal True -> True; freq 2.99841 -> 2.99841 MHz
+c928y.5 manipulate.gain_to_alpha: autocal True -> True; g2a 1.241524e-03 -> 1.241524e-03 (rel err 0.0047 -> 0.0047), contrast 0.9510 -> 0.9510
+c54mm.2 ladder.f0-g1.n1_map: autocal True -> True; median 1997.317797 -> 1997.317796, spread 0.00272 -> 0.00272
+c3tf8.7 ladder.f1-g2.n1_map: autocal True -> True; median 1996.779162 -> 1996.779163, spread 0.03142 -> 0.03141
+cz3pt manipulate.revival_time: autocal True -> True; revival 1.50609 -> 1.50609 +- 0.00482 us, chi 0.2970 MHz
+cz3pt.2 manipulate.parity_freq: autocal True -> True; f0 4981.6993 -> 4981.6993 MHz
+cz3pt.3 manipulate.cavity_ramsey: autocal True -> True; freq 3.09668 -> 3.09668 MHz
+cz3pt.5 manipulate.gain_to_alpha: autocal True -> True; g2a 1.224980e-03 -> 1.224980e-03 (rel err 0.0063 -> 0.0063), contrast 0.9489 -> 0.9489
+c2e3v.15 ladder.f2-g3.n1_map: autocal True -> True; median 1996.263071 -> 1996.263071, spread 0.01603 -> 0.01603
+
+## ef T1 (12-17): one exponential per axis, two exponentials with the configured qubit T1
+c2jw2 (T1_ge 431 us): I: one 125 +- 12, two 100 +- 37; Q: one 25 +- 8, two 60 +- 18; principal: one 95 +- 10, two 83 +- 25
+c6by4 (T1_ge 431 us): I: one 55 +- 13, two 149 +- 81; Q: one 149 +- 17, two 211 +- 171; principal: one 103 +- 13, two 177 +- 102
+c3ay2.11 (T1_ge 357 us): I: one 65 +- 12, two 98 +- 44; Q: one 240 +- 27, two 216 +- 395; principal: one 151 +- 16, two 116 +- 64
+c76xj.11 (T1_ge 373 us): I: one 41 +- 9, two 72 +- 23; Q: one 168 +- 18, two 56 +- 22; principal: one 98 +- 10, two 65 +- 18
+
+## Decisions that changed
+c2e3v.11 autocal.ladder.f2-g3.chevron: autocal False -> True (ok)
