@@ -163,6 +163,9 @@ def _fit_single_shot(herald: bool, threshold: float | None = None):
             g, e = g[keep[:, 0]], e[keep[:, 1]]
             out["herald_kept"] = float(keep.mean())
         r = assess_single_shot(g.real, g.imag, e.real, e.imag)
+        if np.isfinite(r.get("angle_deg", np.nan)):
+            rot = np.exp(-1j * np.radians(r["angle_deg"]))
+            out["Ig"], out["Ie"] = float(np.median((g * rot).real)), float(np.median((e * rot).real))
         return dict(r, **out)
     return fit
 
@@ -461,6 +464,36 @@ def run(ctx, name: str, coupler_A: float | str | None = None, avoid_yoko: bool |
         set_coupler(ctx, amps, log=getattr(ctx, "log", print) if callable(getattr(ctx, "log", None)) else print)
     return run_scan(ctx, scan, wiring=ctx.device().get("mm_hw"), sim=sim, extra=dict(experiment=name, job_params=_plain_params(params),
                                                                          coupler_A=coupler_A))
+
+
+def calibrate_readout(ctx, reps: int | str = 5000, apply: bool | str = True, coupler_A: float | str | None = None,
+                      avoid_yoko: bool | str = False, sim=None):
+    """A labdev job: single shot (g, e), then the readout rotation and threshold written to the job's configuration
+    (q:readout.phase, .threshold, .Ig, .Ie) when the shots pass assess_single_shot and `apply` is true.
+
+    The new phase is the old one minus the fitted angle of the g -> e line (the convention the v1 Histogram
+    calibration used on bf5: new = old + its theta, theta = -angle), so g -> e lies along +I afterwards and the
+    threshold (on the rotated I) is the hardware branch threshold. Run it on a config branch you may write:
+
+        labdev submit bf5 mmlab.qubit:calibrate_readout coupler_A=0.0004 --config rebuild-native-0.40mA"""
+    from mmlab.core.device import Device
+    dev = Device.from_ctx(ctx)
+    old = float(dev.q.readout.phase)
+    res = run(ctx, "single_shot", coupler_A=coupler_A, avoid_yoko=avoid_yoko, sim=sim, reps=reps)
+    res["phase_before"] = old
+    if not res.get("ok"):
+        res["applied"] = False
+        return res
+    new = dict(phase=(old - float(res["angle_deg"])) % 360, threshold=float(res["threshold"]), Ig=float(res["Ig"]),
+               Ie=float(res["Ie"]))
+    res["proposed"] = new
+    if str(apply).lower() in ("1", "true", "yes"):
+        for k, v in new.items():
+            ctx.set_param(f"readout.{k}", v, target="q")
+        res["applied"] = True
+    else:
+        res["applied"] = False
+    return res
 
 
 def _plain_params(p: dict) -> dict:

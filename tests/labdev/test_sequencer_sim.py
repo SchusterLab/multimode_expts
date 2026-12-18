@@ -29,7 +29,7 @@ TRUTH = Model(f_ge=3566.80, f_ef=3422.55, T1=60.0, T1_ef=30.0, T2=40.0, T2_ef=15
 CAL_F_GE, CAL_F_EF = 3566.65, 3422.62          # what the calibration believes: 150 kHz low, 70 kHz high
 
 
-def qubit(model=TRUTH, gain_error=1.0, ef_gain_error=1.0, **extra):
+def q_values(model=TRUTH, gain_error=1.0, ef_gain_error=1.0, **extra) -> dict:
     """The calibration a person would have (native keys -> Device): frequencies slightly off, pi gains off by
     `gain_error` (ge) and `ef_gain_error`, readout aligned."""
     pg, pe = model.pi_gain(SIGMA, transition="ge") * gain_error, model.pi_gain(SIGMA, transition="ef") * ef_gain_error
@@ -41,7 +41,11 @@ def qubit(model=TRUTH, gain_error=1.0, ef_gain_error=1.0, **extra):
          "readout.freq": f, "readout.gain": g, "readout.length": 2.0, "readout.trig_offset": 0.47, "readout.phase": ph,
          "readout.threshold": model.threshold(f, g, ph), "readout.relax_delay": 1.0,
          "readout.Ig": model.blob(f, g, ph, 0).real, "readout.Ie": model.blob(f, g, ph, 1).real, **extra}
-    return Device.from_values({"q": q}, WIRING, strict=True).q
+    return q
+
+
+def qubit(model=TRUTH, gain_error=1.0, ef_gain_error=1.0, **extra):
+    return Device.from_values({"q": q_values(model, gain_error, ef_gain_error, **extra)}, WIRING, strict=True).q
 
 
 def go(scan, model=TRUTH, seed=1):
@@ -178,11 +182,14 @@ class FakeCtx:
     setup = "bf5sim"
 
     def __init__(self, dev):
-        self.dev, self.saved, self.lives = dev, [], []
+        self.dev, self.saved, self.lives, self.params = dev, [], [], []
         self.instruments = type("B", (), {"inst": {}, "role": lambda self, r: []})()
 
     def device(self):
         return self.dev
+
+    def set_param(self, key, value, target=None):
+        self.params.append((target, key, value))
 
     def save(self, name, data, result, cfg=None, title=None, figure=None, axes=None):
         self.saved.append(dict(name=name, data=data, result=result, cfg=cfg, title=title, figure=figure, axes=axes))
@@ -239,3 +246,34 @@ def test_job_entry_on_a_sim_setup():
     assert s["cfg"]["timeline"]["ops"][0]["op"] == "play" and s["cfg"]["compile"]["reads"] == ["m"]
     json.dumps(s["cfg"])                              # JSON-safe, as labdev stores it
     assert ctx.lives, "live data was sent"
+
+
+def test_calibrate_readout_finds_the_rotation_and_writes_it():
+    """The stored readout phase is 100 deg off (as on bf5 12-17): the job finds the rotation and writes the aligned
+    phase, the threshold between the blobs and the blob centres, to target q."""
+    import json
+    v = q_values()
+    true_phase = v["readout.phase"]
+    v["readout.phase"] = (true_phase + 100.0) % 360
+    nested: dict = {}
+    for k, val in v.items():
+        node = nested
+        *path, last = k.split(".")
+        for x in path:
+            node = node.setdefault(x, {})
+        node[last] = val
+    ctx = FakeCtx(json.loads(json.dumps(dict(backend={"type": "sim"}, mm_hw=WIRING, targets_key="targets",
+                                            targets={"q": nested}))))
+    res = Q.calibrate_readout(ctx, reps=2000, avoid_yoko=True, sim=Responder(TRUTH))
+    assert res["ok"] and res["applied"]
+    got = {k: val for t, k, val in ctx.params if t == "q"}
+    d = (got["readout.phase"] - true_phase + 180) % 360 - 180
+    assert abs(d) < 3.0
+    f, g = v["readout.freq"], v["readout.gain"]
+    assert got["readout.threshold"] == pytest.approx(TRUTH.threshold(f, g, true_phase), abs=0.1 * TRUTH.noise)
+    assert got["readout.Ie"] - got["readout.Ig"] == pytest.approx(
+        abs(TRUTH.blob(f, g, true_phase, 1) - TRUTH.blob(f, g, true_phase, 0)), rel=0.05)
+    # not applied: proposes only
+    ctx2 = FakeCtx(ctx.dev)
+    res2 = Q.calibrate_readout(ctx2, reps=500, avoid_yoko=True, sim=Responder(TRUTH), apply="false")
+    assert not res2["applied"] and not ctx2.params and "proposed" in res2
