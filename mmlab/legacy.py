@@ -526,7 +526,9 @@ def _plain(x):
 
 def to_v1(values: dict, wiring: dict | None) -> AttrDict:
     """Native values {target: {key: value}} -> the v1 cfg AttrDict the ports take (mmlab.config's shape): the hardware
-    tree, `hw.soc` = the setup's wiring (mm_hw), the swap datasets in memory."""
+    tree, `hw.soc` = the setup's wiring (mm_hw), the swap datasets in memory. Refuses (keys.StaleKeys) a configuration
+    with keys of an older native shape: run mmlab.migrate:storage_keys on it first."""
+    K.check_retired(values)
     tree = native_to_hardware(values)
     tree.setdefault("hw", {})["soc"] = copy.deepcopy(dict(wiring or {}))
     cfg = AttrDict(tree)

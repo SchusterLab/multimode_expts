@@ -76,9 +76,8 @@ def native(ctx, dry_run: bool = False) -> dict:
 # ---- native -> native: key shapes that changed after the first migration ---------------------------------------------
 # 2026-12-18 (phase 3, storage): the swap-table polynomials were carried over in v1 DAC units under their v1 names.
 # They are now in the gain fraction under new names; a native branch written before that holds the old keys.
-RENAMED = {f"swap.bs_rate_coeffs_{s}": (f"swap.rate_poly_{s}", legacy.POLY) for s in "ge"} | \
-    {f"swap.freq_coeffs_{s}": (f"swap.freq_poly_{s}", legacy.POLY) for s in "ge"} | \
-    {f"swap.gain_range_{s}": (f"swap.poly_range_{s}", legacy.Elementwise(legacy.GAIN)) for s in "ge"}
+RENAMED = {old: (new, legacy.Elementwise(legacy.GAIN) if "range" in old else legacy.POLY)
+           for old, new in K.RETIRED.items()}
 
 
 def upgrade_plan(values: dict) -> dict:

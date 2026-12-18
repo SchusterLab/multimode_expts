@@ -18,7 +18,7 @@ from mmlab.core.device import Device
 from mmlab.core.mock import MockQickSocV2, snapshot_soccfg
 from mmlab.core.pulse import Sweep
 from mmlab.core.run import acquire, analyze
-from mmlab.core.sim import StorageModel, Responder
+from mmlab.core.sim import Responder, StorageModel
 from tests.labdev.test_m1_sim import _nest
 from tests.labdev.test_sequencer_sim import WIRING, FakeCtx
 

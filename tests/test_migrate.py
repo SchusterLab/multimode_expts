@@ -138,3 +138,20 @@ def test_storage_keys_job_on_a_fake_ctx():
     doc = {t: {k: v for k, v in kv.items() if v is not None} for t, kv in ctx.doc.items()}
     assert doc == new
     assert Device.from_values(doc, mm_hw).unknown == ()
+
+
+def test_a_job_on_a_branch_with_the_old_key_names_is_refused_at_start():
+    """New code on a native branch written before the rename: Device.from_values (every timeline job and node) and
+    legacy.to_v1 (every port job through LabdevStation) refuse with the migration to run; after it, both work."""
+    from mmlab.core.keys import StaleKeys
+    new, old, mm_hw = _old_native()
+    with pytest.raises(StaleKeys, match="mmlab.migrate:storage_keys"):
+        Device.from_values(old, mm_hw)
+    with pytest.raises(StaleKeys, match="mmlab.migrate:storage_keys"):
+        legacy.to_v1(old, mm_hw)
+    ctx = Ctx(old, mm_hw)
+    with pytest.raises(StaleKeys):
+        Device.from_ctx(ctx)
+    migrate.storage_keys(ctx)
+    assert Device.from_ctx(ctx).unknown == ()
+    assert legacy.mismatches(legacy.to_v1(new, mm_hw), legacy.to_v1(values_of(ctx.device()), mm_hw)) == []

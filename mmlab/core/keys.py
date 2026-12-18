@@ -315,8 +315,30 @@ def is_legacy(target: str, key: str) -> bool:
     return target == "" and key.split(".")[0] in LEGACY_ROOTS
 
 
+# Keys renamed after the first native migration (their old value is in other units): a configuration that still holds
+# one is refused, so a job never reads it silently. mmlab.migrate:storage_keys moves them.
+RETIRED = {f"swap.bs_rate_coeffs_{s}": f"swap.rate_poly_{s}" for s in "ge"} | \
+    {f"swap.freq_coeffs_{s}": f"swap.freq_poly_{s}" for s in "ge"} | \
+    {f"swap.gain_range_{s}": f"swap.poly_range_{s}" for s in "ge"}
+
+
+class StaleKeys(ValueError):
+    """The configuration holds keys of an older native key shape (RETIRED)."""
+
+
+def check_retired(values: dict) -> None:
+    """StaleKeys if any target holds a RETIRED key with a value."""
+    bad = sorted(f"{t}:{k}" for t, kv in values.items() if not str(t).startswith("@")
+                 for k, v in (kv or {}).items() if k in RETIRED and v is not None)
+    if bad:
+        raise StaleKeys(f"this configuration holds keys of an older shape ({', '.join(bad[:4])}"
+                        f"{' ...' if len(bad) > 4 else ''}): run the job mmlab.migrate:storage_keys on it first")
+
+
 def validate(values: dict) -> tuple[dict, list[str]]:
-    """-> (values without legacy keys and without None, [unknown 'target:key']). Raises ValueError on a bad value."""
+    """-> (values without legacy keys and without None, [unknown 'target:key']). Raises ValueError on a bad value and
+    StaleKeys on a key of an older shape (RETIRED)."""
+    check_retired(values)
     out, unknown = {}, []
     for target, kv in values.items():
         if target.startswith("@"):
