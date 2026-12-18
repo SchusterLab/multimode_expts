@@ -91,7 +91,7 @@ def test_sideband_length_rabi_finds_the_f1_g2_pi_length():
 def test_chevron_centre():
     f0 = TRUTH.f_sb(0)
     dev = device(**{"ladder.f0-g1.pi.freq": f0 - 0.3})
-    _, r = go(E.sideband_chevron(dev, 0, Sweep(f0 - 1.0, f0 + 1.0, 21), Sweep(0.0075, 1.2, 25), reps=100))
+    _, r = go(E.sideband_chevron(dev, 0, Sweep(f0 - 1.5, f0 + 1.5, 13), Sweep(0.0075, 3.0, 49), reps=400))
     assert r["ok"], r["reason"]
     assert r["freq"] == pytest.approx(f0, abs=0.05)
 

@@ -138,16 +138,16 @@ Frames. The qubit frequency with n photons in M1 is the ladder rung (`dev.qubit_
 | `error_amplification` (rungs, sidebands; gain or frequency) | `error_amplification`, pulse type multiphoton (`ladder.*.ea_*`) | `fitting.error_amplification` (product; final e for a sideband) | `best` |
 | `sideband_spectroscopy` | `pulse_probe_f0g1_spectroscopy` with `sideband_pre` (`ladder.<sb>.qspec`) | `fitting.spectroscopy.fit_lorentzian` | `freq` |
 | `sideband_length_rabi` | `length_rabi_f0g1_general` (`ladder.<sb>.lenrabi`) | `fitting.rabi.fit_length_rabi` | `pi_length` |
-| `sideband_chevron` (frequency x length, one program) | the same port through SweepRunner (`ladder.<sb>.chevron`) | row contrast + Lorentzian (local) | `freq` |
-| `n1_map` (frequency x length, one program) | `error_amplification_2d` (`ladder.<sb>.n1_map`) | per-row Gaussian, median (local, as `_n1_eval`) | `freq` |
-| `parity_delay` | `parity_delay` (`manipulate.revival_time`) | `fitting.rabi` length Rabi | `revival_time` |
+| `sideband_chevron` (frequency x length, one program) | the same port through SweepRunner (`ladder.<sb>.chevron`) | `fitting.chevron.fit_chevron` (row rates, generalised Rabi: f0) | `freq` |
+| `n1_map` (frequency x length, one program) | `error_amplification_2d` (`ladder.<sb>.n1_map`) | `fitting.error_amplification.fit_n1_map` | `freq` |
+| `parity_delay` | `parity_delay` (`manipulate.revival_time`) | `fitting.parity.fit_parity_revival` | `revival_time` |
 | `parity_frequency` | `parity_freq` (`manipulate.parity_freq`) | `fitting.spectroscopy.fit_lorentzian` | `freq` -> `M1:freq` |
 | `cavity_ramsey` | `t2_cavity` with `user_defined_pulse` (`manipulate.cavity_ramsey`) | `fitting.ramsey` | `delta` -> `M1:freq`; `decay` (M1 T2) |
-| `cavity_kerr` (alpha x wait, one program) | `t2_cavity_displacement` gain sweep | `fitting.cavity_kerr.fit_kerr_ramsey` | `kerr` |
-| `parity_gain` (both parity signs in one program) | `parity_gain` with `pulse_correction` (`manipulate.gain_to_alpha`) | vacuum-parity width (local, as `vacuum_width_fit`) | `gain_to_alpha`, `alpha_scale` |
+| `cavity_kerr` (alpha x wait, one program) | `t2_cavity_displacement` gain sweep | `fitting.cavity_kerr.assess_kerr_ramsey` | `kerr` |
+| `parity_gain` (both parity signs in one program) | `parity_gain` with `pulse_correction` (`manipulate.gain_to_alpha`) | `fitting.parity.fit_vacuum_width` | `gain_to_alpha`, `alpha_scale` |
 | `m1_t1` | `t1_cavity_mode` (manipulate, fock 1, map readout) | `fitting.decay.fit_t1` | `T1` |
 
-The local estimators (chevron, N = 1 map, vacuum width, revival wrapper) move to `fitting/` with stream F.
+The M1 estimators are stream F's (`docs/labdev/fitting-contract.md`), wrapped in `mmlab/m1.py`.
 
 Deviations from the ports (each checked exactly in `tests/labdev/test_m1_equivalence.py`):
 

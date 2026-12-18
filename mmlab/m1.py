@@ -22,9 +22,8 @@ says so (DEVIATION) and the equivalence test checks the difference exactly. Comm
     ParityFreq ports added 30 ns of table gaps; the ParityGain port did not);
   * displacements are given in alpha (gain = alpha / M1:gain_to_alpha, not rounded to a DAC integer).
 
-Estimators are fitting/'s where it has them (the contract of docs/labdev/fitting-contract.md). Four are local until
-stream F moves the M1 fits into fitting/: the chevron centre, the N = 1 map optimum, the vacuum-parity width and the
-Kerr traces' projection.
+Estimators are fitting/'s (the contract of docs/labdev/fitting-contract.md; the M1 ones from stream F: chevron,
+parity revival, vacuum width, N = 1 map, Kerr), wrapped for a Scan at the end of this module.
 """
 from __future__ import annotations
 
@@ -226,7 +225,7 @@ def sideband_chevron(dev, n: int, freq: Sweep, length: Sweep, gain: float | None
                      reps: int = 100, relax: float | None = None) -> Scan:
     """The sideband length Rabi over a frequency window: frequency (outer) x plateau length (inner), both hardware
     sweeps in one program (the port ran one length-Rabi job per frequency, autocal's SweepRunner). Estimator: the
-    contrast of each frequency row (its peak to peak), a Lorentzian through it: `freq` (local until stream F)."""
+    rows' Rabi rates against the frequency (fitting.chevron): `freq` = f0."""
     f, L = _sweep(freq, "freq"), _sweep(length, "length")
     tr, tl = _sideband_test(dev, n, L, gain, f, mode, relax)
     return Scan(f"sideband_chevron_{tr.name}", tl,
@@ -243,7 +242,7 @@ def n1_map(dev, n: int, freq: Sweep, length: Sweep, phase: float = 0.0, mode: st
     and plateau length (inner loop) swept, EA_GAP, e<n>-f<n>, 25 ns, readout. One program (the port ran one per
     length).
     Estimator: per length row a Gaussian of the success (1 - P(e): the photon went in) against the frequency; the
-    median of the rows with a centre inside and contrast > 0.15 (autocal's _n1_eval; local until stream F)."""
+    median of the rows with a centre inside and contrast > 0.15 (fitting.error_amplification.fit_n1_map)."""
     tr = _m(dev, mode).sideband(n)
     f, L = _sweep(freq, "freq"), _sweep(length, "length")
     pre, post = _leg_prep(dev, tr, mode)
@@ -265,8 +264,8 @@ def parity_delay(dev, wait: Sweep, n: int = 1, second_phase: float = 0.0, mode: 
     loop), pi/2 at `second_phase`, 25 ns, readout. With one photon the qubit goes from e (wait 0) to g at the revival.
     DEVIATIONS: the wait is the time between the pi/2 pulses (the port's table added 30 ns to it: 10 ns after the
     first pi/2 and 20 ns before the second); the first pi/2 starts 10 ns after the preparation (port 20 ns); 25 ns
-    from the second pi/2 to the readout (port 35 ns). Estimator: fitting.rabi.fit_length_rabi; `pi_length` is
-    M1:revival_time (in the native meaning: the parity wait between the pulses)."""
+    from the second pi/2 to the readout (port 35 ns). Estimator: fitting.parity.fit_parity_revival;
+    `revival_time` is M1:revival_time (in the native meaning: the parity wait between the pulses)."""
     q = dev.q
     w = _sweep(wait, "wait")
     tl = Timeline(delay(0.2), dev.prep_fock(mode, n), play(q.ge.hpi()), delay(w), play(q.ge.hpi(phase=second_phase)),
@@ -340,7 +339,7 @@ def parity_gain(dev, alpha: Sweep, both_signs: bool = True, reset: bool = True, 
     with the second pi/2 at 180 (vacuum -> g) and, with both_signs, at 0 in the same program (axis "sign"; the port
     ran a second program, pulse_correction). Single shots. Estimator: P(e) of the shots (kept by the heralds), parity
     (minus - plus) / 2, the vacuum width fit y = c exp(-2 (k gain)^2): `gain_to_alpha` = k (|alpha| per unit gain:
-    M1:gain_to_alpha), `alpha_scale` = c (local until stream F). The x of the fit is the played gain."""
+    M1:gain_to_alpha), `alpha_scale` = c (fitting.parity.fit_vacuum_width). The x is the played gain."""
     m, q = _m(dev, mode), dev.q
     a = _sweep(alpha, "alpha")
     disp = m.displace(a)
@@ -380,93 +379,77 @@ def active_reset_m1(dev, mode: str = MODE) -> Timeline:
                     measure(ro, "herald_parity"), delay(ar.wait), name="active_reset_m1")
 
 
-# ---- estimators (local until stream F moves them to fitting/) --------------------------------------------------------
+# ---- estimators: stream F's (fitting/chevron.py, parity.py, error_amplification.py, cavity_kerr.py), wrapped ------------
 def fit_revival(d: Data) -> dict:
-    """fitting.rabi.assess_length_rabi on the parity-delay trace (x = the wait): `pi_length` (and `revival_time`) is
-    the wait at the first turning point, M1:revival_time."""
-    from fitting.rabi import assess_length_rabi
+    """fitting.parity.fit_parity_revival with check_rabi (REVIVAL_AUTOCAL) on the parity-delay trace (x = the wait
+    between the pi/2 pulses): `revival_time` is M1:revival_time, `chi` the fringe frequency."""
+    from fitting.contract import judge
+    from fitting.parity import REVIVAL_AUTOCAL, fit_parity_revival
+    from fitting.rabi import check_rabi
     from mmlab.qubit import _with_curve, signal
     x = d.x["wait"]
-    r = dict(assess_length_rabi(x, signal(d)))
-    r["revival_time"], r["revival_time_err"] = r.get("pi_length"), r.get("pi_length_err")
+    r = dict(fit_parity_revival(x, signal(d)))
+    if r.get("ok"):
+        r = judge(r, check_rabi(r, **REVIVAL_AUTOCAL))
     return _with_curve(r, x)
 
 
 def fit_chevron(d: Data) -> dict:
-    """The sideband frequency of a chevron: the peak-to-peak contrast of each frequency row and a Lorentzian through
-    it (the centre where the swap is complete); `freq` with `freq_err`."""
-    from fitting.spectroscopy import fit_lorentzian
-    f = np.asarray(d.x["freq"], float)
-    s = _principal(d.z["m"])
-    contrast = s.max(axis=1) - s.min(axis=1)
-    r = dict(fit_lorentzian(f, contrast, drop_ends=False))
-    best = r.get("f0")
-    ok = bool(r.get("ok")) and best is not None and bool(f.min() < best < f.max())
-    return dict(ok=ok, reason="" if ok else (r.get("reason") or "no chevron centre inside the sweep"),
-                freq=best, freq_err=r.get("f0_err"), contrast_max=float(contrast.max()),
-                freq_max_contrast=float(f[int(np.argmax(contrast))]), _arrays=dict(contrast=contrast))
+    """fitting.chevron.fit_chevron with check_chevron (AUTOCAL_LADDER) on the principal-axis signal (frequency x
+    length): `freq` = f0 of the rate fit (M1:ladder.f<n>-g<n+1>.pi.freq), `pi_length` from the rate."""
+    from fitting.chevron import AUTOCAL_LADDER, check_chevron
+    from fitting.chevron import fit_chevron as fit
+    from fitting.contract import judge
+    r = dict(fit(d.x["freq"], d.x["length"], _principal(d.z["m"])))
+    if r.get("ok"):
+        r = judge(r, check_chevron(r, **AUTOCAL_LADDER))
+    r["freq"], r["freq_err"] = r.get("f0"), r.get("f0_err")
+    return {k: v for k, v in r.items() if k != "_rows"}
 
 
-def _fit_n1(ig: float, ie: float, old: float, min_rows: int = 3, max_spread: float = 0.05, max_jump: float = 0.3):
+def _fit_n1(ig: float, ie: float, old: float, max_jump: float = 0.3):
     def fit(d: Data) -> dict:
-        from scipy.optimize import curve_fit
+        """fitting.error_amplification.ea_success (one pulse, the start reads as e: f -> e by the closing e-f pi) and
+        fit_n1_map with check_n1_map (N1_AUTOCAL); refused when the optimum is more than `max_jump` MHz from the stored
+        value (autocal's _n1_eval). `freq` = the median row centre."""
+        from fitting.contract import judge
+        from fitting.error_amplification import N1_AUTOCAL, check_n1_map, ea_success, fit_n1_map
         x = np.asarray(d.x["freq"], float)
-        pe = (np.real(np.asarray(d.z["m"])) - ig) / (ie - ig)
-        succ = np.clip(1 - pe, 0, 1).T                  # (length, freq); the photon went in: g after the e-f pi
-
-        def g(xx, a, x0, s, b):
-            return b + a * np.exp(-((xx - x0) / s) ** 2 / 2)
-        cs = []
-        for row in succ:
-            try:
-                p, _ = curve_fit(g, x, row, p0=[row.max() - row.min(), x[np.argmax(row)], 0.4, row.min()])
-                if x[0] < p[1] < x[-1] and p[0] > 0.15:
-                    cs.append(float(p[1]))
-            except Exception:       # noqa: BLE001
-                pass
-        c = float(np.median(cs)) if cs else float("nan")
-        spread = float(1.4826 * np.median(np.abs(np.asarray(cs) - c))) if len(cs) > 1 else float("nan")
-        ok = len(cs) >= min_rows and spread < max_spread and abs(c - old) < max_jump
-        reason = "" if ok else (f"only {len(cs)} of {len(succ)} length rows fit" if len(cs) < min_rows else
-                                f"rows disagree (spread {1e3 * spread:.0f} kHz)" if not spread < max_spread else
-                                f"N = 1 optimum {1e3 * (c - old):+.0f} kHz from the stored value")
-        return dict(ok=bool(ok), reason=reason, freq=c, freq_err=spread, n_rows=len(cs), change=c - old,
-                    _arrays=dict(success=succ))
+        succ = ea_success(np.real(np.asarray(d.z["m"])).T[None], (ig, ie), [1], True)[0]     # (length, freq)
+        r = dict(fit_n1_map(x, succ))
+        if r.get("ok"):
+            r = judge(r, check_n1_map(r, **N1_AUTOCAL))
+        c = r.get("center", np.nan)
+        if r.get("ok") and not abs(c - old) < max_jump:
+            r.update(ok=False, reason=f"N = 1 optimum {1e3 * (c - old):+.0f} kHz from the stored value")
+        r.update(freq=c, freq_err=r.get("center_err"), change=c - old, _arrays=dict(success=succ))
+        return {k: v for k, v in r.items() if k != "_centres"}
     return fit
 
 
 def _fit_kerr(detuning: float, f_drive: float, g2a: float):
     def fit(d: Data) -> dict:
-        from fitting.cavity_kerr import fit_kerr_ramsey
+        """fitting.cavity_kerr.assess_kerr_ramsey on the traces (one per alpha, principal-axis signal; the gain is
+        alpha / gain_to_alpha): `kerr` (MHz, M1:kerr), `kerr_khz`, `alpha_scale`, `detuning_khz`."""
+        from fitting.cavity_kerr import assess_kerr_ramsey
         t = np.asarray(d.x["wait"], float)
         a = np.asarray(d.x["alpha"], float)
         y = _principal(d.z["m"])
         traces = [(t, y[i], a[i] / g2a, f_drive) for i in range(len(a)) if a[i] > 0]
-        r = dict(fit_kerr_ramsey(traces, detuning, g2a))
-        out = {k: v for k, v in r.items() if not k.startswith("_")}
+        out = {k: v for k, v in dict(assess_kerr_ramsey(traces, detuning, g2a)).items() if not k.startswith("_")}
         if np.isfinite(out.get("kerr_khz", np.nan)):
             out["kerr"], out["kerr_err"] = out["kerr_khz"] / 1e3, out.get("kerr_khz_err", np.nan) / 1e3
         return out
     return fit
 
 
-def vacuum_parity_fit(x, y, k0: float) -> dict:
-    """y = c exp(-2 (k x)^2), least squares (autocal's vacuum_width_fit with the offset fixed at 0): k (|alpha| per
-    unit gain), c, their errors, the rms residual."""
-    from scipy.optimize import least_squares
-    x, y = np.asarray(x, float), np.asarray(y, float)
-    good = np.isfinite(y)
-    x, y = x[good], y[good]
-    r = least_squares(lambda p: p[0] * np.exp(-2 * (p[1] * x) ** 2) - y, [y[0] if y[0] > 0 else 1.0, k0],
-                      x_scale=[0.1, abs(k0) / 10 or 1.0])
-    s2 = float(np.sum(r.fun ** 2) / max(1, len(y) - 2))
-    sp = np.sqrt(np.diag(np.linalg.pinv(r.jac.T @ r.jac) * s2))
-    return dict(gain_to_alpha=float(abs(r.x[1])), gain_to_alpha_err=float(sp[1]), alpha_scale=float(r.x[0]),
-                alpha_scale_err=float(sp[0]), rms=float(np.sqrt(s2)))
-
-
-def _fit_parity_gain(threshold, g2a, both_signs, reset, max_err=0.015, c_range=(0.85, 1.05)):
+def _fit_parity_gain(threshold, g2a, both_signs, reset):
     def fit(d: Data) -> dict:
+        """P(e) of the shots kept by the heralds, parity 1 - 2 P(e), (minus - plus) / 2 with both signs, then
+        fitting.parity.fit_vacuum_width with check_vacuum_width (VACUUM_AUTOCAL): `gain_to_alpha` (|alpha| per unit
+        gain, M1:gain_to_alpha), `alpha_scale` (= the contrast, M1:alpha_scale)."""
+        from fitting.contract import judge
+        from fitting.parity import VACUUM_AUTOCAL, check_vacuum_width, fit_vacuum_width
         x = np.asarray(d.x["alpha"], float)
         z = np.asarray(d.shots["m"])                      # (reps, points[, sign])
         e = z.real > threshold
@@ -478,15 +461,16 @@ def _fit_parity_gain(threshold, g2a, both_signs, reset, max_err=0.015, c_range=(
         pe = np.where(n_keep > 0, (e & keep).sum(axis=0) / np.maximum(n_keep, 1), np.nan)
         par = 1 - 2 * pe
         parity = (par[:, 0] - par[:, 1]) / 2 if both_signs else par
-        r = vacuum_parity_fit(x, parity, g2a)
-        rel = r["gain_to_alpha_err"] / r["gain_to_alpha"]
-        ok = rel < max_err and c_range[0] < r["alpha_scale"] < c_range[1]
-        reason = "" if ok else (f"gain_to_alpha error {100 * rel:.2f} % >= {100 * max_err} %" if not rel < max_err
-                                else f"contrast {r['alpha_scale']:.3f} outside {c_range}")
-        xc = np.linspace(x.min(), x.max(), 400)
-        return dict(r, ok=bool(ok), reason=reason, kept=float(keep.mean()),
-                    _curve=(xc, r["alpha_scale"] * np.exp(-2 * (r["gain_to_alpha"] * xc) ** 2)),
-                    _arrays=dict(parity=parity))
+        r = dict(fit_vacuum_width(x, parity, g2a_start=g2a))
+        if r.get("ok"):
+            r = judge(r, check_vacuum_width(r, **VACUUM_AUTOCAL))
+        r["alpha_scale"], r["alpha_scale_err"] = r.get("contrast"), r.get("contrast_err")
+        r["kept"] = float(keep.mean())
+        if np.isfinite(r.get("gain_to_alpha", np.nan)):
+            xc = np.linspace(x.min(), x.max(), 400)
+            r["_curve"] = (xc, r["contrast"] * np.exp(-2 * (r["gain_to_alpha"] * xc) ** 2))
+        r["_arrays"] = dict(parity=parity)
+        return r
     return fit
 
 
