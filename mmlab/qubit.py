@@ -232,9 +232,9 @@ def amplitude_rabi(q, gain: Sweep, transition: str = "ge", sigma: float | None =
 
 
 def length_rabi(q, length: Sweep, transition: str = "ge", gain: float | None = None, pulse_type: str = "gauss",
-                reps: int = 200) -> Scan:
-    """[ef: pi_ge, 5 v1 cycles], test pulse, 50 ns, [ef: pi_ge], readout (port length_rabi; no gap before the
-    readout, as the port). gauss: sigma = length, 4 sigma long, one timeline per length (an outer loop, as the port);
+                repeat_time: int = 1, reps: int = 200) -> Scan:
+    """[ef: pi_ge, 5 v1 cycles], test pulse (repeat_time times, back to back), 50 ns, [ef: pi_ge], readout (port
+    length_rabi; no gap before the readout, as the port). gauss: sigma = length, 4 sigma long, one timeline per length (an outer loop, as the port);
     const: the length is a hardware sweep (one program). Estimator: fitting.rabi.fit_length_rabi on I, x = the
     length (sigma for gauss, as v1)."""
     t = _tr(q, transition)
@@ -247,9 +247,11 @@ def length_rabi(q, length: Sweep, transition: str = "ge", gain: float | None = N
             test = Pulse("qubit", t.freq, g, 4 * L, Envelope("gauss", sigma=L), name=f"test_{transition}")
         else:
             test = Pulse("qubit", t.freq, g, L, Envelope("const"), name=f"test_{transition}")
-        return Timeline(pre, play(test), delay(0.05), post, measure(q.readout), delay(q.relax), name="length_rabi")
+        return Timeline(pre, repeat(int(repeat_time), play(test)), delay(0.05), post, measure(q.readout), delay(q.relax),
+                        name="length_rabi")
 
-    meta = dict(length=[length.start, length.stop, length.n], transition=transition, gain=g, pulse_type=pulse_type)
+    meta = dict(length=[length.start, length.stop, length.n], transition=transition, gain=g, pulse_type=pulse_type,
+                repeat_time=int(repeat_time))
     if pulse_type == "gauss":
         vals = tuple(float(v) for v in length.values())
         return Scan(f"length_rabi_{transition}", None, [], fit_len_rabi_outer, reps=reps,
@@ -375,7 +377,7 @@ EXPERIMENTS = dict(resonator_spectroscopy=resonator_spectroscopy, qubit_spectros
                    single_shot=single_shot, error_amplification=error_amplification)
 SWEPT = dict(resonator_spectroscopy="freq", qubit_spectroscopy="freq", amplitude_rabi="gain", length_rabi="length",
              ramsey="wait", t1="wait", echo="wait", error_amplification="x")
-INTS = ("reps", "n_max", "n_start", "n_step", "num_pi")
+INTS = ("reps", "n_max", "n_start", "n_step", "num_pi", "repeat_time")
 BOOLS = ("active_reset_first", "pulse_e", "cpmg")
 
 

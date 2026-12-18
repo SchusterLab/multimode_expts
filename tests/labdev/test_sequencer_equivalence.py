@@ -254,10 +254,22 @@ def test_error_amplification(cfg, cal, kind, parameter, transition):
             assert_same(a, b, tol=2e-5)
 
 
-def test_length_rabi_gauss(cfg, cal):
+@pytest.mark.parametrize("transition,repeat", [("ge", 1), ("ge", 3), ("ef", 1)])
+def test_length_rabi_gauss(cfg, cal, transition, repeat):
     from mmlab.experiments.single_qubit.length_rabi import LengthRabiProgram
-    scan = Q.length_rabi(cal.q, Sweep(0.01, 0.2, 20), "ge")
+    scan = Q.length_rabi(cal.q, Sweep(0.01, 0.2, 20), transition, repeat_time=repeat)
+    ef = transition == "ef"
     for L in (0.01, 0.1):
         p = port(cfg, LengthRabiProgram, start=0.01, step=0.01, expts=20, length_placeholder=L, pulse_type="gauss",
-                 checkEF=False, pulse_ge=False, repeat_time=1, relax_delay=2500)
+                 checkEF=ef, pulse_ge=ef, repeat_time=repeat, relax_delay=2500)
         assert_same(sched(p, cal), sched(mine(cal, scan.outer.build(L)), cal))
+
+
+def test_length_rabi_const(cfg, cal):
+    """The port runs a const pulse per program; the timeline sweeps its length in hardware (point k = program k)."""
+    from mmlab.experiments.single_qubit.length_rabi import LengthRabiProgram
+    m = mine(cal, Q.length_rabi(cal.q, Sweep(0.02, 0.02 + 8 / F * 19, 20), pulse_type="const", gain=0.05).timeline)
+    for k in (0, 19):
+        p = port(cfg, LengthRabiProgram, start=0.02, step=8 / F, expts=20, length_placeholder=0.02 + 8 / F * k,
+                 pulse_type="const", gain=0.05 * 32766, checkEF=False, pulse_ge=False, repeat_time=1, relax_delay=2500)
+        assert_same(sched(p, cal), sched(m, cal, {"length": k}), tol=2e-5)
