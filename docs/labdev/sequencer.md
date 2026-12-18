@@ -111,3 +111,65 @@ Pass 1 (2026-12-17, both on rebuild-0.40mA, readout phase about 100 deg off) and
 - `tests/labdev/test_sequencer_equivalence.py`: every experiment against its port (or the port's frozen schedule), pulse by pulse, with the deviations above checked exactly.
 - `tests/labdev/test_sequencer_sim.py`: known truth through the whole path (timeline -> compile -> mock board -> sim -> estimator), the no-signal failure case, and the job entry on a fake ctx.
 - `tests/labdev/test_sequencer_golden.py`: compiled pulse lists pinned in `tests/data/sequencer_golden.json` (regenerate with `tests/labdev/sequencer_golden.py`, review the diff).
+
+## M1 (phase 2, stream E, 2026-12-17)
+
+The manipulate mode M1 on the same core. `mmlab/m1.py` holds the experiments; the device model gives the pulses (`docs/labdev/keys.md`, "Reading values in code"):
+
+```python
+dev = Device.from_ctx(ctx)
+dev.M1.ladder("e1-f1").pi()        # a qubit rung with one photon in M1 (qubit line, its own frequency)
+dev.M1.sideband(0).pi()            # f0-g1 (sideband line, flat_top)
+dev.M1.displace(0.5, phase=90)     # |alpha| = 0.5: gain = alpha / M1:gain_to_alpha
+dev.prep_fock("M1", 2)             # the ladder pi pulses, v1 table gaps (10 ns before and after each)
+dev.parity("M1", second_phase=180) # pi/2, M1:revival_time, pi/2 at 180 deg
+```
+
+```
+labdev submit bf5 mmlab.m1:run name=rung_ramsey transition=g1-e1 wait=0.01:3.71:75 detuning=0.2 coupler_A=0.0004 --config rebuild-native-0.40mA
+```
+
+Frames. The qubit frequency with n photons in M1 is the ladder rung (`dev.qubit_freq("ge", n)`; f_ge + n chi_ge where the rung is not calibrated) and M1's own n -> n+1 frequency is freq + n kerr (`dev.M1.freq_at(n)`). Every pulse is built at the frequency of the frame it plays in, so the compiler needs no frame coupling for M1; a timeline frame (detuning per frame) works as for the qubit (`frames={"M1": 3.0}` in the cavity Ramsey). Frame coupling in the compiler (a pulse on one element shifting the phase of another) waits for the storage phase (Floquet phase matrix).
+
+| Function | Port it replaces (autocal step) | Estimator | Value |
+|---|---|---|---|
+| `rung_ramsey` | `t2_ramsey` with `ramsey_pre` (`ladder.<rung>.ramsey`) | `fitting.ramsey` | `delta` -> `M1:ladder.<rung>.pi.freq` |
+| `rung_amplitude_rabi` | `amplitude_rabi` with `amprabi_pre` (`ladder.<rung>.amprabi`) | `fitting.rabi.fit_amplitude_rabi` | `pi_gain` |
+| `error_amplification` (rungs, sidebands; gain or frequency) | `error_amplification`, pulse type multiphoton (`ladder.*.ea_*`) | `fitting.error_amplification` (product; final e for a sideband) | `best` |
+| `sideband_spectroscopy` | `pulse_probe_f0g1_spectroscopy` with `sideband_pre` (`ladder.<sb>.qspec`) | `fitting.spectroscopy.fit_lorentzian` | `freq` |
+| `sideband_length_rabi` | `length_rabi_f0g1_general` (`ladder.<sb>.lenrabi`) | `fitting.rabi.fit_length_rabi` | `pi_length` |
+| `sideband_chevron` (frequency x length, one program) | the same port through SweepRunner (`ladder.<sb>.chevron`) | `fitting.chevron.fit_chevron` (row rates, generalised Rabi: f0) | `freq` |
+| `n1_map` (frequency x length, one program) | `error_amplification_2d` (`ladder.<sb>.n1_map`) | `fitting.error_amplification.fit_n1_map` | `freq` |
+| `parity_delay` | `parity_delay` (`manipulate.revival_time`) | `fitting.parity.fit_parity_revival` | `revival_time` |
+| `parity_frequency` | `parity_freq` (`manipulate.parity_freq`) | `fitting.spectroscopy.fit_lorentzian` | `freq` -> `M1:freq` |
+| `cavity_ramsey` | `t2_cavity` with `user_defined_pulse` (`manipulate.cavity_ramsey`) | `fitting.ramsey` | `delta` -> `M1:freq`; `decay` (M1 T2) |
+| `cavity_kerr` (alpha x wait, one program) | `t2_cavity_displacement` gain sweep | `fitting.cavity_kerr.assess_kerr_ramsey` | `kerr` |
+| `parity_gain` (both parity signs in one program) | `parity_gain` with `pulse_correction` (`manipulate.gain_to_alpha`) | `fitting.parity.fit_vacuum_width` | `gain_to_alpha`, `alpha_scale` |
+| `m1_t1` | `t1_cavity_mode` (manipulate, fock 1, map readout) | `fitting.decay.fit_t1` | `T1` |
+
+The M1 estimators are stream F's (`docs/labdev/fitting-contract.md`), wrapped in `mmlab/m1.py`.
+
+Deviations from the ports (each checked exactly in `tests/labdev/test_m1_equivalence.py`):
+
+- The parity wait. `M1:revival_time` is the time from the end of the first pi/2 to the start of the second, and that is what `dev.parity` plays. The ParityDelay and ParityFreq ports played the v1 table (`get_parity_str` through `custom_pulse`), which adds 30 ns of gaps to the wait; the ParityGain port (`play_parity_pulse`) did not. So a revival time measured by the port's parity delay is 30 ns shorter than the native one; the native parity delay measures the native meaning.
+- Hardware sweeps where the port ran one program per point: parity delay (wait), parity frequency (frequency), the length Rabi (plateau), the chevron (frequency and plateau), the N = 1 map (frequency and plateau), parity gain (both signs). x is the played value (qick rounds a swept frequency's step: 35 Hz on the manipulate line, 1.5 Hz on the sideband line).
+- Rung Ramsey: the pi/2 gain is the rung's pi gain / 2 (the port: v1 integer division of the DAC gain, at most 1.5e-5 lower); frame phases as the qubit Ramsey.
+- Small gaps: the parity delay's first pi/2 is 10 ns closer to the preparation and its readout 10 ns closer to the second pi/2; the parity frequency's readout 10 ns closer; parity gain's parity herald (active reset) plays `dev.parity` (no table gaps).
+- Displacements are given in alpha (gain = alpha / gain_to_alpha, not rounded to a DAC integer); an overridden sigma keeps alpha (the gain follows the area).
+- The sideband ramps use the ladder's sigma (`M1:ladder.f<n>-g<n+1>.pi.sigma`); the f0-g1 length Rabi port used `"":manipulate.ramp_sigma` (0.005 us in both on every stored set).
+
+Tests: `tests/labdev/test_m1_equivalence.py` (22 cases against the ports), `tests/labdev/test_m1_golden.py` (`tests/data/m1_golden.json`), `tests/labdev/test_m1_sim.py` (known truth on `mmlab.core.sim.CavityModel`: qutrit x Fock with chi, Kerr, sideband, displacement, photon loss; two no-signal cases; the job entry), `tests/test_core_sim_cavity.py` (the cavity model against physics worked by hand).
+
+### Ports: kept until stream G
+
+No M1 port is deleted yet: autocal's ladder and manipulate phases still run them by class name (`mmlab/autocal.py`, `port_class`).
+
+| Port | Used by |
+|---|---|
+| `t2_ramsey.py`, `amplitude_rabi.py` | autocal ladder (rung Ramsey, amplitude Rabi); `mmlab/jobs.py` examples |
+| `error_amplification.py` | autocal ladder and storage phases; `error_amplification_2d.py` |
+| `error_amplification_2d.py` | autocal ladder (`n1_map`) |
+| `pulse_probe_f0g1_spectroscopy.py`, `length_rabi_f0g1_general.py` | autocal ladder (`qspec`, `chevron`, `lenrabi`) |
+| `parity_delay.py`, `parity_freq.py`, `t2_cavity.py`, `parity_gain.py` | autocal manipulate phase; `t2_cavity` also by `t2_cavity_mod.py`, `t2_cavity_mode.py` |
+| `t1_cavity_mode.py` | not replaced in full (storage modes, parity readout, fock 2) |
+| `t2_cavity_displacement.py` | not replaced in full (qubit-in-e traces for chi, single-gain variants) |
