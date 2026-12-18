@@ -108,8 +108,10 @@ def within(name: str, old, new, max_abs: float | None = None, max_rel: float | N
         return Verdict.passed()
     d = new - old
     info = {f"{name}_old": old, f"{name}_new": new, f"{name}_change": d}
-    if (max_abs is not None and abs(d) > max_abs) or (max_rel is not None and old != 0 and abs(d / old) > max_rel):
-        lim = f"{max_abs:g}" if max_abs is not None else f"{100 * max_rel:g} %"
+    over_abs = max_abs is not None and abs(d) > max_abs
+    over_rel = max_rel is not None and old != 0 and abs(d / old) > max_rel
+    if over_abs or over_rel:
+        lim = f"{max_abs:g}" if over_abs else f"{100 * (max_rel or 0.0):g} %"
         return Verdict.failed(Reason.CHANGE_TOO_LARGE, f"{name} change {d:+.6g} larger than the limit {lim}", **info)
     return Verdict.passed(**info)
 
@@ -175,6 +177,7 @@ class Measure:
     check: Callable[[dict], Verdict] = Verdict.of
     propose: Callable[[dict], dict] = lambda r: {}
     recentre: Callable[[dict], dict | None] | None = None
+    _result: dict | None = field(default=None, repr=False)     # the last estimator result (set by the runner)
 
 
 @dataclass(frozen=True)
@@ -240,10 +243,11 @@ class UndeclaredWrite(PermissionError):
 
 
 class _View(Mapping):
-    """One target's values, limited to the declared reads; every access is noted in `log`."""
+    """One target's values, limited to the declared reads; every access is noted in `log`. Iteration (keys(),
+    values(), items()) gives only the declared keys, and each value taken counts as read."""
 
     def __init__(self, target: str, values: Mapping, reads: tuple[str, ...], who: str, log: set):
-        self.target, self.values, self.who, self.log = target, values, who, log
+        self.target, self._values, self.who, self.log = target, values, who, log
         self.pats = tuple(p for p in reads if split(p)[0] == target)
 
     def _allow(self, key: str) -> str:
@@ -256,18 +260,18 @@ class _View(Mapping):
 
     def __getitem__(self, key):
         self._allow(key)
-        return self.values[key]
+        return self._values[key]
 
     def __contains__(self, key):
         self._allow(key)
-        return key in self.values
+        return key in self._values
 
     def get(self, key, default=None):
         self._allow(key)
-        return self.values.get(key, default)
+        return self._values.get(key, default)
 
     def __iter__(self) -> Iterator:
-        full = (k for k in self.values if any(matches(f"{self.target}:{k}", p) for p in self.pats))
+        full = (k for k in self._values if any(matches(f"{self.target}:{k}", p) for p in self.pats))
         return iter(list(full))
 
     def __len__(self):
@@ -305,6 +309,7 @@ def pulse_reads(scan: Scan | None) -> set[str]:
     if scan is None or (scan.outer is None and scan.timeline is None):
         return out
     if scan.outer is None:
+        assert scan.timeline is not None
         walk(scan.timeline.ops)
     else:
         vals = list(scan.outer.values)
@@ -492,7 +497,7 @@ class Runner:
         self.graph = nodes if isinstance(nodes, Graph) else Graph(nodes)
         self.backend, self.rules, self.max_tries, self.log = backend, tuple(rules), max_tries, log
         self.records: dict[str, NodeRecord] = {}
-        self.journal: list[tuple[str, str, str, Any, Any]] = []     # (node, target, key, old, new)
+        self.journal: list[tuple[str, str, str, str, Any, Any]] = []     # (node, group, target, key, old, new)
         self.skipped_groups: list[str] = []
         self.stopped: str | None = None
 
@@ -562,18 +567,18 @@ class Runner:
             t, k = split(full)
             old = dev.get(t, k)
             self.backend.write(t, k, value)
-            self.journal.append((nd.name, t, k, old, value))
+            self.journal.append((nd.name, nd.group, t, k, old, value))
             rec.written[full] = value
 
     def undo_group(self, group: str) -> list[str]:
         """Put back the value each key had before the group's first write in this run. -> the keys put back."""
         first_old: dict[tuple[str, str], Any] = {}
-        for name, t, k, old, _ in self.journal:
-            if self.graph[name].group == group:
+        for name, grp, t, k, old, _ in self.journal:
+            if grp == group and not name.startswith("undo "):
                 first_old.setdefault((t, k), old)
         for (t, k), old in first_old.items():
             self.backend.write(t, k, old)
-            self.journal.append((f"undo {group}", t, k, None, old))
+            self.journal.append((f"undo {group}", "", t, k, None, old))
         return [f"{t}:{k}" for t, k in first_old]
 
     # -- a node with its recoveries
@@ -588,7 +593,7 @@ class Runner:
             rec.attempts.append(att)
             v = att.verdict
             self.log(f"[node] {nd.name}{' [' + rule_name + ']' if rule_name else ''}: "
-                     + ("ok" if v.ok else f"{v.reason.value}: {v.text}")
+                     + ("ok" if v.ok else f"{v.reason.value if v.reason else 'failed'}: {v.text}")
                      + (" | " + ", ".join(f"{k} -> {_fmt(x)}" for k, x in att.proposal.items()) if att.proposal else ""))
             if v.ok:
                 self._apply(nd, att.proposal, rec)
@@ -597,12 +602,13 @@ class Runner:
                     continue
                 rec.status = "ok"
                 return rec, None
-            r = None
+            r, moved = None, None
             while total < self.max_tries:
                 r = choose(v.reason, tries, nd, m, self.rules)
                 if r is None or r.action != "recentre":
                     break
-                moved = m.recentre(getattr(m, "_result", {}))
+                assert m is not None and m.recentre is not None      # choose() gives recentre only then
+                moved = m.recentre(m._result or {})
                 if moved:
                     break
                 tries[r.name] = r.tries         # nothing to centre on: this rule is used up, try the next one
@@ -614,7 +620,7 @@ class Runner:
             total += 1
             rule_name = f"{r.name} {tries[r.name]}"
             if r.action == "recentre":
-                p.update(moved)
+                p.update(moved or {})
             elif r.action in ("widen", "narrow"):
                 k = r.factor ** tries[r.name] if r.action == "widen" else 1 / r.factor ** tries[r.name]
                 p[nd.span] = base[nd.span] * k
@@ -672,7 +678,7 @@ class Runner:
 
     def report(self) -> dict:
         written: dict = {}
-        for name, t, k, _, new in self.journal:
+        for _, _, t, k, _, new in self.journal:
             written[f"{t}:{k}"] = new
         return dict(ok=self.stopped is None and all(r.status in ("ok", "skipped") for r in self.records.values()),
                     stopped=self.stopped, skipped_groups=list(self.skipped_groups),

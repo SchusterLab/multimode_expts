@@ -311,3 +311,38 @@ def test_only_the_rerun_set_runs():
                  mk("c", ("q:qubit.T1",), ("q:qubit.T1",))])
     N.Runner(g, be, log=lambda s: None).run(only=g.rerun(["q:readout.freq"]))
     assert ran == ["a", "b"]
+
+
+def test_the_view_iterates_only_the_declared_keys():
+    """keys(), values() and items() of a target in the view work and give only the declared keys; taking a value
+    counts as a read; an undeclared key is still refused."""
+    nd = N.Node("x", lambda dev: {}, ("q:qubit.f_*",), ())
+    log: set = set()
+    dev = N.view(Device.from_values(V0, None), nd, log)
+    q = dev.values["q"]
+    assert sorted(q.keys()) == ["qubit.f_ef", "qubit.f_ge"] and sorted(q.values()) == [3419.6, 3563.0]
+    assert dict(q.items()) == {"qubit.f_ge": 3563.0, "qubit.f_ef": 3419.6} and len(q) == 2
+    assert log == {"q:qubit.f_ge", "q:qubit.f_ef"}
+    with pytest.raises(N.UndeclaredRead):
+        q["qubit.pi_gain"]
+    assert list(dev.values["M1-S4"].items()) == []           # a target with no declared key shows nothing
+
+
+def test_two_skipped_groups_are_both_put_back():
+    """A second skip after a first one (the journal holds the first undo) puts back its own group only."""
+    be = Fake(V0)
+    fail = lambda dev: Measure(scan(scripted([dict(ok=False, reason="no", reason_code="shape")])))
+    nodes = [N.Node("S4.w", lambda dev: {"M1-S4:swap.freq": 879.0}, (), ("M1-S4:swap.freq",), "S4", True),
+             N.Node("S4.bad", fail, (), (), "S4", True),
+             N.Node("q.w", lambda dev: {"q:qubit.T1": 410.0}, (), ("q:qubit.T1",), "Q", True),
+             N.Node("q.bad", fail, (), (), "Q", True)]
+    rep = N.Runner(nodes, be, log=lambda s: None).run()
+    assert rep["skipped_groups"] == ["S4", "Q"]
+    assert be.values["M1-S4"]["swap.freq"] == 878.8 and be.values["q"]["qubit.T1"] == 400.0
+
+
+def test_change_limits():
+    assert N.within("f", 1.0, 1.5, max_abs=1.0).ok
+    v = N.within("f", 1.0, 3.0, max_rel=0.5)
+    assert not v.ok and v.reason is Reason.CHANGE_TOO_LARGE and "50 %" in v.text
+    assert N.within("f", None, 3.0, max_abs=0.1).ok                  # no old value: passes

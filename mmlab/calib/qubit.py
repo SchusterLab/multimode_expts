@@ -57,7 +57,7 @@ def _plain(r: dict) -> dict:
     return r
 
 
-def _judged(fit: dict, why) -> dict:
+def _judged(fit, why) -> dict:
     r = dict(fit)
     if r.get("ok") and why:
         r["ok"], r["reason"] = False, why
@@ -117,6 +117,8 @@ def fit_shots_node(limits: dict, herald: bool = False, threshold: float | None =
         g, e = z[:, 0], z[:, 1]
         out = {}
         if herald:
+            if threshold is None:
+                return dict(ok=False, reason="heralded shots need q:readout.threshold", reason_code="readout")
             from mmlab.core.readout import Discriminator
             keep = ~Discriminator(0.0, float(threshold)).excited(np.asarray(d.shots["herald"]))
             g, e = g[keep[:, 0]], e[keep[:, 1]]
