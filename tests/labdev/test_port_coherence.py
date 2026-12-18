@@ -123,30 +123,6 @@ def test_ramsey_shot_order_is_v1(cfg):
     assert np.array_equal(v1_shot_order(x).reshape(3, 2, 4), x.transpose(1, 0, 2))
 
 
-# ---- Ramsey echo (configs/experiment_config.yml RamseyEchoExperiment) --------------------------------------------
-@pytest.mark.parametrize("cpmg,num_pi", [(True, 1), (False, 3)])
-def test_echo(cfg, cpmg, num_pi):
-    from mmlab.experiments.single_qubit.t2_echo import RamseyEchoExperiment
-    n = 11
-    x = make(RamseyEchoExperiment, cfg, qubit_only=True, start=0, step=2, expts=n, ramsey_freq=0.02, num_pi=num_pi,
-             cpmg=cpmg, cp=not cpmg, qubit=0)
-    d = x.acquire()
-    assert d["avgi"].shape == (n,) and np.allclose(d["xpts"], 2 * np.arange(n))
-    half = snap(2 / 2 / num_pi) * np.arange(n)
-    l_pi = x.prog.get_pulse_param("pi_qubit", "total_length")
-    for i in range(2 * num_pi):        # w before and after each pi; delay_auto counts from the pi's start, so + its length
-        t = x.prog.get_time_param(f"wait_{i}", "t", as_array=True)
-        assert np.allclose(t, half + (l_pi if i % 2 else 0))
-    p = x.cfg.device.qubit.pulses.pi_ge
-    assert x.prog.get_pulse_param("pi_qubit", "phase") == (90 if cpmg else 0)
-    assert x.prog.get_pulse_param("pi2_qubit", "gain") == pytest.approx(p.gain[0] / 32766, abs=1e-4)
-    assert x.prog.get_pulse_param("pi2_qubit", "total_length") == pytest.approx(2 * p.sigma[0], abs=0.003)   # 4 x sigma/2
-    ph = x.prog.get_pulse_param("pi2_qubit_2", "phase", as_array=True)
-    assert np.allclose(ph, 360 * 0.02 * 2 * np.arange(n), atol=1e-3)
-    names = [m.name for m in x.prog.macro_list if type(m).__name__ == "Pulse"]
-    assert names == ["pi2_qubit"] + ["pi_qubit"] * num_pi + ["pi2_qubit_2", "readout"]
-
-
 # ---- error amplification (autocal _ladder.ERRAMP, _storage.EA_STOR) ----------------------------------------------
 ERRAMP = dict(n_pulses=3, active_reset=False, man_reset=True, storage_reset=True, relax_delay=2500,
               start=0, expts=10, step=100, parameter_to_test="gain", pulse_type=["qubit", "ge", "pi", 0])

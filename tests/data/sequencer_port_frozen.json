@@ -1,0 +1,766 @@
+{
+ "echo/cpmg=False/wait=0": [
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.0,
+   "name": "pi2_qubit",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.07011217948717949
+  },
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.07011217948717949,
+   "name": "pi_qubit",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.14022435897435898
+  },
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.21033653846153846,
+   "name": "pi2_qubit_2",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.07011217948717949
+  },
+  {
+   "kind": "pulse",
+   "line": "readout",
+   "ch": 5,
+   "t": 0.33052884615384615,
+   "name": "readout",
+   "style": "const",
+   "cond": null,
+   "freq": 749.558200263977,
+   "gain": 0.024415552707074406,
+   "phase": 513.6548730824143,
+   "length": 5.000500801282051
+  },
+  {
+   "kind": "trigger",
+   "ros": [
+    0
+   ],
+   "t": 1.3772035256410255,
+   "cond": null
+  }
+ ],
+ "echo/cpmg=False/wait=25": [
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.0,
+   "name": "pi2_qubit",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.07011217948717949
+  },
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 25.04757612179487,
+   "name": "pi_qubit",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.14022435897435898
+  },
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 50.16526442307692,
+   "name": "pi2_qubit_2",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 9000.0,
+   "length": 0.07011217948717949
+  },
+  {
+   "kind": "pulse",
+   "line": "readout",
+   "ch": 5,
+   "t": 50.285456730769226,
+   "name": "readout",
+   "style": "const",
+   "cond": null,
+   "freq": 749.558200263977,
+   "gain": 0.024415552707074406,
+   "phase": 513.6548730824143,
+   "length": 5.000500801282051
+  },
+  {
+   "kind": "trigger",
+   "ros": [
+    0
+   ],
+   "t": 51.33213141025641,
+   "cond": null
+  }
+ ],
+ "echo/cpmg=False/wait=50": [
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.0,
+   "name": "pi2_qubit",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.07011217948717949
+  },
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 50.02504006410256,
+   "name": "pi_qubit",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.14022435897435898
+  },
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 100.12019230769229,
+   "name": "pi2_qubit_2",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 18000.0,
+   "length": 0.07011217948717949
+  },
+  {
+   "kind": "pulse",
+   "line": "readout",
+   "ch": 5,
+   "t": 100.2403846153846,
+   "name": "readout",
+   "style": "const",
+   "cond": null,
+   "freq": 749.558200263977,
+   "gain": 0.024415552707074406,
+   "phase": 513.6548730824143,
+   "length": 5.000500801282051
+  },
+  {
+   "kind": "trigger",
+   "ros": [
+    0
+   ],
+   "t": 101.28705929487178,
+   "cond": null
+  }
+ ],
+ "echo/cpmg=True/wait=0": [
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.0,
+   "name": "pi2_qubit",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.07011217948717949
+  },
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.07011217948717949,
+   "name": "pi_qubit",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 90.0,
+   "length": 0.14022435897435898
+  },
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.21033653846153846,
+   "name": "pi2_qubit_2",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.07011217948717949
+  },
+  {
+   "kind": "pulse",
+   "line": "readout",
+   "ch": 5,
+   "t": 0.33052884615384615,
+   "name": "readout",
+   "style": "const",
+   "cond": null,
+   "freq": 749.558200263977,
+   "gain": 0.024415552707074406,
+   "phase": 513.6548730824143,
+   "length": 5.000500801282051
+  },
+  {
+   "kind": "trigger",
+   "ros": [
+    0
+   ],
+   "t": 1.3772035256410255,
+   "cond": null
+  }
+ ],
+ "echo/cpmg=True/wait=25": [
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.0,
+   "name": "pi2_qubit",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.07011217948717949
+  },
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 25.04757612179487,
+   "name": "pi_qubit",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 90.0,
+   "length": 0.14022435897435898
+  },
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 50.16526442307692,
+   "name": "pi2_qubit_2",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 9000.0,
+   "length": 0.07011217948717949
+  },
+  {
+   "kind": "pulse",
+   "line": "readout",
+   "ch": 5,
+   "t": 50.285456730769226,
+   "name": "readout",
+   "style": "const",
+   "cond": null,
+   "freq": 749.558200263977,
+   "gain": 0.024415552707074406,
+   "phase": 513.6548730824143,
+   "length": 5.000500801282051
+  },
+  {
+   "kind": "trigger",
+   "ros": [
+    0
+   ],
+   "t": 51.33213141025641,
+   "cond": null
+  }
+ ],
+ "echo/cpmg=True/wait=50": [
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.0,
+   "name": "pi2_qubit",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.07011217948717949
+  },
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 50.02504006410256,
+   "name": "pi_qubit",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 90.0,
+   "length": 0.14022435897435898
+  },
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 100.12019230769229,
+   "name": "pi2_qubit_2",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 18000.0,
+   "length": 0.07011217948717949
+  },
+  {
+   "kind": "pulse",
+   "line": "readout",
+   "ch": 5,
+   "t": 100.2403846153846,
+   "name": "readout",
+   "style": "const",
+   "cond": null,
+   "freq": 749.558200263977,
+   "gain": 0.024415552707074406,
+   "phase": 513.6548730824143,
+   "length": 5.000500801282051
+  },
+  {
+   "kind": "trigger",
+   "ros": [
+    0
+   ],
+   "t": 101.28705929487178,
+   "cond": null
+  }
+ ],
+ "length_rabi_gauss/ge/repeat=1/L=0.01": [
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.0,
+   "name": "pi_test",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.04006410256410256
+  },
+  {
+   "kind": "pulse",
+   "line": "readout",
+   "ch": 5,
+   "t": 0.09014423076923075,
+   "name": "readout",
+   "style": "const",
+   "cond": null,
+   "freq": 749.558200263977,
+   "gain": 0.024415552707074406,
+   "phase": 513.6548730824143,
+   "length": 5.000500801282051
+  },
+  {
+   "kind": "trigger",
+   "ros": [
+    0
+   ],
+   "t": 1.1368189102564101,
+   "cond": null
+  }
+ ],
+ "length_rabi_gauss/ge/repeat=1/L=0.1": [
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.0,
+   "name": "pi_test",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.4006410256410256
+  },
+  {
+   "kind": "pulse",
+   "line": "readout",
+   "ch": 5,
+   "t": 0.4507211538461538,
+   "name": "readout",
+   "style": "const",
+   "cond": null,
+   "freq": 749.558200263977,
+   "gain": 0.024415552707074406,
+   "phase": 513.6548730824143,
+   "length": 5.000500801282051
+  },
+  {
+   "kind": "trigger",
+   "ros": [
+    0
+   ],
+   "t": 1.497395833333333,
+   "cond": null
+  }
+ ],
+ "length_rabi_gauss/ge/repeat=3/L=0.01": [
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.0,
+   "name": "pi_test",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.04006410256410256
+  },
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.04006410256410256,
+   "name": "pi_test",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.04006410256410256
+  },
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.08012820512820512,
+   "name": "pi_test",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.04006410256410256
+  },
+  {
+   "kind": "pulse",
+   "line": "readout",
+   "ch": 5,
+   "t": 0.17027243589743588,
+   "name": "readout",
+   "style": "const",
+   "cond": null,
+   "freq": 749.558200263977,
+   "gain": 0.024415552707074406,
+   "phase": 513.6548730824143,
+   "length": 5.000500801282051
+  },
+  {
+   "kind": "trigger",
+   "ros": [
+    0
+   ],
+   "t": 1.2169471153846152,
+   "cond": null
+  }
+ ],
+ "length_rabi_gauss/ge/repeat=3/L=0.1": [
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.0,
+   "name": "pi_test",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.4006410256410256
+  },
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.4006410256410256,
+   "name": "pi_test",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.4006410256410256
+  },
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.8012820512820512,
+   "name": "pi_test",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.4006410256410256
+  },
+  {
+   "kind": "pulse",
+   "line": "readout",
+   "ch": 5,
+   "t": 1.252003205128205,
+   "name": "readout",
+   "style": "const",
+   "cond": null,
+   "freq": 749.558200263977,
+   "gain": 0.024415552707074406,
+   "phase": 513.6548730824143,
+   "length": 5.000500801282051
+  },
+  {
+   "kind": "trigger",
+   "ros": [
+    0
+   ],
+   "t": 2.298677884615384,
+   "cond": null
+  }
+ ],
+ "length_rabi_gauss/ef/repeat=1/L=0.01": [
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.0,
+   "name": "pi_qubit_ge",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.14022435897435898
+  },
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.15274439102564102,
+   "name": "pi_test",
+   "style": "arb",
+   "cond": null,
+   "freq": 3422.6206312179565,
+   "gain": 0.23231398400781297,
+   "phase": 0.0,
+   "length": 0.04006410256410256
+  },
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.24288862179487178,
+   "name": "pi_qubit_ge",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.14022435897435898
+  },
+  {
+   "kind": "pulse",
+   "line": "readout",
+   "ch": 5,
+   "t": 0.3831129807692307,
+   "name": "readout",
+   "style": "const",
+   "cond": null,
+   "freq": 749.558200263977,
+   "gain": 0.024415552707074406,
+   "phase": 513.6548730824143,
+   "length": 5.000500801282051
+  },
+  {
+   "kind": "trigger",
+   "ros": [
+    0
+   ],
+   "t": 1.4297876602564101,
+   "cond": null
+  }
+ ],
+ "length_rabi_gauss/ef/repeat=1/L=0.1": [
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.0,
+   "name": "pi_qubit_ge",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.14022435897435898
+  },
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.15274439102564102,
+   "name": "pi_test",
+   "style": "arb",
+   "cond": null,
+   "freq": 3422.6206312179565,
+   "gain": 0.23231398400781297,
+   "phase": 0.0,
+   "length": 0.4006410256410256
+  },
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.6034655448717948,
+   "name": "pi_qubit_ge",
+   "style": "arb",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.2917048159677715,
+   "phase": 0.0,
+   "length": 0.14022435897435898
+  },
+  {
+   "kind": "pulse",
+   "line": "readout",
+   "ch": 5,
+   "t": 0.7436899038461537,
+   "name": "readout",
+   "style": "const",
+   "cond": null,
+   "freq": 749.558200263977,
+   "gain": 0.024415552707074406,
+   "phase": 513.6548730824143,
+   "length": 5.000500801282051
+  },
+  {
+   "kind": "trigger",
+   "ros": [
+    0
+   ],
+   "t": 1.790364583333333,
+   "cond": null
+  }
+ ],
+ "length_rabi_const/k=0": [
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.0,
+   "name": "pi_test",
+   "style": "const",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.049990844167734846,
+   "phase": 0.0,
+   "length": 0.02003205128205128
+  },
+  {
+   "kind": "pulse",
+   "line": "readout",
+   "ch": 5,
+   "t": 0.07011217948717949,
+   "name": "readout",
+   "style": "const",
+   "cond": null,
+   "freq": 749.558200263977,
+   "gain": 0.024415552707074406,
+   "phase": 513.6548730824143,
+   "length": 5.000500801282051
+  },
+  {
+   "kind": "trigger",
+   "ros": [
+    0
+   ],
+   "t": 1.1167868589743588,
+   "cond": null
+  }
+ ],
+ "length_rabi_const/k=19": [
+  {
+   "kind": "pulse",
+   "line": "qubit",
+   "ch": 2,
+   "t": 0.0,
+   "name": "pi_test",
+   "style": "const",
+   "cond": null,
+   "freq": 3566.6326509475707,
+   "gain": 0.049990844167734846,
+   "phase": 0.0,
+   "length": 0.4006410256410256
+  },
+  {
+   "kind": "pulse",
+   "line": "readout",
+   "ch": 5,
+   "t": 0.4507211538461538,
+   "name": "readout",
+   "style": "const",
+   "cond": null,
+   "freq": 749.558200263977,
+   "gain": 0.024415552707074406,
+   "phase": 513.6548730824143,
+   "length": 5.000500801282051
+  },
+  {
+   "kind": "trigger",
+   "ros": [
+    0
+   ],
+   "t": 1.497395833333333,
+   "cond": null
+  }
+ ]
+}

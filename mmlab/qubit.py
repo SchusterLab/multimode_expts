@@ -39,15 +39,18 @@ EA_GAP = 0.0225          # error amplification: v1's 10-cycle gap between pulses
 GAIN_MAX = 32000 / 32766  # largest pi gain an amplitude Rabi may report (v1 DAC limit 32000)
 
 
-def _relax(q) -> float:
+def _relax(q, relax: float | None = None) -> float:
+    """The wait after the readout: `relax` (us) when given, else q:readout.relax_delay."""
+    if relax is not None:
+        return float(relax)
     r = q.readout.relax_delay
     if r is None:
         raise KeyError("q:readout.relax_delay is not set in this configuration")
     return float(r)
 
 
-def _readout_tail(q, gap=MEASURE_GAP):
-    return [delay(gap), measure(q.readout), delay(_relax(q))]
+def _readout_tail(q, gap=MEASURE_GAP, relax: float | None = None):
+    return [delay(gap), measure(q.readout), delay(_relax(q, relax))]
 
 
 def _tr(q, transition: str):
@@ -75,7 +78,7 @@ def active_reset(q, ef: bool = True, herald: bool = True) -> Timeline:
 # ---- estimators (fitting/, the contract of docs/labdev/fitting-contract.md), wrapped for a Scan ---------------------
 # Each wrapper calls the theme's assess_<thing> (fit, then the Experiment's trust check) or fit + check + judge, and adds
 # `_curve` (the model on a fine grid, contract.curve) for the run's figure.
-def _y(d: Data, read="m"):
+def signal(d: Data, read: str = "m") -> np.ndarray:
     """The signal along the direction in the IQ plane where it changes most (the principal axis of the trace), so the
     fit does not depend on how the readout phase rotates the states (the ef T1 moves along Q, as autocal knew)."""
     z = np.asarray(d.z[read]).ravel()
@@ -104,27 +107,27 @@ def fit_resonator(d: Data) -> dict:
 def fit_qubit_line(d: Data) -> dict:
     from fitting.spectroscopy import assess_lorentzian
     x = d.x["freq"]
-    r = assess_lorentzian(x, _y(d))
+    r = assess_lorentzian(x, signal(d))
     return _with_curve(dict(r, freq=r.get("f0"), freq_err=r.get("f0_err")), x)
 
 
 def fit_amp_rabi(d: Data) -> dict:
     from fitting.rabi import assess_amplitude_rabi
     x = d.x["gain"]
-    return _with_curve(dict(assess_amplitude_rabi(x, _y(d), max_pi=GAIN_MAX)), x)
+    return _with_curve(dict(assess_amplitude_rabi(x, signal(d), max_pi=GAIN_MAX)), x)
 
 
 def fit_len_rabi(d: Data) -> dict:
     from fitting.rabi import assess_length_rabi
     x = d.x["length"]
-    return _with_curve(dict(assess_length_rabi(x, _y(d))), x)
+    return _with_curve(dict(assess_length_rabi(x, signal(d))), x)
 
 
 def _fit_ramsey(detuning):
     def fit(d: Data) -> dict:
         from fitting.ramsey import assess_ramsey
         x = d.x["wait"]
-        r = dict(assess_ramsey(x, _y(d), detuning))
+        r = dict(assess_ramsey(x, signal(d), detuning))
         if np.isfinite(r.get("freq", np.nan)):
             # the qubit sits at f_pulse + detuning - f (frame convention of mmlab.core.timeline)
             r["delta"] = float(detuning - r["freq"])
@@ -138,7 +141,7 @@ def _fit_echo(detuning):
         from fitting.contract import judge
         from fitting.ramsey import TRUST, check_ramsey, fit_echo
         x = d.x["wait"]
-        r = dict(fit_echo(x, _y(d), detuning))
+        r = dict(fit_echo(x, signal(d), detuning))
         if r.get("ok"):
             r = judge(r, check_ramsey(r, **TRUST))
         return _with_curve(r, x)
@@ -148,7 +151,7 @@ def _fit_echo(detuning):
 def fit_decay(d: Data) -> dict:
     from fitting.decay import assess_t1
     x = d.x["wait"]
-    return _with_curve(dict(assess_t1(x, _y(d))), x)
+    return _with_curve(dict(assess_t1(x, signal(d))), x)
 
 
 def _fit_single_shot(herald: bool, threshold: float | None = None):
@@ -176,7 +179,11 @@ def _fit_error_amp(ig: float, ie: float, final="g"):
         """The product of the rows scaled to the final state (fitting.error_amplification.ea_product), its Gaussian
         peak and check; `best` is the gain (fraction) or frequency (MHz) at the peak."""
         from fitting.contract import judge
-        from fitting.error_amplification import check_error_amplification, ea_product, fit_error_amplification
+        from fitting.error_amplification import (
+            check_error_amplification,
+            ea_product,
+            fit_error_amplification,
+        )
         x = d.x["x"]
         try:
             prod = ea_product(np.asarray(d.z["m"]).real, (ig, ie), final)
@@ -206,7 +213,7 @@ def resonator_spectroscopy(q, freq: Sweep, reps: int = 500, relax: float = 50.0,
 
 
 def qubit_spectroscopy(q, freq: Sweep, gain: float = 100 / 32766, length: float = 1.0, transition: str = "ge",
-                       sigma: float | None = None, reps: int = 200) -> Scan:
+                       sigma: float | None = None, reps: int = 200, relax: float | None = None) -> Scan:
     """ge: a flat-top probe (Gaussian ramps of sigma, 4 sigma; plateau `length`) swept in frequency, 25 ns, readout
     (port pulse_probe_spectroscopy; ramp sigma 0.1 us by default as autocal's GESPEC).
     ef: pi_ge, probe (ramp sigma 5 ns), pi_ge, 50 ns, readout (port pulse_probe_ef_spectroscopy).
@@ -217,17 +224,19 @@ def qubit_spectroscopy(q, freq: Sweep, gain: float = 100 / 32766, length: float 
     sig = sigma if sigma is not None else (0.1 if transition == "ge" else 0.005)
     probe = Pulse("qubit", freq, float(gain), float(length), Envelope("flat_top", sigma=sig), name=f"probe_{transition}")
     if transition == "ge":
-        ops = [play(probe), *_readout_tail(q)]
+        ops = [play(probe), *_readout_tail(q, relax=relax)]
     elif transition == "ef":
-        ops = [play(q.ge.pi()), play(probe), play(q.ge.pi()), *_readout_tail(q, 0.05)]
+        ops = [play(q.ge.pi()), play(probe), play(q.ge.pi()), *_readout_tail(q, 0.05, relax)]
     else:
         raise ValueError(f"transition must be 'ge' or 'ef', got {transition!r}")
     return Scan(f"qubit_spectroscopy_{transition}", Timeline(*ops, name="qubit_spectroscopy"),
                 [Coord("freq", "MHz", freq.values(), param="freq")], fit_qubit_line, reps=reps,
-                meta=dict(freq=[freq.start, freq.stop, freq.n], gain=gain, length=length, sigma=sig, transition=transition))
+                meta=dict(freq=[freq.start, freq.stop, freq.n], gain=gain, length=length, sigma=sig, transition=transition,
+                          relax=_relax(q, relax)))
 
 
-def amplitude_rabi(q, gain: Sweep, transition: str = "ge", sigma: float | None = None, reps: int = 200) -> Scan:
+def amplitude_rabi(q, gain: Sweep, transition: str = "ge", sigma: float | None = None, reps: int = 200,
+                   relax: float | None = None) -> Scan:
     """[ef: pi_ge, 2.5 ns], a Gaussian test pulse with the gain swept, [ef: pi_ge, 2.5 ns], 25 ns, readout (port
     amplitude_rabi with checkEF / pulse_ge_init / pulse_ge_after = ef, as autocal's amprabi_pre). sigma: the
     transition's pi sigma by default. Estimator: fitting.rabi.fit_amplitude_rabi on I (gain as a fraction)."""
@@ -235,13 +244,14 @@ def amplitude_rabi(q, gain: Sweep, transition: str = "ge", sigma: float | None =
     gain = Sweep(gain.start, gain.stop, gain.n, "gain")
     test = t.pi(gain=gain, **({} if sigma is None else dict(sigma=sigma)))
     pre = [play(q.ge.pi()), delay(0.0025)] if transition == "ef" else []
-    tl = Timeline(pre, play(test), pre, _readout_tail(q), name="amplitude_rabi")
+    tl = Timeline(pre, play(test), pre, _readout_tail(q, relax=relax), name="amplitude_rabi")
     return Scan(f"amplitude_rabi_{transition}", tl, [Coord("gain", "fraction", gain.values(), param="gain")], fit_amp_rabi, reps=reps,
-                meta=dict(gain=[gain.start, gain.stop, gain.n], transition=transition, sigma=test.envelope.sigma))
+                meta=dict(gain=[gain.start, gain.stop, gain.n], transition=transition, sigma=test.envelope.sigma,
+                          relax=_relax(q, relax)))
 
 
 def length_rabi(q, length: Sweep, transition: str = "ge", gain: float | None = None, pulse_type: str = "gauss",
-                repeat_time: int = 1, reps: int = 200) -> Scan:
+                repeat_time: int = 1, reps: int = 200, relax: float | None = None) -> Scan:
     """[ef: pi_ge, 5 v1 cycles], test pulse (repeat_time times, back to back), 50 ns, [ef: pi_ge], readout (port
     length_rabi; no gap before the readout, as the port). gauss: sigma = length, 4 sigma long, one timeline per length (an outer loop, as the port);
     const: the length is a hardware sweep (one program). Estimator: fitting.rabi.fit_length_rabi on I, x = the
@@ -256,11 +266,11 @@ def length_rabi(q, length: Sweep, transition: str = "ge", gain: float | None = N
             test = Pulse("qubit", t.freq, g, 4 * L, Envelope("gauss", sigma=L), name=f"test_{transition}")
         else:
             test = Pulse("qubit", t.freq, g, L, Envelope("const"), name=f"test_{transition}")
-        return Timeline(pre, repeat(int(repeat_time), play(test)), delay(0.05), post, measure(q.readout), delay(_relax(q)),
-                        name="length_rabi")
+        return Timeline(pre, repeat(int(repeat_time), play(test)), delay(0.05), post, measure(q.readout),
+                        delay(_relax(q, relax)), name="length_rabi")
 
     meta = dict(length=[length.start, length.stop, length.n], transition=transition, gain=g, pulse_type=pulse_type,
-                repeat_time=int(repeat_time))
+                repeat_time=int(repeat_time), relax=_relax(q, relax))
     if pulse_type == "gauss":
         vals = tuple(float(v) for v in length.values())
         return Scan(f"length_rabi_{transition}", None, [], fit_len_rabi_outer, reps=reps,
@@ -278,7 +288,7 @@ def fit_len_rabi_outer(d: Data) -> dict:
 
 
 def ramsey(q, wait: Sweep, detuning: float = 1.0, transition: str = "ge", active_reset_first: bool = False,
-           reps: int = 200) -> Scan:
+           reps: int = 200, relax: float | None = None) -> Scan:
     """[active reset], 0.1 us, [ef: pi_ge, 10 ns], pi/2 (frame), 10 ns, wait, 10 ns, pi/2 (frame), [ef: pi_ge, 10 ns],
     25 ns, readout (port t2_ramsey, with ef_init as autocal). The frame of the transition runs at `detuning` MHz:
     the second pi/2's phase is 360 * detuning * (the waits before it).
@@ -290,26 +300,27 @@ def ramsey(q, wait: Sweep, detuning: float = 1.0, transition: str = "ge", active
     wait = Sweep(wait.start, wait.stop, wait.n, "wait")
     ge = [play(q.ge.pi()), delay(GAP)] if transition == "ef" else []
     ops = [active_reset(q, herald=False) if active_reset_first else [], delay(0.1), ge, play(t.hpi(), frame), delay(GAP), delay(wait),
-           delay(GAP), play(t.hpi(), frame), ge, _readout_tail(q)]
+           delay(GAP), play(t.hpi(), frame), ge, _readout_tail(q, relax=relax)]
     return Scan(f"ramsey_{transition}", Timeline(*ops, frames={frame: detuning}, name="ramsey"), [Coord("wait", "us")],
                 _fit_ramsey(detuning), reps=reps,
                 meta=dict(wait=[wait.start, wait.stop, wait.n], detuning=detuning, transition=transition,
-                          active_reset=active_reset_first))
+                          active_reset=active_reset_first, relax=_relax(q, relax)))
 
 
-def t1(q, wait: Sweep, transition: str = "ge", reps: int = 100) -> Scan:
+def t1(q, wait: Sweep, transition: str = "ge", reps: int = 100, relax: float | None = None) -> Scan:
     """pi_ge [pi_ef], wait, 50 ns, [ef: pi_ge], readout (port t1). Estimator: fitting.decay.fit_t1 on I.
     DEVIATION (ef): the closing pi_ge ends before the readout starts (the port, as v1, started both together)."""
     _tr(q, transition)
     wait = Sweep(wait.start, wait.stop, wait.n, "wait")
     exc = [play(q.ge.pi())] + ([play(q.ef.pi())] if transition == "ef" else [])
     post = [play(q.ge.pi())] if transition == "ef" else []
-    tl = Timeline(exc, delay(wait), delay(0.05), post, measure(q.readout), delay(_relax(q)), name="t1")
+    tl = Timeline(exc, delay(wait), delay(0.05), post, measure(q.readout), delay(_relax(q, relax)), name="t1")
     return Scan(f"t1_{transition}", tl, [Coord("wait", "us")], fit_decay, reps=reps,
-                meta=dict(wait=[wait.start, wait.stop, wait.n], transition=transition))
+                meta=dict(wait=[wait.start, wait.stop, wait.n], transition=transition, relax=_relax(q, relax)))
 
 
-def echo(q, wait: Sweep, detuning: float = 0.0, num_pi: int = 1, cpmg: bool = False, reps: int = 200) -> Scan:
+def echo(q, wait: Sweep, detuning: float = 0.0, num_pi: int = 1, cpmg: bool = False, reps: int = 200,
+         relax: float | None = None) -> Scan:
     """pi/2, [w, pi, w] x num_pi, pi/2 (frame), 50 ns, readout; w = wait / (2 num_pi) (port t2_echo). The pi/2 is the
     port's (v1): the pi pulse with half its sigma, at the pi gain. pi phase 0 (CP) or 90 (CPMG).
     DEVIATIONS: the phase follows the snapped half-wait step. With detuning 0 the decay of I gives T2 echo
@@ -320,14 +331,15 @@ def echo(q, wait: Sweep, detuning: float = 0.0, num_pi: int = 1, cpmg: bool = Fa
     body = [play(half, "q.ge")]
     for _ in range(int(num_pi)):
         body += [delay(w), play(pi), delay(w)]
-    tl = Timeline(body, play(half, "q.ge"), delay(0.05), measure(q.readout), delay(_relax(q)),
+    tl = Timeline(body, play(half, "q.ge"), delay(0.05), measure(q.readout), delay(_relax(q, relax)),
                   frames={"q.ge": detuning}, name="echo")
     fit = fit_decay if detuning == 0 else _fit_echo(detuning)
     return Scan("echo", tl, [Coord("wait", "us", scale=2 * num_pi)], fit, reps=reps,
-                meta=dict(wait=[wait.start, wait.stop, wait.n], detuning=detuning, num_pi=num_pi, cpmg=cpmg))
+                meta=dict(wait=[wait.start, wait.stop, wait.n], detuning=detuning, num_pi=num_pi, cpmg=cpmg,
+                          relax=_relax(q, relax)))
 
 
-def single_shot(q, reps: int = 5000, active_reset_first: bool = False) -> Scan:
+def single_shot(q, reps: int = 5000, active_reset_first: bool = False, relax: float | None = None) -> Scan:
     """g and e shots in one program: [active reset], pi_ge with its gain swept over (0, pi gain) on axis "state",
     25 ns, readout (port single_shot: two programs, one per state, of `reps` shots each).
     DEVIATION: one program, g and e interleaved shot by shot (less drift between them); the g shot plays a
@@ -335,16 +347,16 @@ def single_shot(q, reps: int = 5000, active_reset_first: bool = False) -> Scan:
     Estimator: fitting.single_shot.assess_single_shot."""
     pi = q.ge.pi()
     st = Sweep(0.0, pi.gain, 2, "state")
-    tl = Timeline(active_reset(q) if active_reset_first else [], play(pi.with_(gain=st)), _readout_tail(q),
+    tl = Timeline(active_reset(q) if active_reset_first else [], play(pi.with_(gain=st)), _readout_tail(q, relax=relax),
                   name="single_shot")
     scan = Scan("single_shot", tl, [Coord("state", "", [0, 1])], _fit_single_shot(active_reset_first, q.readout.threshold), reps=reps,
-                shots=True, meta=dict(active_reset=active_reset_first))
+                shots=True, meta=dict(active_reset=active_reset_first, relax=_relax(q, relax)))
     return scan
 
 
 def error_amplification(q, x: Sweep, transition: str = "ge", kind: str = "pi", parameter: str = "gain",
                         n_max: int = 10, n_start: int = 1, n_step: int = 1, phase: float = 0.0,
-                        reps: int = 200) -> Scan:
+                        reps: int = 200, relax: float | None = None) -> Scan:
     """Error amplification of the pi (kind 'pi') or pi/2 ('hpi') pulse of a transition (port error_amplification):
     0.2 us, [ef: 10 ns, pi_ge, 10 ns], N repetitions back to back with EA_GAP between, [ef: 10 ns, pi_ge, 10 ns],
     25 ns, readout. parameter 'gain': 2 N pi_frac pulses at phase 0 with the gain swept; 'frequency': 2 N groups of
@@ -372,13 +384,13 @@ def error_amplification(q, x: Sweep, transition: str = "ge", kind: str = "pi", p
             pulses = ops
         else:
             raise ValueError("parameter must be 'gain' or 'frequency'")
-        return Timeline(delay(0.2), pre, pulses, pre, _readout_tail(q), name="error_amplification")
+        return Timeline(delay(0.2), pre, pulses, pre, _readout_tail(q, relax=relax), name="error_amplification")
 
     return Scan(f"error_amplification_{transition}_{kind}", None, [Coord("x", "fraction" if parameter == "gain" else "MHz",
                                                                        sw.values(), param=parameter[:4])],
                 _fit_error_amp(q.readout.Ig, q.readout.Ie), reps=reps, outer=Outer("n", ns, build),
                 meta=dict(x=[x.start, x.stop, x.n], transition=transition, kind=kind, parameter=parameter, n=list(ns),
-                          phase=phase))
+                          phase=phase, relax=_relax(q, relax)))
 
 
 EXPERIMENTS = dict(resonator_spectroscopy=resonator_spectroscopy, qubit_spectroscopy=qubit_spectroscopy,

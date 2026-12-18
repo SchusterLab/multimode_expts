@@ -4,11 +4,17 @@ mmlab.core.compile.schedule (line, time from the first pulse, frequency, gain, l
 not). Zero-gain pulses (v1's phase reset) are left out. A difference must be a listed deviation: those are checked
 here exactly, with the expected numbers worked out from the deviation, not taken from the code.
 
+The echo and length Rabi ports were deleted after the device comparison (docs/labdev/sequencer.md): their schedules
+on the pinned config are frozen in tests/data/sequencer_port_frozen.json (made with the ports at 86b024d), and the
+timelines are compared with those frozen rows, with the same deviations.
+
 `uv run tools/test_labdev.py tests/labdev/test_sequencer_equivalence.py`
 """
 from __future__ import annotations
 
+import json
 from copy import deepcopy
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -24,6 +30,9 @@ from slab import AttrDict
 
 SOCCFG = snapshot_soccfg()
 F = SOCCFG["tprocs"][0]["f_time"]            # tProc clock (MHz)
+
+
+FROZEN = json.loads((Path(__file__).parents[1] / "data" / "sequencer_port_frozen.json").read_text())
 
 
 def cyc(t):
@@ -213,14 +222,13 @@ def test_resonator_spectroscopy(cfg, cal):
 
 @pytest.mark.parametrize("cpmg", [False, True])
 def test_echo(cfg, cal, cpmg):
-    from mmlab.experiments.single_qubit.t2_echo import RamseyEchoProgram
-    p = port(cfg, RamseyEchoProgram, start=0, step=2.0, expts=51, num_pi=1, cp=not cpmg, cpmg=cpmg, ramsey_freq=0.5,
-             relax_delay=2500)
+    """Port (frozen): start=0, step=2.0, expts=51, num_pi=1, cp=not cpmg, cpmg, ramsey_freq=0.5, relax_delay=2500."""
     m = mine(cal, Q.echo(cal.q, Sweep(0, 100, 51), detuning=0.5, cpmg=cpmg).timeline)
     for k in (0, 25, 50):
         # DEVIATION: the phase follows the snapped half-wait step (2 x 1 us snapped), the port the nominal 2 us step
         off = 360 * 0.5 * 2 * k * cyc(1.0) - 360 * 0.5 * 2.0 * k
-        assert_same(sched(p, cal, {"wait": k}), sched(m, cal, {"wait": k}), phase_offset=lambda j: off if j == 2 else 0.0)
+        assert_same(FROZEN[f"echo/cpmg={cpmg}/wait={k}"], sched(m, cal, {"wait": k}),
+                    phase_offset=lambda j: off if j == 2 else 0.0)
 
 
 @pytest.mark.parametrize("reset", [False, True])
@@ -268,20 +276,17 @@ def test_error_amplification(cfg, cal, kind, parameter, transition):
 
 @pytest.mark.parametrize("transition,repeat", [("ge", 1), ("ge", 3), ("ef", 1)])
 def test_length_rabi_gauss(cfg, cal, transition, repeat):
-    from mmlab.experiments.single_qubit.length_rabi import LengthRabiProgram
+    """Port (frozen): start=0.01, step=0.01, expts=20, length_placeholder=L, pulse_type="gauss", checkEF=pulse_ge=ef,
+    repeat_time, relax_delay=2500."""
     scan = Q.length_rabi(cal.q, Sweep(0.01, 0.2, 20), transition, repeat_time=repeat)
-    ef = transition == "ef"
     for L in (0.01, 0.1):
-        p = port(cfg, LengthRabiProgram, start=0.01, step=0.01, expts=20, length_placeholder=L, pulse_type="gauss",
-                 checkEF=ef, pulse_ge=ef, repeat_time=repeat, relax_delay=2500)
-        assert_same(sched(p, cal), sched(mine(cal, scan.outer.build(L)), cal))
+        assert_same(FROZEN[f"length_rabi_gauss/{transition}/repeat={repeat}/L={L}"],
+                    sched(mine(cal, scan.outer.build(L)), cal))
 
 
 def test_length_rabi_const(cfg, cal):
-    """The port runs a const pulse per program; the timeline sweeps its length in hardware (point k = program k)."""
-    from mmlab.experiments.single_qubit.length_rabi import LengthRabiProgram
+    """The port ran a const pulse per program; the timeline sweeps its length in hardware (point k = program k).
+    Port (frozen): start=0.02, step=8/F, expts=20, length_placeholder=0.02 + 8/F k, gain=0.05 x 32766, ge only."""
     m = mine(cal, Q.length_rabi(cal.q, Sweep(0.02, 0.02 + 8 / F * 19, 20), pulse_type="const", gain=0.05).timeline)
     for k in (0, 19):
-        p = port(cfg, LengthRabiProgram, start=0.02, step=8 / F, expts=20, length_placeholder=0.02 + 8 / F * k,
-                 pulse_type="const", gain=0.05 * 32766, checkEF=False, pulse_ge=False, repeat_time=1, relax_delay=2500)
-        assert_same(sched(p, cal), sched(m, cal, {"length": k}), tol=2e-5)
+        assert_same(FROZEN[f"length_rabi_const/k={k}"], sched(m, cal, {"length": k}), tol=2e-5)

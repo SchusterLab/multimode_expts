@@ -277,3 +277,75 @@ def test_calibrate_readout_finds_the_rotation_and_writes_it():
     ctx2 = FakeCtx(ctx.dev)
     res2 = Q.calibrate_readout(ctx2, reps=500, avoid_yoko=True, sim=Responder(TRUTH), apply="false")
     assert not res2["applied"] and not ctx2.params and "proposed" in res2
+
+
+# ---- relax: the wait after the readout, per experiment (q:readout.relax_delay by default) -------------------------
+RELAX_CASES = {
+    "qubit_spectroscopy": dict(freq=Sweep(3566, 3567, 11)),
+    "qubit_spectroscopy_ef": dict(freq=Sweep(3422, 3423, 11), transition="ef"),
+    "amplitude_rabi": dict(gain=Sweep(0, 0.5, 11)),
+    "length_rabi": dict(length=Sweep(0.01, 0.1, 4)),
+    "length_rabi_const": dict(length=Sweep(0.02, 0.2, 4), pulse_type="const", gain=0.05),
+    "ramsey": dict(wait=Sweep(0.01, 1.01, 11)),
+    "t1": dict(wait=Sweep(0, 10, 11)),
+    "echo": dict(wait=Sweep(0, 10, 11)),
+    "single_shot": dict(),
+    "error_amplification": dict(x=Sweep(0.1, 0.2, 11), n_max=2),
+}
+
+
+def _last_wait(scan):
+    tl = scan.timeline if scan.outer is None else scan.outer.build(scan.outer.values[0])
+    last = tl.ops[-1]
+    assert type(last).__name__ == "Delay", f"{scan.name}: the shot does not end with the relax wait"
+    return last.t
+
+
+@pytest.mark.parametrize("case", sorted(RELAX_CASES))
+def test_relax_overrides_the_configured_wait(case):
+    name = case.removesuffix("_ef").removesuffix("_const")
+    kw = RELAX_CASES[case]
+    q = qubit(**{"readout.relax_delay": 2500.0})
+    default = Q.EXPERIMENTS[name](q, **kw)
+    short = Q.EXPERIMENTS[name](q, **kw, relax=250.0)
+    assert _last_wait(default) == 2500.0 and default.meta["relax"] == 2500.0
+    assert _last_wait(short) == 250.0 and short.meta["relax"] == 250.0
+
+
+def test_relax_from_the_command_line():
+    """The job entry gets strings: relax=250 is a float wait of 250 us."""
+    dev = Device.from_values({"q": q_values(**{"readout.relax_delay": 2500.0})}, WIRING, strict=True)
+    scan = Q.build(dev, "t1", wait="0:10:11", relax="250")
+    assert _last_wait(scan) == 250.0
+
+
+def test_relax_reaches_the_compiled_program():
+    """The tProc program waits relax after the readout (2500 us by default, 250 us when asked); the pulses do not
+    move."""
+    from mmlab.core.compile import compile as tl_compile
+    from mmlab.core.compile import roles_of, schedule
+
+    def waits(prog):
+        return sorted(float(m.t) for m in prog.macro_list if "Delay" in type(m).__name__ and
+                      isinstance(m.t, (int, float)) and m.t > 100)
+    q = qubit(**{"readout.relax_delay": 2500.0})
+    a = tl_compile(Q.t1(q, Sweep(0, 10, 11)).timeline, SOCCFG, WIRING, reps=1)[0]
+    b = tl_compile(Q.t1(q, Sweep(0, 10, 11), relax=250.0).timeline, SOCCFG, WIRING, reps=1)[0]
+    assert waits(a) == [pytest.approx(2500.0, abs=0.01)] and waits(b) == [pytest.approx(250.0, abs=0.01)]
+    sa, sb = schedule(a, {"wait": 3}, roles_of(WIRING)), schedule(b, {"wait": 3}, roles_of(WIRING))
+    assert [(r["kind"], r.get("line"), r["t"]) for r in sa] == [(r["kind"], r.get("line"), r["t"]) for r in sb]
+
+
+# ---- signal(): the principal-axis projection, public for mmlab/calib ----------------------------------------------
+@pytest.mark.parametrize("theta", [0.0, 37.0, 90.0, 200.0])
+def test_signal_does_not_depend_on_the_readout_phase(theta):
+    import numpy as np
+
+    from mmlab.core.run import Data
+    x = np.linspace(0, 1, 41)
+    truth = 3.0 * np.cos(2 * np.pi * x)                       # what a fit must see, up to sign and offset
+    z = (truth + 1.5 + 0.2j) * np.exp(1j * np.deg2rad(theta))
+    y = Q.signal(Data(x={"x": x}, units={}, z={"m": z}, shots={}, reads=["m"], report={}))
+    c = np.corrcoef(y, truth)[0, 1]
+    assert abs(c) == pytest.approx(1.0, abs=1e-9)
+    assert np.ptp(y) == pytest.approx(np.ptp(truth), rel=1e-9)  # the full swing, not a projection of it
