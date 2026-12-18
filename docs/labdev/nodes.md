@@ -281,7 +281,7 @@ Groups: the four EA nodes of a mode (`floquet.M1-S<k>`, skippable); each phase-m
 
 Graph (G) on config branch `rebuild-graph-st-0.40mA` (`mmlab.calib:run phase=storage stors=<k>`), old phase (O) on `rebuild-graph-st-v1-0.40mA` (`mmlab.autocal:autocal ladder=storage storage_mode=<k>`, from a detached worktree at labdev 8e8448f, before the old autocal was deleted). Both branches started from the same values. The jobs alternated O / G, one at a time. G ran cef32ab (S4, S1), 8ed7241 (S5, S6, S7; same timelines), e91aeda (S6 again), 224342b (S7 again) and d6dd240 (Floquet). Notebook bf5, tag +rebuild (N20261218-a11a1d).
 
-Storage, as freq (MHz) / gain (DAC) / pi (us). "skipped" means the graph skipped the mode and put its values back.
+**06:43-06:56 the mm-infra v2 slot took the board (a daily reservation from the v1 side, seen in labdev's events); results after 06:43 are not comparable** (O acceptance chp6x, G Floquet c3wzn, the health check cfyb7 / c75gy / cv2f6). Storage, as freq (MHz) / gain (DAC) / pi (us). "skipped" means the graph skipped the mode and put its values back.
 
 | Mode | Old phase (O) | Graph (G) | G - O | Notes |
 |---|---|---|---|---|
