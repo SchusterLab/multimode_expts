@@ -333,7 +333,6 @@ def flat_top_cfg(cfg, tmp_path_factory):
     df.to_csv(d / name, index=False)
     c = with_expt(cfg)
     c.device.storage._ds_floquet = FloquetStorageSwapDataset(name, d)
-    c._multiphoton = cfg._multiphoton
     return c
 
 

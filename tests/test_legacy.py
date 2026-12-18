@@ -94,7 +94,7 @@ def test_round_trip_every_leaf_and_cell(name):
         assert cx.keys() == cy.keys(), ds
         assert not [k for k in cx if not _same(cx[k], cy[k])], ds
         assert list(x.device.storage[ds].df.iloc[:, 0]) == list(y.device.storage[ds].df.iloc[:, 0])   # row order
-    assert y.hw.soc == dict(wiring) and dict(y._multiphoton) == {}
+    assert y.hw.soc == dict(wiring) and "_multiphoton" not in y
     # a v1 integer gain comes back as that integer
     assert y.device.qubit.pulses.pi_ge.gain == x.device.qubit.pulses.pi_ge.gain
     assert isinstance(y.device.qubit.pulses.pi_ge.gain[0], int)
@@ -169,13 +169,13 @@ def test_known_values_of_a_branch():
 
 def test_multiphoton_yaml_is_dropped():
     """mm.multiphoton (configs/multiphoton_config.yml) is read by nothing on the labdev line: the native values do
-    not carry it and the v1 cfg gets an empty _multiphoton, which MMProgramV2.parse_config takes as it is."""
+    not carry it and the v1 cfg has none (MMProgramV2 no longer reads the YAML)."""
     mm, wiring = branch("flux-0.40mA")
     assert mm["multiphoton"]
     n = legacy.values_from_mm(mm)
     assert n == legacy.values_from_mm({k: v for k, v in mm.items() if k != "multiphoton"})
     cfg = legacy.to_v1(n, wiring)
-    assert cfg._multiphoton == {} and cfg.get("_multiphoton") is not None
+    assert "_multiphoton" not in cfg
 
 
 # ---- exact conversions ---------------------------------------------------------------------------------------------

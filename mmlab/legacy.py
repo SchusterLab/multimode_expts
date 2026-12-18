@@ -12,7 +12,7 @@ non-integer as the float with the same fraction (the original, unless two neighb
 `readout.trig_offset` (us) goes back to tProc v1 cycles the same way (x 430.08).
 
 What does not carry over: `mm.multiphoton.*` (configs/multiphoton_config.yml; MMProgramV2.multiphoton_cfg and
-LabdevStation.multimode_cfg are set from it and read by nothing), the datasets' `last_update` column (labdev's value
+LabdevStation.multimode_cfg were set from it and read by nothing; both are gone), the datasets' `last_update` column (labdev's value
 history replaces it; read by nothing), and the v1 `hw.soc` (the wiring is the setup's `mm_hw`). Empty dataset cells
 (NaN or '') are no key.
 
@@ -506,14 +506,13 @@ def _plain(x):
 
 def to_v1(values: dict, wiring: dict | None) -> AttrDict:
     """Native values {target: {key: value}} -> the v1 cfg AttrDict the ports take (mmlab.config's shape): the hardware
-    tree, `hw.soc` = the setup's wiring (mm_hw), the swap datasets in memory, `_multiphoton` empty (dead in v1)."""
+    tree, `hw.soc` = the setup's wiring (mm_hw), the swap datasets in memory."""
     tree = native_to_hardware(values)
     tree.setdefault("hw", {})["soc"] = copy.deepcopy(dict(wiring or {}))
     cfg = AttrDict(tree)
     ds_s, ds_f = datasets_from_text(storage_text(values), floquet_text(values))
     cfg.device.storage._ds_storage = ds_s
     cfg.device.storage._ds_floquet = ds_f
-    cfg._multiphoton = AttrDict({})
     cfg._v2_report = {"source": "setup description"}
     return cfg
 
