@@ -1,10 +1,10 @@
-"""Read displacement cavity Ramsey runs from labdev, for ``fitting.cavity_kerr.fit_kerr_ramsey``.
+"""Read displacement cavity Ramsey runs from labdev, for ``fitting.cavity_kerr.assess_kerr_ramsey``.
 
 A thin adapter: labdev is imported here, never in ``fitting/`` or ``theory/``. It only reads
 (``client.sql``, ``client.load``).
 
     traces, meta = traces_from_runs(["crb4d", "crac7", ...])
-    fit_kerr_ramsey(traces, rf=meta["rf_mhz"], gain_to_alpha=meta["gain_to_alpha"])
+    assess_kerr_ramsey(traces, rf=meta["rf_mhz"], gain_to_alpha=meta["gain_to_alpha"])
 
 Run as a script, it writes the test fixture ``tests/data/cavity_kerr/cavity_ramsey_runs.json``
 (the M1 Kerr sets at coupler 0.15, 0.45 and 0.40 mA, 2026-12-12/13). It needs the labdev client,

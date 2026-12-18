@@ -1,6 +1,6 @@
 """analyze() and display() of the Experiments that fit a cavity Kerr from displacement cavity Ramsey traces
 (experiments/cavity_kerr_analysis.py): each builds its traces from its own data layout and calls
-fitting.cavity_kerr.fit_kerr_ramsey. No hardware: the objects are made as from_h5file makes them (cfg and data only).
+fitting.cavity_kerr.assess_kerr_ramsey. No hardware: the objects are made as from_h5file makes them (cfg and data only).
 
 Real data: the main-drive traces of tests/data/cavity_kerr/cavity_ramsey_runs.json (the sign-check traces are at
 another drive frequency, which a gain sweep does not have). Synthetic data: theory/cavity_kerr via ramsey_trace_model.
@@ -24,7 +24,7 @@ from experiments.single_qubit.t2_cavity_displacement import CavityDisplacementGa
 from fitting.cavity_kerr import ramsey_trace_model  # noqa: E402
 
 FIXTURE = Path(__file__).parent / "data" / "cavity_kerr" / "cavity_ramsey_runs.json"
-# fit_kerr_ramsey with its defaults on the main-drive traces of each set (K kHz, K_err kHz)
+# assess_kerr_ramsey with its defaults on the main-drive traces of each set (K kHz, K_err kHz)
 PIN = {"0.15mA": (-50.70, 0.48), "0.40mA": (-3.69, 0.38)}
 G2A = 0.0013423
 GAINS = np.array([224, 373, 522, 671, 820, 969], float)

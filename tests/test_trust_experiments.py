@@ -179,9 +179,10 @@ def test_length_rabi_pi_length_from_the_estimator():
     cls, expt, clean, _ = length_rabi_case()
     x = bare(cls, dict(expt), clean)
     x.analyze()
-    res = x._length_rabi_analysis.results
-    assert res["pi_length"] == pytest.approx(0.5, abs=0.01) and res["pi2_length"] == pytest.approx(res["pi_length"] / 2)
+    res = x.trust_result                     # the named result (no LengthRabiFitting positional copy)
+    assert res["pi_length"] == pytest.approx(0.5, abs=0.01) and 0 < res["pi_length_err"] < 0.01
     assert x.data["lenrabi_pi_length"] == pytest.approx(res["pi_length"])
+    assert not hasattr(x, "_length_rabi_analysis") and "fit_avgi" not in x.data
 
 
 def test_length_rabi_depth_uses_the_readout_levels_of_the_config():

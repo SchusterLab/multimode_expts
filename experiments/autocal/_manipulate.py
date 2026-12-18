@@ -9,14 +9,13 @@ Not included: the chi / Kerr gain sweep (cells 111-115) needs hand-picked peak i
 """
 import numpy as np
 
-from scipy.optimize import least_squares
-
-from fitting.rabi import fit_length_rabi
-from fitting.spectroscopy import fit_lorentzian
 from experiments.autocal import _checks as chk
 from experiments.autocal._core import Outcome, Phase, Step, default_pre
 from experiments.autocal._qubit import SINGLESHOT, _ss_eval, ramsey_fit
 from experiments.autocal._util import item, plot_fit, prep_photon, pulses
+from fitting.models import vacuum_parity
+from fitting.parity import fit_parity_revival, fit_vacuum_width
+from fitting.spectroscopy import fit_lorentzian
 
 AVOID_YOKO = False
 MAN = 1
@@ -79,9 +78,11 @@ def parity_gain_pre(station, defaults, **kw):
 
 
 def _revival_eval(station, expt, kw):
+    """Parity revival time (``fitting.parity.fit_parity_revival``: the first extremum opposite to the start of the
+    pi/2 - wait - pi/2 fringe with one photon in M1), from the notebook's start values."""
     d = expt.data
-    r = fit_length_rabi(d['xpts'], d['avgi'], start=dict(amp=100, freq=0.1, phase_deg=0))   # the notebook's start
-    t = float(r['pi_length'])
+    r = fit_parity_revival(d['xpts'], d['avgi'], start=dict(amp=100, freq=0.1, phase_deg=0))
+    t = float(r['revival_time'])
     key = 'revival_time_fast' if expt.cfg.expt.parity_fast else 'revival_time'
     ok, info = chk.both(chk.rabi(r), chk.jump(t, man(station)[key][MAN - 1], max_rel=0.3))
     return Outcome(ok=ok, info=info, changes=[item(man(station)[key], MAN - 1, t, f'manipulate {key}')],
@@ -116,37 +117,19 @@ def disp_gain(station, alpha):
     return int(round(alpha / float(man(station).gain_to_alpha[MAN - 1])))
 
 
-def vacuum_width_fit(x, y, g0, free_offset=False):
-    """Least-squares vacuum parity model y = o + c exp(-2 (g2a x)^2), centre at x = 0 (vacuum), offset fixed 0 unless
-    free_offset. Returns (g2a, s_g2a, c, s_c, o, rms). 10-20: the library L1 fit agrees with it (2.6408 / 2.6411e-4);
-    a free centre is degenerate with the width on a one-sided scan (+/-4-5 %); fixing the offset (|o| <= 0.004 measured)
-    gives ~0.6 % at 41 x 2000 shots instead of ~1.0 % (Fisher estimate) at a bias of ~0.37 % per 0.003 of offset."""
-    x, y = np.asarray(x, float), np.asarray(y, float)
-    if free_offset:
-        f = lambda p: p[0] + p[1] * np.exp(-2 * (p[2] * x) ** 2) - y; p0, sc_ = [0.0, y[0], g0], [0.01, 0.1, 1e-5]
-    else:
-        f = lambda p: p[0] * np.exp(-2 * (p[1] * x) ** 2) - y; p0, sc_ = [y[0], g0], [0.1, 1e-5]
-    r = least_squares(f, p0, x_scale=sc_)
-    s2 = float(np.sum(r.fun ** 2) / max(1, len(y) - len(p0))); sp = np.sqrt(np.diag(np.linalg.pinv(r.jac.T @ r.jac) * s2))
-    o = float(r.x[0]) if free_offset else 0.0
-    return float(r.x[-1]), float(sp[-1]), float(r.x[-2]), float(sp[-2]), o, float(np.sqrt(s2))
-
-
-def _parity_gain_eval(station, expt, kw, max_err=0.015, c_range=(0.85, 1.05), max_offset=0.05):   # free offset poorly set on 0..4480 (10-20: +0.027 at 500 reps)
+def _parity_gain_eval(station, expt, kw, max_err=0.015, c_range=(0.85, 1.05), max_offset=0.05):
+    """gain_to_alpha and alpha_scale from the vacuum parity (``fitting.parity.fit_vacuum_width``: offset fixed at 0,
+    centre at 0; 10-20, the library L1 fit agrees with it, 2.6408 / 2.6411e-4). The parity comes from the
+    Experiment's analyze (the 'minus' gains, the first half). Applied only within 15 % of the old values."""
     expt.analyze(scale=True, plot=False); d = expt.data; m = man(station)
     y = np.asarray(d['parity'], float); x = np.asarray(d['xpts'], float)[:len(y)]          # first half: the 'minus' gains
     g_lib, sc_lib = float(d['gain_to_alpha']), float(d['scale'])
-    g, sg, c, sc, _, rms = vacuum_width_fit(x, y, g_lib)
-    g_f, _, _, _, o_f, _ = vacuum_width_fit(x, y, g, free_offset=True)
-    ok, info = chk.both(chk.jump(g, m.gain_to_alpha[MAN - 1], max_rel=0.15), chk.jump(c, m.alpha_scale[MAN - 1], max_rel=0.15))
-    info.update(gain_to_alpha=g, rel_err=sg / g, alpha_scale=c, rms=rms, offset_free_fit=o_f, g2a_offset_free=g_f,
-                library_gain_to_alpha=g_lib, library_scale=sc_lib)
-    if ok and not (sg / g < max_err and c_range[0] < c < c_range[1] and abs(o_f) < max_offset):
-        ok = False
-        info['reason'] = (f'g2a fit error {100 * sg / g:.2f} % >= {100 * max_err} %' if not sg / g < max_err else
-                          f'contrast {c:.3f} outside {c_range}' if not c_range[0] < c < c_range[1] else
-                          f'offset of the free fit {o_f:+.3f} (|o| >= {max_offset})')
-    return Outcome(ok=ok, info=info, plot=plot_fit(x, y, lambda xx: c * np.exp(-2 * (g * xx) ** 2), xlabel='displacement gain',
+    r = fit_vacuum_width(x, y, g2a_start=g_lib)
+    g, c = float(r['gain_to_alpha']), float(r['contrast'])
+    ok, info = chk.both(chk.jump(g, m.gain_to_alpha[MAN - 1], max_rel=0.15), chk.jump(c, m.alpha_scale[MAN - 1], max_rel=0.15),
+                        chk.vacuum_width(r, max_rel_err=max_err, contrast_range=c_range, max_offset=max_offset))
+    info.update(library_gain_to_alpha=g_lib, library_scale=sc_lib)
+    return Outcome(ok=ok, info=info, plot=plot_fit(x, y, lambda xx: vacuum_parity(xx, 0.0, c, g), xlabel='displacement gain',
                                                    ylabel='vacuum parity'),
                    changes=[item(m.gain_to_alpha, MAN - 1, g, 'manipulate gain_to_alpha'),
                             item(m.alpha_scale, MAN - 1, c, 'manipulate alpha_scale')])

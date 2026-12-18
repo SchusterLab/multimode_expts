@@ -106,9 +106,9 @@ def wrap180(ph) -> float:
 
 def positional(result: dict, names=("amp", "freq", "phase_deg", "decay", "offset", "x0")):
     """(p, cov) in the old positional layout of a decaying-sine result: p = [amp, freq, phase_deg, decay, offset, x0]
-    and a diagonal covariance from the errors (NaN when the fit failed). Only for the readers that still index
-    ``data['fit_avgi']`` (the M1, storage and qsim Experiments that use ``RamseyFitting`` / ``AmplitudeRabiFitting``
-    / ``LengthRabiFitting``); it goes when they move to the named results."""
+    and a diagonal covariance from the errors (NaN when the fit failed). Only for the notebooks that still index
+    ``data['fit_avgi']`` after ``RamseyFitting`` / ``AmplitudeRabiFitting`` (docs/labdev/fitting-contract.md, "Left
+    for storage and later"); it goes when they move to the named results."""
     p = np.array([float(result.get(n, np.nan)) for n in names])
     e = np.array([float(result.get(f"{n}_err", np.nan)) for n in names])
     return p, np.diag(e ** 2)

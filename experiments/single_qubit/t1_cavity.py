@@ -7,8 +7,10 @@ from qick.helpers import gauss
 from slab import Experiment, AttrDict
 from tqdm import tqdm_notebook as tqdm
 
-import fitting.fitting as fitter
 from experiments.MM_base import warn_step_subcycle
+from experiments.trust import TrustRule
+from fitting.contract import curve, result_scalars
+from fitting.decay import assess_t1
 
 class T1CavityProgram(RAveragerProgram):
     def __init__(self, soccfg, cfg):
@@ -214,7 +216,7 @@ class T1CavityProgram(RAveragerProgram):
         self.mathi(self.q_rp, self.r_wait, self.r_wait, '+', self.us2cycles(self.cfg.expt.step)) # update wait time
 
 
-class T1CavityExperiment(Experiment):
+class T1CavityExperiment(TrustRule, Experiment):
     """
     T1 Experiment
     Experimental Config:
@@ -265,69 +267,47 @@ class T1CavityExperiment(Experiment):
         self.data=data
         return data
 
-    def analyze(self, data=None, **kwargs):
+    def analyze(self, data=None, fit=True, **kwargs):
+        """The M1 T1 (jonginn's preparation): fitting.decay.assess_t1 per channel (the one T1 model, last point left
+        out; ``self.estimates``); the I channel is the trust rule and gives data['T1'], data['T1_err'] and the
+        linewidth kappa = 1 / (2 pi T1) (MHz) with its error."""
         if data is None:
-            data=self.data
-
-        # fitparams=[y-offset, amp, x-offset, decay rate]
-        # Remove the last point from fit in case weird edge measurements
-        data['fit_amps'], data['fit_err_amps'] = fitter.fitexp(data['xpts'][:-1], data['amps'][:-1], fitparams=None)
-        data['fit_avgi'], data['fit_err_avgi'] = fitter.fitexp(data['xpts'][:-1], data['avgi'][:-1], fitparams=None)
-        data['fit_avgq'], data['fit_err_avgq'] = fitter.fitexp(data['xpts'][:-1], data['avgq'][:-1], fitparams=None)
-
-        T1 = data['fit_avgi'][3]  # decay rate
-        T1_err = np.sqrt(data['fit_err_avgi'][3][3])
-        kappa = 1/T1/2/ np.pi  # kappa = 1/T1/2/pi in unit of freq
-        kappa_err = T1_err/T1**2 # kappa_err = T1_err/T1**2 * kappa
-
-        data['T1'] = T1
-        data['T1_err'] = T1_err
-        data['kappa_in_freq'] = kappa
-        data['kappa_err_in_freq'] = kappa_err
-
-
+            data = self.data
+        if not fit:
+            self.trust_result = None
+            return data
+        self.estimates = {ch: assess_t1(data['xpts'], data[ch], drop_last=True) for ch in ('avgi', 'avgq')}
+        r = self.trust_result = self.estimates['avgi']
+        T1, T1_err = float(r['T1']), float(r['T1_err'])
+        data['T1'], data['T1_err'] = T1, T1_err
+        data['kappa_in_freq'] = 1 / T1 / 2 / np.pi
+        data['kappa_err_in_freq'] = T1_err / T1 ** 2 / 2 / np.pi
+        data.update(result_scalars(r, 't1_'))
         return data
 
     def display(self, data=None, fit=True, **kwargs):
         if data is None:
-            data=self.data 
-
-        T1 = data['T1']
-        T1_err = data['T1_err']
-        kappa = data['kappa_in_freq']
-        kappa_err = data['kappa_err_in_freq']
-
-        text = f"$T_1$ = {T1:.3f} $\\pm$ {T1_err:.3f} us\n"
-        text += f"$\\kappa$ = {kappa*1e3:.3f} $\\pm$ {kappa_err*1e3:.3f}KHz *2$\\pi$\n"
-
-
-        plt.figure(figsize=(10,10))
-        plt.subplot(211, title="$T_1$", ylabel="I [ADC units]")
-        plt.plot(data["xpts"][:-1], data["avgi"][:-1],'o-')
+            data = self.data
+        if fit and getattr(self, 'estimates', None) is None:
+            self.analyze(data)
+        t = np.asarray(data['xpts'], float)[:-1]
+        fig, axs = plt.subplots(2, 1, figsize=(10, 10), sharex=True)
+        axs[0].set_title('$T_1$')
+        for ax, ch in zip(axs, ('avgi', 'avgq')):
+            ax.plot(t, np.asarray(data[ch])[:-1], 'o-', ms=3)
+            ax.set_ylabel(f"{'I' if ch == 'avgi' else 'Q'} [ADC units]")
+            if fit:
+                r = self.estimates[ch]
+                ax.plot(t, curve(r, t), label=rf"$T_1$ fit [us]: {r['T1']:.3} $\pm$ {r['T1_err']:.3} ({r['reason'] or 'ok'})")
+                ax.legend()
         if fit:
-            p = data['fit_avgi']
-            pCov = data['fit_err_avgi']
-            captionStr = rf'$T_1$ fit [us]: {p[3]:.3} $\pm$ {np.sqrt(pCov[3][3]):.3}'
-
-            plt.plot(data["xpts"][:-1], fitter.expfunc(data["xpts"][:-1], *data["fit_avgi"]), label=captionStr)
-            plt.legend()
-            print(f'Fit T1 avgi [us]: {data["fit_avgi"][3]}')
-        plt.subplot(212, xlabel="Wait Time [us]", ylabel="Q [ADC units]")
-        plt.plot(data["xpts"][:-1], data["avgq"][:-1],'o-')
-
-        # add the text box with T1 and kappa values
-        plt.gcf().text(0.15, 0.8, text, fontsize=12, bbox=dict(facecolor='white', alpha=0.5))
-
-        if fit:
-            p = data['fit_avgq']
-            pCov = data['fit_err_avgq']
-            captionStr = rf'$T_1$ fit [us]: {p[3]:.3} $\pm$ {np.sqrt(pCov[3][3]):.3}'
-            plt.plot(data["xpts"][:-1], fitter.expfunc(data["xpts"][:-1], *data["fit_avgq"]), label=captionStr)
-            plt.legend()
-            print(f'Fit T1 avgq [us]: {data["fit_avgq"][3]}')
-
+            text = (rf"$T_1$ = {data['T1']:.3f} $\pm$ {data['T1_err']:.3f} us" + "\n" +
+                    rf"$\kappa$ = {data['kappa_in_freq'] * 1e3:.3f} $\pm$ {data['kappa_err_in_freq'] * 1e3:.3f} kHz")
+            fig.text(0.15, 0.8, text, fontsize=12, bbox=dict(facecolor='white', alpha=0.5))
+        axs[1].set_xlabel('Wait Time [us]')
         plt.show()
-        
+        return fig
+
     def save_data(self, data=None):
         print(f'Saving {self.fname}')
         super().save_data(data=data)

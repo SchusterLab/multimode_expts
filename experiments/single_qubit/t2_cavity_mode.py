@@ -38,8 +38,8 @@ from slab import AttrDict, Experiment
 from experiments.MM_base import MM_base, MMAveragerProgram, MMRAveragerProgram, warn_step_subcycle
 from experiments.trust import TrustRule
 from fitting.fit_display_classes import RamseyFitting
-from fitting.contract import result_scalars
-from fitting.ramsey import fit_fringe, fit_phase_fringe, fringe
+from fitting.contract import curve, result_scalars
+from fitting.ramsey import assess_phase_fringe
 from fitting.decaysin_analysis import h5_safe_data
 
 
@@ -403,8 +403,9 @@ class CavityModeRamseyExperiment(TrustRule, Experiment):
         sweep: 'wait' (default) or 'phase'. 'phase': the wait stays at
             start, the phase of the second half steps by phase_step [deg]
             (default 360 / expts) from phase_offset; xpts is that phase.
-            analyze() then fits B + A cos(phase - phase0): A (fringe_amp) is
-            proportional to the coherence, phase0 (fringe_phase_deg) is the
+            analyze() then fits B + A cos(phase - phase0)
+            (fitting.ramsey.fit_phase_fringe): A (fringe_amp) is
+            proportional to the coherence, phase0 (fringe_phase0_deg) is the
             phase the sequence adds. Not with phase_cycle.
         mid_pulse: optional pulse sequence played after the wait, before the
             second half-pulse (e.g. swap round trips); it must not use the
@@ -503,14 +504,14 @@ class CavityModeRamseyExperiment(TrustRule, Experiment):
             self.trust_result = None
             return data
         if self.cfg.expt.get('sweep', 'wait') == 'phase':
-            data.update(fit_fringe(data['xpts'], data['avgi']))
-            # trust (labdev ok): the rule of fitting.ramsey.fit_phase_fringe on the I channel
-            self.trust_result = fit_phase_fringe(data['xpts'], data['avgi'])
-            data.update(result_scalars(self.trust_result, 'ramsey_'))
+            # fit and trust (labdev ok): fitting.ramsey.assess_phase_fringe on the I channel
+            self.trust_result = assess_phase_fringe(data['xpts'], data['avgi'])
+            data.update(result_scalars(self.trust_result, 'fringe_'))
             return data
         analysis = RamseyFitting(data, config=self._fitting_cfg())
         analysis.analyze(start=fitparams)
         # trust (labdev ok): the rule of fitting.ramsey.fit_ramsey on the I channel
+        self.estimates = analysis.estimates
         self.trust_result = analysis.estimates['avgi']
         analysis.data.update(result_scalars(self.trust_result, 'ramsey_'))
         return analysis.data
@@ -522,11 +523,13 @@ class CavityModeRamseyExperiment(TrustRule, Experiment):
             phase, y = np.asarray(data['xpts'], float), np.asarray(data['avgi'], float)
             fig, ax = plt.subplots(figsize=(8, 4))
             ax.plot(phase, y, 'o', ms=4, label='data')
-            if fit and 'fringe_amp' in data:
+            r = getattr(self, 'trust_result', None) if fit else None
+            if r is None and fit:
+                r = assess_phase_fringe(phase, y)
+            if r is not None:
                 pp = np.linspace(phase[0], phase[-1], 400)
-                ax.plot(pp, fringe(pp, *data['fit_avgi']), '-',
-                        label=f"A = {data['fringe_amp']:.2f} +/- {data['fringe_amp_err']:.2f}, "
-                              f"phase0 = {data['fringe_phase_deg']:.0f} deg")
+                ax.plot(pp, curve(r, pp), '-', label=f"A = {r['amp']:.2f} +/- {r['amp_err']:.2f}, "
+                                                     f"phase0 = {r['phase0_deg']:.0f} deg ({r['reason'] or 'ok'})")
             ax.set_xlabel('phase of the second half (deg)')
             ax.set_ylabel('I (ADC)')
             ax.set_title(f"{self.cfg.expt.mode} phase sweep (wait {self.cfg.expt.start} us)")
@@ -535,7 +538,7 @@ class CavityModeRamseyExperiment(TrustRule, Experiment):
             plt.show()
             return fig, ax
         analysis = RamseyFitting(data, config=self._fitting_cfg())
-        analysis.display()
+        analysis.display(fit=fit, estimates=getattr(self, 'estimates', None))
 
     def save_data(self, data=None):
         if data is None:

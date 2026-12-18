@@ -36,16 +36,25 @@ from copy import deepcopy
 
 import numpy as np
 
-from scipy.optimize import curve_fit
-
-from fitting.fit_display_classes import ChevronFitting
-from fitting.rabi import AUTOCAL as RABI_AUTOCAL, fit_length_rabi
-from fitting.spectroscopy import fit_lorentzian
 from experiments.autocal import _checks as chk
 from experiments.autocal._core import Outcome, Phase, Step, default_pre
 from experiments.autocal._qubit import rabi_fit, ramsey_fit
-from experiments.autocal._util import (ds_item, ea_fit, ea_rows_panel, item, plot_fit, plot_image, prep_photon,
-                                       pulses)
+from experiments.autocal._util import (
+    ds_item,
+    ea_fit,
+    ea_rows_panel,
+    item,
+    plot_fit,
+    plot_image,
+    prep_photon,
+    pulses,
+)
+from fitting.chevron import fit_chevron
+from fitting.error_amplification import fit_n1_map
+from fitting.models import rabi_rate
+from fitting.rabi import AUTOCAL as RABI_AUTOCAL
+from fitting.rabi import fit_length_rabi
+from fitting.spectroscopy import fit_lorentzian
 
 AVOID_YOKO = False
 MAN = 1
@@ -215,21 +224,34 @@ def _qspec_eval(sb):
 
 
 def _chevron_eval(sb):
+    """Chevron of the sideband (``fitting.chevron.fit_chevron``): the resonance f0 from the rates of all rows (the
+    generalised Rabi form), not the row of largest contrast (the old ``ChevronFitting`` rule, quantised to the 0.5 MHz
+    grid: on the bf5 runs of 12-11 to 12-13 0.09-0.51 MHz from the N = 1 map of the same run, f0 0.04-0.07 MHz)."""
     n = int(sb[1])
 
     def _eval(station, expt, kw):
         d = expt.data; f = np.asarray(d['freq_sweep'], float)
-        an = ChevronFitting(frequencies=f, time=d['xpts'][0], response_matrix=d['avgi'], config=station.hardware_cfg, station=station)
-        an.analyze(); best = an.results.get('best_frequency_contrast')
-        ok = best is not None and np.isfinite(best) and f.min() < best < f.max()
-        info = dict(best=best, lo=float(f.min()), hi=float(f.max()))
-        if not ok:
-            info['reason'] = 'no chevron centre inside the sweep (at an end or no fit)'
-        ch = [item(mp(station)['fn-gn+1']['frequency'], n, best if best is not None else np.nan, f'pi {sb} frequency')]
+        t = np.asarray(d['xpts'], float); t = t[0] if t.ndim > 1 else t
+        r = fit_chevron(f, t, d['avgi'])
+        ok, info = chk.chevron(r)
+        best = float(r['f0'])
+        ch = [item(mp(station)['fn-gn+1']['frequency'], n, best, f'pi {sb} frequency')]
         if n == 0:
-            ch.append(ds_item(station, f'M{MAN}', 'freq', best if best is not None else np.nan))
+            ch.append(ds_item(station, f'M{MAN}', 'freq', best))
+
+        def rates(ax):
+            rows = r.get('_rows')
+            if rows is not None:
+                ax.plot(rows['freq'], rows['rate'], 'o', mfc='none', label='row rate')
+                ax.plot(rows['freq'][rows['used']], rows['rate'][rows['used']], 'o', label='used')
+            if np.isfinite(best):
+                ff = np.linspace(f.min(), f.max(), 300)
+                ax.plot(ff, rabi_rate(ff, best, r['rabi']), '-', label='sqrt(rabi^2 + (f - f0)^2)')
+                ax.axvline(best, color='#1baf7a', ls='--', label=f'f0 {best:.4f}')
+            ax.set_xlabel(f'{sb} frequency (MHz)'); ax.set_ylabel('oscillation rate (MHz)'); ax.legend(fontsize=8)
         return Outcome(ok=bool(ok), info=info, changes=ch,
-                       plot=plot_image(d['xpts'][0], f, d['avgi'], xlabel='length (us)', ylabel='frequency (MHz)'))
+                       plot=[plot_image(t, f, d['avgi'], xlabel='length (us)', ylabel='frequency (MHz)',
+                                        hline=best if np.isfinite(best) else None), rates])
     return _eval
 
 
@@ -265,33 +287,20 @@ def _n1_kw(sb):
 
 
 def _n1_eval(sb, min_rows=3, max_spread=0.05, max_jump=0.3):
-    """Single-pulse (N = 1) optimum of a sideband: per length row a Gaussian of the success, centre inside and contrast >
-    0.15 (losssplit run_n1); the median of the rows. 10-02: the sideband remembers the recent drive, so the 20-pulse
-    error amplification is biased (+36..+43 kHz then; 10-19: N = 1 maps 80 / 50 kHz below the autocal values); the ladder
-    prepares states with single pulses, so this is the value it needs."""
+    """Single-pulse (N = 1) optimum of a sideband (``fitting.error_amplification.fit_n1_map``): per length row a
+    Gaussian of the success, centre inside and height > 0.15 (losssplit run_n1); the median of the rows. 10-02: the
+    sideband remembers the recent drive, so the 20-pulse error amplification is biased (+36..+43 kHz then; 10-19:
+    N = 1 maps 80 / 50 kHz below the autocal values); the ladder prepares states with single pulses, so this is the
+    value it needs."""
     n = int(sb[1])
-    g = lambda xx, a, x0, s, b: b + a * np.exp(-((xx - x0) / s) ** 2 / 2)
 
     def _eval(station, expt, kw):
         expt.analyze(); d = expt.data
         x, S, y = np.asarray(d['x_pts'], float), np.asarray(d['success'], float)[0], np.asarray(d['y_pts'], float)
-        cs = []
-        for row in S:
-            try:
-                p, _ = curve_fit(g, x, row, p0=[row.max() - row.min(), x[np.argmax(row)], 0.4, row.min()])
-                if x[0] < p[1] < x[-1] and p[0] > 0.15:
-                    cs.append(float(p[1]))
-            except Exception:
-                pass
+        r = fit_n1_map(x, S)
         old = float(mp(station)['fn-gn+1']['frequency'][n])
-        c = float(np.median(cs)) if cs else float('nan')
-        spread = float(1.4826 * np.median(np.abs(np.asarray(cs) - c))) if len(cs) > 1 else float('nan')
-        info = dict(centres=cs, median=c, spread=spread, old=old, change=c - old)
-        ok = len(cs) >= min_rows and spread < max_spread and abs(c - old) < max_jump
-        if not ok:
-            info['reason'] = (f'only {len(cs)} of {len(S)} length rows fit' if len(cs) < min_rows else
-                              f'rows disagree (spread {1e3 * spread:.0f} kHz)' if not spread < max_spread else
-                              f'N = 1 optimum {1e3 * (c - old):+.0f} kHz from the error amplification')
+        ok, info = chk.n1_map(r, old, max_jump=max_jump, min_rows=min_rows, max_spread=max_spread)
+        c = float(r['center'])
         ch = [item(mp(station)['fn-gn+1']['frequency'], n, c, f'pi {sb} frequency (N = 1)')]
         if n == 0:
             ch.append(ds_item(station, f'M{MAN}', 'freq', c))

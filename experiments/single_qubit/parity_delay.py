@@ -7,9 +7,11 @@ from qick.helpers import gauss
 from slab import Experiment, AttrDict
 from tqdm import tqdm_notebook as tqdm
 
-import fitting.fitting as fitter
 from fitting.fit_display_classes import GeneralFitting
 from experiments.MM_base import *
+from experiments.trust import TrustRule
+from fitting.contract import curve, result_scalars
+from fitting.parity import assess_parity_revival
 class ParityDelayProgram(MMAveragerProgram):
     _pre_selection_filtering = True
 
@@ -89,7 +91,7 @@ class ParityDelayProgram(MMAveragerProgram):
         self.measure_wrapper()
 
 
-class ParityDelayExperiment(Experiment):
+class ParityDelayExperiment(TrustRule, Experiment):
     """
     ParityDelay Experiment
     Experimental Config:
@@ -161,43 +163,46 @@ class ParityDelayExperiment(Experiment):
         self.data=data
         return data
 
-    def analyze(self, data=None, **kwargs):
+    def analyze(self, data=None, fit=True, fitparams=None, **kwargs):
+        """fitting.parity.assess_parity_revival on the I channel (last point left out): the revival time (the first
+        extremum opposite to the start; param_to_calib 'length', one photon in M1) and the oscillation frequency freq
+        (|chi|, or the AC Stark shift for param_to_calib 'ac_stark_shift'), with the trust rule. fitparams: start
+        values {amp, freq, phase_deg, decay, offset} (autocal and the notebook use amp 100, freq 0.1, phase 0).
+        -> data with ``revival_*``; the result is ``self.trust_result``."""
         if data is None:
-            data=self.data
-            
-        # fitparams=[y-offset, amp, x-offset, decay rate]
-        # Remove the last point from fit in case weird edge measurements
-        data['fit_amps'], data['fit_err_amps'] = fitter.fitexp(data['xpts'][:-1], data['amps'][:-1], fitparams=None)
-        data['fit_avgi'], data['fit_err_avgi'] = fitter.fitexp(data['xpts'][:-1], data['avgi'][:-1], fitparams=None)
-        data['fit_avgq'], data['fit_err_avgq'] = fitter.fitexp(data['xpts'][:-1], data['avgq'][:-1], fitparams=None)
+            data = self.data
+        if not fit:
+            self.trust_result = None
+            return data
+        self.trust_result = assess_parity_revival(data['xpts'], data['avgi'], start=fitparams)
+        data.update(result_scalars(self.trust_result, 'revival_'))
         return data
 
     def display(self, data=None, fit=True, **kwargs):
         if data is None:
-            data=self.data 
-
-        plt.figure(figsize=(10,10))
-        plt.subplot(211, title="Parity Delay", ylabel="I [ADC units]")
-        plt.plot(data["xpts"][:-1], data["avgi"][:-1],'o-')
-        if fit:
-            p = data['fit_avgi']
-            pCov = data['fit_err_avgi']
-            captionStr = f'$T_1$ fit [us]: {p[3]:.3} $\\pm$ {np.sqrt(pCov[3][3]):.3}'
-            plt.plot(data["xpts"][:-1], fitter.expfunc(data["xpts"][:-1], *data["fit_avgi"]), label=captionStr)
-            plt.legend()
-            print(f'Fit T1 avgi [us]: {data["fit_avgi"][3]}')
-        plt.subplot(212, xlabel="Wait Time [us]", ylabel="Q [ADC units]")
-        plt.plot(data["xpts"][:-1], data["avgq"][:-1],'o-')
-        if fit:
-            p = data['fit_avgq']
-            pCov = data['fit_err_avgq']
-            captionStr = f'$T_1$ fit [us]: {p[3]:.3} $\\pm$ {np.sqrt(pCov[3][3]):.3}'
-            plt.plot(data["xpts"][:-1], fitter.expfunc(data["xpts"][:-1], *data["fit_avgq"]), label=captionStr)
-            plt.legend()
-            print(f'Fit T1 avgq [us]: {data["fit_avgq"][3]}')
-
+            data = self.data
+        r = getattr(self, 'trust_result', None)
+        if fit and r is None:
+            self.analyze(data)
+            r = self.trust_result
+        t = np.asarray(data['xpts'], float)
+        fig, axs = plt.subplots(2, 1, figsize=(10, 8), sharex=True)
+        axs[0].set_title('Parity delay')
+        for ax, ch in zip(axs, ('avgi', 'avgq')):
+            ax.plot(t[:-1], np.asarray(data[ch])[:-1], 'o-', ms=3)
+            ax.set_ylabel(f"{'I' if ch == 'avgi' else 'Q'} [ADC units]")
+        if fit and r is not None:
+            tt = np.linspace(t[0], t[-2], 1000)
+            axs[0].plot(tt, curve(r, tt), label=f"revival {r['revival_time']:.4g} +/- {r['revival_time_err']:.2g} us, "
+                                                f"freq {r['freq']:.4g} MHz ({r['reason'] or 'ok'})")
+            if np.isfinite(r['revival_time']):
+                axs[0].axvline(r['revival_time'], color='0.2', ls='--')
+            axs[0].legend(fontsize=8)
+        axs[1].set_xlabel('Wait Time [us]')
+        fig.tight_layout()
         plt.show()
-        
+        return fig
+
     def save_data(self, data=None):
         print(f'Saving {self.fname}')
         super().save_data(data=data)

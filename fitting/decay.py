@@ -16,6 +16,8 @@ tenth of the trace, T1 a third of the scan (for 'parity', fock 2, from the posit
   T1_err / T1 <= ``max_rel_err`` (0.25; autocal passes None: no error limit; 0.5 let a trace that had hardly
   started to decay pass: true T1 10 x the scan, fitted 300 +- 135 us).
 
+``fit_t1_ef(t, y, T1_ge)``: the ef T1 with the decay of the e population it feeds (two exponentials, T1_ge fixed).
+
 Never raises (ok False and a reason instead); no labdev import.
 """
 from __future__ import annotations
@@ -23,7 +25,15 @@ from __future__ import annotations
 import numpy as np
 
 from fitting import quality as Q
-from fitting.contract import Estimate, checks, failed, finite_xy, fit_model, from_fit, judge
+from fitting.contract import (
+    Estimate,
+    checks,
+    failed,
+    finite_xy,
+    fit_model,
+    from_fit,
+    judge,
+)
 
 RULE = "T1"
 MODELS = {"exp": "exp_decay", "parity": "parity_decay"}
@@ -69,6 +79,53 @@ def fit_t1(t, y, *, model="exp", fock=1, drop_last=False) -> T1Fit:
         return failed(T1Fit, RULE, why, fock=int(fock), span=span, step=step)
     out = from_fit(T1Fit, RULE, fit, x, yy, amp=fit.values["amp"], fock=int(fock), span=span, step=step)
     out.pop("fock_err", None)
+    if not np.isfinite(out["T1_err"]):
+        out.update(ok=False, reason="fit did not converge (no error on T1)")
+    return out
+
+
+class T1efFit(T1Fit, total=False):
+    amp_ge: float
+    amp_ge_err: float
+    T1_ge: float
+
+
+def fit_t1_ef(t, y, T1_ge, *, drop_last=False) -> T1efFit:
+    """The ef T1 from pi_ge pi_ef, wait t, pi_ge: two exponentials, y = offset + amp exp(-t / T1) + amp_ge
+    exp(-t / T1_ge) (``fitting.models.exp_decay2``), T1_ge fixed (the qubit T1, ``q:qubit.T1``). The f population
+    decays into e, which has its own readout level and decays to g with T1_ge, so one exponential mixes the two times
+    with weights that depend on the readout axis (12-17, bf5 0.40 mA: 55-252 us on the same runs). Start: T1 from a
+    log grid over [span / 100, 10 span] with the three amplitudes solved linearly at each point; T1 bounded to
+    [span / 1000, 100 span]. y: the signal along one readout axis (the node takes the principal axis of the IQ
+    trace, ``mmlab.qubit.signal``). ok: the fit converged with a finite error of T1. ``check_t1`` checks it."""
+    rule = "T1 ef (two exponentials)"
+    try:
+        tge = float(T1_ge)
+    except (TypeError, ValueError):
+        return failed(T1efFit, rule, f"T1_ge = {T1_ge!r} is not a number")
+    if not (np.isfinite(tge) and tge > 0):
+        return failed(T1efFit, rule, f"T1_ge = {tge}: need a finite, positive qubit T1")
+    x, yy, why = finite_xy(t, y, min_points=8)
+    if why:
+        return failed(T1efFit, rule, why, T1_ge=tge)
+    if drop_last:
+        x, yy = x[:-1], yy[:-1]
+    span = max(float(x.max() - x.min()), 1e-9)
+    step = float(np.median(np.abs(np.diff(x))))
+    best = None
+    for T in np.geomspace(span / 100, 10 * span, 60):
+        A = np.column_stack([np.ones_like(x), np.exp(-x / T), np.exp(-x / tge)])
+        coef, *_ = np.linalg.lstsq(A, yy, rcond=None)
+        ssr = float(np.sum((A @ coef - yy) ** 2))
+        if best is None or ssr < best[0]:
+            best = (ssr, T, coef)
+    _, T0, (o0, a0, g0) = best
+    fit, why = fit_model("exp_decay2", x, yy, [dict(offset=o0, amp=a0, T1=T0, amp_ge=g0)], fixed=dict(T1_ge=tge),
+                         bounds=dict(T1=(span / 1e3, span * 1e2)))
+    if fit is None:
+        return failed(T1efFit, rule, why, T1_ge=tge, span=span, step=step)
+    out = from_fit(T1efFit, rule, fit, x, yy, amp=fit.values["amp"], span=span, step=step)
+    out.pop("T1_ge_err", None)
     if not np.isfinite(out["T1_err"]):
         out.update(ok=False, reason="fit did not converge (no error on T1)")
     return out

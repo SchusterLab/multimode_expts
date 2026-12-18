@@ -9,8 +9,10 @@ from tqdm import tqdm_notebook as tqdm
 
 from copy import deepcopy # single shot dictionary cfg copy
 
-import fitting.fitting as fitter
 from experiments.MM_base import MMAveragerProgram
+from experiments.trust import TrustRule
+from fitting.contract import curve, result_scalars
+from fitting.spectroscopy import assess_lorentzian
 '''
 Sweeps frequency of prepulse 
 '''
@@ -94,7 +96,7 @@ class ParityFreqProgram(MMAveragerProgram):
         # return shots_i0[:5000], shots_q0[:5000]
 
 
-class ParityFreqExperiment(Experiment):
+class ParityFreqExperiment(TrustRule, Experiment):
     """
     ParityGain Experiment
     Experimental Config:
@@ -241,44 +243,41 @@ class ParityFreqExperiment(Experiment):
         return data
 
 
-    def analyze(self, data=None, **kwargs):
+    def analyze(self, data=None, fit=True, **kwargs):
+        """The M1 line of the parity spectroscopy: fitting.spectroscopy.assess_lorentzian on the I channel (all
+        points, as autocal's manipulate.parity_freq; f0 = the M1 frequency) with the trust rule of the pulse-probe
+        spectroscopies. -> data with ``spec_*``; the result is ``self.trust_result``."""
         if data is None:
-            data=self.data
-
-        # fitparams=[y-offset, amp, x-offset, decay rate]
-        # Remove the last point from fit in case weird edge measurements
-        data['fit_amps'], data['fit_err_amps'] = fitter.fitexp(data['xpts'][:-1], data['amps'][:-1], fitparams=None)
-        data['fit_avgi'], data['fit_err_avgi'] = fitter.fitexp(data['xpts'][:-1], data['avgi'][:-1], fitparams=None)
-        data['fit_avgq'], data['fit_err_avgq'] = fitter.fitexp(data['xpts'][:-1], data['avgq'][:-1], fitparams=None)
+            data = self.data
+        if not fit or 'avgi' not in data:
+            self.trust_result = None
+            return data
+        self.trust_result = assess_lorentzian(data['xpts'], data['avgi'], drop_ends=False)
+        data.update(result_scalars(self.trust_result, 'spec_'))
         return data
-
 
     def display(self, data=None, fit=True, **kwargs):
         if data is None:
-            data=self.data 
-
-        plt.figure(figsize=(10,10))
-        plt.subplot(211, title="$T_1$", ylabel="I [ADC units]")
-        plt.plot(data["xpts"][:-1], data["avgi"][:-1],'o-')
-        if fit:
-            p = data['fit_avgi']
-            pCov = data['fit_err_avgi']
-            captionStr = rf'$T_1$ fit [us]: {p[3]:.3} $\pm$ {np.sqrt(pCov[3][3]):.3}'
-            plt.plot(data["xpts"][:-1], fitter.expfunc(data["xpts"][:-1], *data["fit_avgi"]), label=captionStr)
-            plt.legend()
-            print(f'Fit T1 avgi [us]: {data["fit_avgi"][3]}')
-        plt.subplot(212, xlabel="Wait Time [us]", ylabel="Q [ADC units]")
-        plt.plot(data["xpts"][:-1], data["avgq"][:-1],'o-')
-        if fit:
-            p = data['fit_avgq']
-            pCov = data['fit_err_avgq']
-            captionStr = rf'$T_1$ fit [us]: {p[3]:.3} $\pm$ {np.sqrt(pCov[3][3]):.3}'
-            plt.plot(data["xpts"][:-1], fitter.expfunc(data["xpts"][:-1], *data["fit_avgq"]), label=captionStr)
-            plt.legend()
-            print(f'Fit T1 avgq [us]: {data["fit_avgq"][3]}')
-
+            data = self.data
+        r = getattr(self, 'trust_result', None)
+        if fit and r is None:
+            self.analyze(data)
+            r = self.trust_result
+        f = np.asarray(data['xpts'], float)
+        fig, axs = plt.subplots(2, 1, figsize=(10, 8), sharex=True)
+        axs[0].set_title('Parity spectroscopy')
+        for ax, ch in zip(axs, ('avgi', 'avgq')):
+            ax.plot(f, data[ch], 'o-', ms=3)
+            ax.set_ylabel(f"{'I' if ch == 'avgi' else 'Q'} [ADC units]")
+        if fit and r is not None:
+            ff = np.linspace(f.min(), f.max(), 1000)
+            axs[0].plot(ff, curve(r, ff), label=f"f0 {r['f0']:.4f} +/- {r['f0_err']:.2g} MHz, HWHM {r['width']:.3g} MHz "
+                                                f"({r['reason'] or 'ok'})")
+            axs[0].legend(fontsize=8)
+        axs[1].set_xlabel('M1 drive frequency [MHz]')
+        fig.tight_layout()
         plt.show()
-
+        return fig
 
     def save_data(self, data=None):
         print(f'Saving {self.fname}')

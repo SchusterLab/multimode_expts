@@ -27,13 +27,16 @@ of 3 (the M1 Kerr sets of 12-12/13: 3.9 to 13 at the highest gains; pure noise g
 fringe is there, periodic at the expected frequency, with a resolved frequency. Kerr and chi come from the gain sweep
 (``fitting.cavity_kerr``), not from one trace.
 
+``ramsey_shift(ref, other)``: the frequency shift between two cavity Ramseys at the same drive (qubit in e against g:
+chi; Stark drive on against off: the Stark shift).
+
 ``fit_phase_fringe(phase_deg, y)``: the phase sweep of the cavity-mode Ramsey (``sweep='phase'``: fixed wait, the
-phase of the second half stepped). ``fit_fringe`` fits y = B + A cos(phase - phase0) by linear least squares
-(errors from the residual variance); A is proportional to the coherence at that wait, phase0 is the phase the
-sequence adds. ok needs: at least ``min_points`` (6) phases (3 parameters, 3 left for the residual), the phases cover
-the circle with no gap above ``max_gap_deg`` (90: else C and S trade off), and A >= ``min_sig`` (5) x its error, so
-phase0 is known to about 1 / 5 rad (11 deg). A fringe below that is a measured loss of coherence, but its phase0
-is noise; the rule is about the fitted numbers, both of them.
+phase of the second half stepped): y = offset + amp cos(phase - phase0) by linear least squares (errors from the
+residual variance); amp is proportional to the coherence at that wait, phase0 is the phase the sequence adds.
+``check_phase_fringe`` (the trust rule, ``PHASE_FRINGE_TRUST``): at least ``min_points`` (6) phases (3 parameters,
+3 left for the residual), the phases cover the circle with no gap above ``max_gap_deg`` (90: else C and S trade off),
+and amp >= ``min_sig`` (5) x its error, so phase0 is known to about 1 / 5 rad (11 deg). A fringe below that is a
+measured loss of coherence, but its phase0 is noise; the rule is about the fitted numbers, both of them.
 
 Never raises (ok False and a reason instead); no labdev import.
 """
@@ -42,9 +45,17 @@ from __future__ import annotations
 import numpy as np
 
 from fitting import quality as Q
-from fitting.contract import Estimate, checks, failed, finite_xy, from_fit, judge
+from fitting.contract import (
+    Estimate,
+    checks,
+    chi2_red,
+    failed,
+    finite_xy,
+    from_fit,
+    judge,
+)
 from fitting.oscillation import fit_decaysin
-from fitting.quality import first_failure, noise_sigma
+from fitting.quality import noise_sigma
 
 TRUST = dict(min_snr=2.5, band=(0.25, 1.75), max_freq_err=0.15, min_periods=0.5, snr_noise="residual")
 # the single-gain displacement cavity Ramsey (module doc)
@@ -152,56 +163,92 @@ def assess_ramsey(t, y, ramsey_freq, *, start: dict | None = None, gauss_ssr_mar
     return judge(r, check_ramsey(r, **{**TRUST, **limits})) if r["ok"] else r
 
 
-def fringe(phase_deg, offset, amp, phase0_deg):
-    """offset + amp * cos(phase - phase0), phases in degrees."""
-    return offset + amp * np.cos(np.radians(np.asarray(phase_deg, float) - phase0_deg))
+class ShiftFit(Estimate, total=False):
+    shift: float
+    shift_err: float
 
 
-def fit_fringe(phase_deg, y):
-    """Linear least squares of y = B + C cos(phase) + S sin(phase): amplitude A = hypot(C, S) and phase0 =
-    atan2(S, C), with errors from the residual variance. Returns the data keys of a sweep='phase' analysis."""
-    ph, y = np.radians(np.asarray(phase_deg, float)), np.asarray(y, float)
+def ramsey_shift(ref: dict, other: dict) -> ShiftFit:
+    """The shift of the transition frequency between two Ramsey fits made with the same drive frequency and the same
+    ramsey_freq: the cavity Ramsey with the qubit in e against g (the dispersive shift chi), or with a Stark drive
+    against without (the Stark shift). The fringe runs at ramsey_freq + f_drive - f_mode, so f_mode(other) -
+    f_mode(ref) = freq(ref) - freq(other); the error is the two fit errors in quadrature. ok when both fits are ok and
+    their ramsey_freq agree."""
+    rule = "Ramsey shift"
+    if not (ref.get("ok") and other.get("ok")):
+        return failed(ShiftFit, rule, f"a fit failed: {ref.get('reason') or other.get('reason') or 'not ok'}")
+    if not np.isclose(ref["ramsey_freq"], other["ramsey_freq"]):
+        return failed(ShiftFit, rule, f"ramsey_freq differs: {ref['ramsey_freq']} vs {other['ramsey_freq']} MHz")
+    out = failed(ShiftFit, rule, "")
+    out.update(ok=True, shift=float(ref["freq"] - other["freq"]),
+               shift_err=float(np.hypot(ref["freq_err"], other["freq_err"])))
+    return out
+
+
+class PhaseFringeFit(Estimate, total=False):
+    amp: float
+    amp_err: float
+    phase0_deg: float
+    phase0_deg_err: float
+    offset: float
+    offset_err: float
+    significance: float
+    max_gap_deg: float
+    n_phases: int
+
+
+PHASE_FRINGE_TRUST = dict(min_points=6, max_gap_deg=90.0, min_sig=5.0)
+
+
+def fit_phase_fringe(phase_deg, y) -> PhaseFringeFit:
+    """y = offset + amp cos(phase - phase0) (``fitting.models.cos_fringe``) by linear least squares in
+    B + C cos(phase) + S sin(phase): amp = hypot(C, S), phase0 = atan2(S, C), errors from the residual variance
+    (module doc). Also significance = amp / amp_err, max_gap_deg (the largest gap between the phases on the circle)
+    and n_phases. ok: the fit has a finite amplitude error (at least 4 phases)."""
+    rule = "Ramsey phase fringe"
+    x, yy, why = finite_xy(phase_deg, y, min_points=4)
+    if why:
+        return failed(PhaseFringeFit, rule, why, model="cos_fringe")
+    ph = np.radians(x)
     X = np.column_stack([np.ones_like(ph), np.cos(ph), np.sin(ph)])
-    beta, *_ = np.linalg.lstsq(X, y, rcond=None)
-    b, c, s = beta
-    resid = y - X @ beta
-    cov = np.sum(resid ** 2) / max(len(y) - 3, 1) * np.linalg.inv(X.T @ X)
+    beta, *_ = np.linalg.lstsq(X, yy, rcond=None)
+    b, c, s = (float(v) for v in beta)
+    resid = yy - X @ beta
+    nfree = x.size - 3
+    try:
+        cov = np.sum(resid ** 2) / nfree * np.linalg.inv(X.T @ X)
+    except np.linalg.LinAlgError:
+        return failed(PhaseFringeFit, rule, "the phases do not determine the fringe (singular design matrix)",
+                      model="cos_fringe")
     amp = float(np.hypot(c, s))
     amp_err = float(np.sqrt(c ** 2 * cov[1, 1] + s ** 2 * cov[2, 2] + 2 * c * s * cov[1, 2]) / amp) if amp > 0 else np.nan
-    phase_err = float(np.degrees(np.sqrt(s ** 2 * cov[1, 1] + c ** 2 * cov[2, 2] - 2 * c * s * cov[1, 2]) / amp ** 2)) if amp > 0 else np.nan
-    phase0 = float(np.degrees(np.arctan2(s, c)))
-    return dict(fit_avgi=np.array([b, amp, phase0]), fringe_amp=amp, fringe_amp_err=amp_err, fringe_phase_deg=phase0,
-                fringe_phase_err_deg=phase_err, fringe_offset=float(b))
-
-
-FRINGE_KEYS = ("fringe_amp", "fringe_amp_err", "fringe_phase_deg", "fringe_phase_err_deg", "fringe_offset", "significance",
-               "max_gap_deg", "n_phases")
-
-
-def fit_phase_fringe(phase_deg, y, *, min_points=6, max_gap_deg=90.0, min_sig=5.0):
-    """fit_fringe plus the trust rule of a phase sweep (module doc). Returns a flat dict: ok, reason, rule, the
-    fit_fringe values, significance (A / A error), max_gap_deg (largest gap between the phases on the circle),
-    n_phases."""
-    rule = "Ramsey phase fringe"
-    x, yy, why = finite_xy(phase_deg, y, min_points=3)
-    out = dict(ok=False, reason="", rule=rule, **{k: np.nan for k in FRINGE_KEYS})
-    if why:
-        out["reason"] = why
-        return out
-    try:
-        d = fit_fringe(x, yy)
-    except Exception as e:     # noqa: BLE001
-        out["reason"] = f"fit failed: {type(e).__name__}: {e}"
-        return out
-    ph = np.sort(np.mod(x, 360.0))
-    gap = float(np.max(np.diff(np.append(ph, ph[0] + 360.0)))) if ph.size > 1 else 360.0
-    sig = d["fringe_amp"] / d["fringe_amp_err"] if d["fringe_amp_err"] > 0 else np.nan
-    out.update({k: float(d[k]) for k in FRINGE_KEYS[:5]}, significance=float(sig), max_gap_deg=gap,
-               n_phases=float(x.size))
-    out["reason"] = first_failure([
-        (x.size >= min_points, f"{x.size} phases, need {min_points}"),
-        (gap <= max_gap_deg, f"the phases leave a gap of {gap:.0f} deg on the circle (> {max_gap_deg:.0f})"),
-        (np.isfinite(sig) and sig >= min_sig, f"no resolved fringe: amplitude / error = {sig:.1f} < {min_sig:g}"),
-    ])
-    out["ok"] = not out["reason"]
+    phase_err = (float(np.degrees(np.sqrt(s ** 2 * cov[1, 1] + c ** 2 * cov[2, 2] - 2 * c * s * cov[1, 2]) / amp ** 2))
+                 if amp > 0 else np.nan)
+    phs = np.sort(np.mod(x, 360.0))
+    gap = float(np.max(np.diff(np.append(phs, phs[0] + 360.0))))
+    out = failed(PhaseFringeFit, rule, "")
+    out.update(ok=bool(np.isfinite(amp_err)), reason="" if np.isfinite(amp_err) else "no error on the amplitude",
+               model="cos_fringe", amp=amp, amp_err=amp_err, phase0_deg=float(np.degrees(np.arctan2(s, c))),
+               phase0_deg_err=phase_err, offset=b, offset_err=float(np.sqrt(cov[0, 0])),
+               significance=amp / amp_err if amp_err > 0 else np.nan, max_gap_deg=gap, n_phases=int(x.size),
+               n_points=int(x.size), snr=Q.snr(yy, X @ beta, amp),
+               chi2_red=chi2_red(yy, X @ beta, nfree))
     return out
+
+
+def check_phase_fringe(fit: dict, *, min_points=6, max_gap_deg=90.0, min_sig=5.0) -> str:
+    """The trust check of a phase fringe (module doc): '' or the reason of the first failed test."""
+    n, gap, sig = fit["n_phases"], fit["max_gap_deg"], fit["significance"]
+    return checks([
+        (n >= min_points, f"{n} phases, need {min_points}", Q.UNRESOLVED),
+        (gap <= max_gap_deg, f"the phases leave a gap of {gap:.0f} deg on the circle (> {max_gap_deg:.0f})", Q.SHAPE),
+        (np.isfinite(sig) and sig >= min_sig, f"no resolved fringe: amplitude / error = {sig:.1f} < {min_sig:g}",
+         Q.NOISE),
+    ])
+
+
+def assess_phase_fringe(phase_deg, y, **limits) -> PhaseFringeFit:
+    """fit_phase_fringe and check_phase_fringe with ``PHASE_FRINGE_TRUST``: the trust rule of the cavity-mode Ramsey
+    phase sweep."""
+    r = fit_phase_fringe(phase_deg, y)
+    return judge(r, check_phase_fringe(r, **{**PHASE_FRINGE_TRUST, **limits})) if r["ok"] else r

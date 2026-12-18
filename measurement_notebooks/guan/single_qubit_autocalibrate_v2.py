@@ -1142,11 +1142,10 @@ def lenrabi_f0g1_postproc(station, expt):
     man_mode_no = expt.cfg.expt.man_mode_no
     idx = man_mode_no - 1
 
-    # Get analysis results from the LengthRabiFitting object stored in expt
-    if hasattr(expt, '_length_rabi_analysis'):
-        analysis = expt._length_rabi_analysis
-        pi_length = analysis.results['pi_length']
-        pi2_length = analysis.results['pi2_length']
+    # the named result of LengthRabiGeneralF0g1Experiment.analyze (fitting.rabi.assess_length_rabi)
+    if getattr(expt, 'trust_result', None) is not None:
+        pi_length = expt.trust_result['pi_length']
+        pi2_length = pi_length / 2
         gain = expt.cfg.expt.gain
         freq = expt.cfg.expt.freq
 

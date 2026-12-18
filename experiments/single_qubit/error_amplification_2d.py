@@ -34,6 +34,9 @@ from tqdm import tqdm_notebook as tqdm
 
 from experiments.MM_base import MMAveragerProgram, MM_base
 from experiments.single_qubit.error_amplification import ErrorAmplificationProgram
+from experiments.trust import TrustRule
+from fitting.contract import judge, result_scalars
+from fitting.error_amplification import N1_TRUST, check_n1_map, ea_success, fit_n1_map
 
 
 def phase_sequence(n_pulses, phase_step_deg, phase0_deg=0.0):
@@ -89,7 +92,7 @@ class ErrorAmplification2DProgram(ErrorAmplificationProgram):
         self.measure_wrapper()
 
 
-class ErrorAmplification2DExperiment(Experiment):
+class ErrorAmplification2DExperiment(TrustRule, Experiment):
     """Frequency x (gain or flat length) error amplification for one or several N. See the module docstring."""
 
     def __init__(self, soccfg=None, path='', prefix='ErrorAmplification2D', config_file=None, progress=None):
@@ -149,18 +152,23 @@ class ErrorAmplification2DExperiment(Experiment):
 
     def analyze(self, data=None, **kwargs):
         """success[N, y, x]: probability that N pulses did what a perfect pulse does (odd N: state moved, even N:
-        state back), from the I quadrature scaled with the config Ig / Ie. Product over N, best (x, y) per N and of
-        the product (argmax of a 3x3-smoothed map)."""
+        state back), from the I quadrature scaled with the config Ig / Ie (fitting.error_amplification.ea_success).
+        Product over N, best (x, y) per N and of the product (argmax of a 3x3-smoothed map). With N = 1 among the
+        N: ``self.n1_map``, the single-pulse optimum over the rows (fitting.error_amplification.fit_n1_map, autocal's
+        ladder n1_map), and its check is the trust rule (``n1_*`` in the data dict); without N = 1 there is no rule."""
         data = self.data if data is None else data
         Ig, Ie = self.cfg.device.readout.Ig[0], self.cfg.device.readout.Ie[0]
-        pe = (np.asarray(data['avgi']) - Ig) / (Ie - Ig)                   # fraction read as e
-        start_e = self._start_readout() == 'e'
-        succ = np.empty_like(pe)
-        for i, n in enumerate(data['N_pts']):
-            moved = n % 2 == 1
-            succ[i] = (1 - pe[i]) if (start_e == moved) else pe[i]       # start e & moved -> want g, ...
-        succ = np.clip(succ, 0, 1)
+        succ = ea_success(data['avgi'], (Ig, Ie), data['N_pts'], self._start_readout() == 'e')
         data['success'] = succ
+        n_list = [int(n) for n in np.atleast_1d(data['N_pts'])]
+        if 1 in n_list:
+            r = fit_n1_map(data['x_pts'], succ[n_list.index(1)])
+            self.n1_map = judge(r, check_n1_map(r, **N1_TRUST)) if r['ok'] else r
+            self.trust_result = self.n1_map
+            data.update(result_scalars(self.n1_map, 'n1_'))
+        else:
+            self.n1_map = None
+            self.trust_result = dict(ok=False, reason="no N = 1 map: no trust rule (a diagnostic map)")
         data['product'] = np.prod(succ, axis=0)
         x, y = np.asarray(data['x_pts']), np.asarray(data['y_pts'])
 
