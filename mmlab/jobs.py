@@ -6,8 +6,9 @@
 `run` does what CharacterizationRunner.run_local does (cfg = calibration + datasets + expt; relax_delay override;
 acquire; analyze), on a LabdevStation, and stores one labdev run: the Experiment's arrays, its scalar results, the
 expt config and the figure of its own display(). `postprocess="module:function"` runs a runner-style postprocessor
-`f(station, expt)`; every calibration value it changes in station.hardware_cfg.device is stored as a labdev value
-(`mm.hardware.device.<path>`), so the configuration records which run set it.
+`f(station, expt)`; every calibration value it changes on the station is stored as a labdev value (a native key, or
+`mm.hardware.<path>` on a configuration in the v1 form: LabdevStation.calibration_writes), so the configuration
+records which run set it.
 
 Trust: `ok` is false until a port defines what makes its result trustworthy (`trusted(expt) -> bool` on the
 Experiment class); labdev result lines then show the job as not trusted rather than claiming success.
@@ -91,20 +92,6 @@ def figure_png(expt, fit: bool = True) -> bytes | None:
     return buf.getvalue()
 
 
-def changed_leaves(before, after, path="device"):
-    """Calibration values a postprocessor changed: [(dotted path, new value)]."""
-    out = []
-    if isinstance(before, dict) and isinstance(after, dict):
-        for k in after:
-            if str(k).startswith("_"):
-                continue
-            out += changed_leaves(before.get(k), after[k], f"{path}.{k}")
-        return out
-    if json.dumps(before, default=str) != json.dumps(after, default=str):
-        out.append((path, after))
-    return out
-
-
 def run(ctx, experiment: str, expt: dict | str | None = None, analyze: bool = True, postprocess: str = "",
         progress: bool = False):
     cls = experiment_class(experiment)
@@ -116,19 +103,19 @@ def run(ctx, experiment: str, expt: dict | str | None = None, analyze: bool = Tr
         e.acquire(progress=progress)
     if analyze:
         e.analyze()
-    before = deepcopy(station.plain_cfg()["device"])
+    before = station.calibration_state()
     if postprocess:
         _callable(postprocess)(station, e)
-    updates = changed_leaves(before, station.plain_cfg()["device"])
-    for key, value in updates:
-        ctx.set_param(f"mm.hardware.{key}", value, target="")
+    updates = station.calibration_writes(before)
+    for target, key, value in updates:
+        ctx.set_param(key, value, target=target)
     arrays, scalars = split_data(e.data)
     trusted = getattr(cls, "trusted", None)
     reason = getattr(e, "trust_reason", None)          # experiments/trust.py: why the run is (not) trusted
     result = dict(scalars, ok=bool(trusted(e)) if callable(trusted) else False,
                   trust=(str(reason()) if callable(reason) else "experiment rule") if callable(trusted)
                   else "no trust rule for this experiment yet",
-                  updated=[k for k, _ in updates])
+                  updated=[f"{t}:{k}" if t else k for t, k, _ in updates])
     name = cls.__name__.removesuffix("Experiment")
     ctx.save(name, arrays, result, cfg=dict(expt=e.cfg.expt, v2_wiring=station.hardware_cfg.get("_v2_report")),
              title=f"{name} (mmlab, tProc v2)", figure=figure_png(e, fit=analyze))

@@ -42,7 +42,7 @@ def dev():
 
 
 def test_values_round_trip(dev, tmp_path):
-    a = config.from_values(dev, dev["mm_hw"], tmp_path)
+    a = config.from_values(dev, dev["mm_hw"])
     b = config.pinned()
     assert a.device.qubit.f_ge == b.device.qubit.f_ge
     assert a.hw.soc.dacs.qubit.ch == b.hw.soc.dacs.qubit.ch == [2]
@@ -200,3 +200,63 @@ def test_ports_inherit_the_trust_rule(spec):
     cls = jobs.experiment_class(spec)
     assert issubclass(cls, TrustRule) and callable(getattr(cls, "trusted", None))
     assert "analyze" not in vars(cls), "a port that overrides analyze() must set trust_result itself"
+
+
+# ---- a configuration with native keys (mmlab/core/keys.py, mmlab/legacy.py) ---------------------------------------
+def labdev_device(static: dict, doc: dict) -> dict:
+    """What labdev's worker gives a job as ctx.device() (labdev/worker.py Worker.device): the setup, each value nested
+    by the dots of its key, target "" at the top, the other targets under targets_key."""
+    import copy
+    out = copy.deepcopy(static)
+    for target, kv in doc.items():
+        for key, value in kv.items():
+            node = out.setdefault(static.get("targets_key", "targets"), {}).setdefault(target, {}) if target else out
+            *path, last = key.split(".")
+            for k in path:
+                node = node.setdefault(k, {})
+            node[last] = value
+    return out
+
+
+@pytest.fixture(scope="module")
+def native_dev():
+    from mmlab import legacy
+    cfg = config.pinned()
+    doc = legacy.native(cfg)
+    doc[""].update({f"mm.{k}": None for k in ("storage_swap_csv", "floquet_swap_csv")})   # retired v1 values
+    return labdev_device(dict(backend={"type": "sim"}, mm_hw=dict(cfg.hw.soc), targets_key="targets"), doc)
+
+
+def test_native_configuration_gives_the_ports_the_same_cfg(native_dev, dev):
+    a, b = LabdevStation.from_ctx(FakeCtx(native_dev)), LabdevStation.from_ctx(FakeCtx(dev))
+    assert a.native and not b.native
+    assert a.plain_cfg() == b.plain_cfg()
+    assert a.ds_storage.df.drop(columns="last_update").equals(b.ds_storage.df.drop(columns="last_update"))
+
+
+def test_amplitude_rabi_job_on_native_keys(native_dev):
+    ctx = FakeCtx(native_dev)
+    expt = dict(qubits=[0], reps=10, rounds=1, start=0, step=200, expts=21, checkEF=False, checkZZ=False,
+                pulse_type="gauss", sigma_test=0.035, prepulse=False, postpulse=False, gate_based=False,
+                single_shot=False, user_defined_freq=[False, 0], normalize=False)
+    result = jobs.run(ctx, "single_qubit.amplitude_rabi:AmplitudeRabiExperiment", expt, analyze=False,
+                      postprocess="tests.labdev.test_mmlab_jobs:bump_pi_gain")
+    (run,) = ctx.saved
+    assert run["data"]["avgi"].shape == (21,)
+    assert ctx.params == [("q", "qubit.pi_gain", 1234 / 32766)]
+    assert result["updated"] == ["q:qubit.pi_gain"]
+
+
+def bump_swap(station, expt):
+    station.ds_storage.update_freq("M1-S3", 700.25)
+    station.hardware_cfg.device.manipulate.kerr[0] = -0.004
+
+
+def test_native_write_back_of_a_dataset_cell_and_a_list_element(native_dev):
+    ctx = FakeCtx(native_dev)
+    expt = dict(qubits=[0], reps=10, rounds=1, start=0, step=200, expts=5, checkEF=False, checkZZ=False,
+                pulse_type="gauss", sigma_test=0.035, prepulse=False, postpulse=False, gate_based=False,
+                single_shot=False, user_defined_freq=[False, 0], normalize=False)
+    jobs.run(ctx, "single_qubit.amplitude_rabi:AmplitudeRabiExperiment", expt, analyze=False,
+             postprocess="tests.labdev.test_mmlab_jobs:bump_swap")
+    assert ctx.params == [("M1", "kerr", -0.004), ("M1-S3", "swap.freq", 700.25)]

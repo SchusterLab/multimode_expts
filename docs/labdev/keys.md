@@ -1,0 +1,245 @@
+Status: current (2026-12-17). The native configuration keys of BF5 and their map to the v1 cfg. Code: `mmlab/core/keys.py` (schema), `mmlab/core/device.py` (typed device), `mmlab/legacy.py` (v1 map), `mmlab/migrate.py` (migration job). Plan: `docs/labdev/rebuild.md` decisions 2 and 3.
+
+# Native configuration keys
+
+## What changes
+
+The v1 line keeps the calibration in four files: the hardware YAML, the multiphoton YAML and two CSV tables (M1-storage swaps, Floquet swaps). The port stored them in labdev as they were: 363 values under target `""` (`mm.hardware.*`, one value per YAML leaf, most of them one-element lists; `mm.multiphoton.*`; each CSV as one text value).
+
+A native configuration holds one key per physical value, on the target it belongs to:
+
+| target | what | example keys |
+|---|---|---|
+| `q` | the transmon and its readout | `qubit.f_ge`, `qubit.pi_gain`, `readout.freq`, `readout.trig_offset` |
+| `M1`, `M2` | manipulate modes | `freq`, `kerr`, `gain_to_alpha`, `ladder.f0-g1.pi.freq` |
+| `S1`..`S7` | storage modes | `idling_freq`, `idling_phase.S4` |
+| `M1-S1`, ... | a row of a v1 swap table | `swap.freq`, `swap.gain`, `floquet.phase_from.M1-S2` |
+| `M1+M2` | the v1 `multiphoton_joint` tables | `joint.ge.pi.freq.0,1` |
+| `""` | the whole setup | `coupler.current`, `manipulate.ramp_sigma`, `mmlab.schema` |
+
+So `labdev config log bf5 flux-0.40mA` shows the history of one value (`M1-S4 swap.freq`), not of a whole CSV text, and `labdev config set bf5 BRANCH q qubit.pi_gain 0.21` changes one value.
+
+Rules:
+
+- One key per physical value. Scalars, not one-element lists.
+- Units: MHz, us, degrees. Gains are the fraction of full scale that tProc v2 takes (-1..1). The v1 DAC number divided by 32766 is that fraction exactly at the register (`mmlab/hw.py`), so the conversion is a rescale, not a physical model. A v1 DAC number is not the same drive on the v2 image (1.34x on the qubit line, `docs/labdev/device_model.md`): the gains in a configuration are the ones calibrated on v2.
+- Spelling: qubit-measurement's qmeas names where the meaning is the same (`qubit.f_ge`, `qubit.f_ef`, `qubit.T1`, `qubit.pi_gain`, `qubit.pi_sigma`, `readout.freq`, `readout.gain`, `readout.length`, `readout.trig_offset`, `readout.threshold`). Our own names for the rest. qmeas's `qubit.pi_length` is a constant pulse at `qubit.pi_length_gain`, a different pulse: it is not used, so a qmeas experiment that needs it stops with "not calibrated" instead of playing the wrong pulse.
+- Experiment defaults (reps, spans) are not keys.
+- A configuration with native keys has `"":mmlab.schema = mmlab-native-1`. The old `mm.*` values in it are null.
+
+## Reading values in code
+
+```python
+from mmlab.core.device import Device
+dev = Device.from_ctx(ctx)            # or Device.from_values(values, wiring)
+p = dev.q.ge.pi()                     # Pulse(line="qubit", freq=f_ge, gain=pi_gain, gauss sigma, 4 sigma long)
+p.reads                               # ("q:qubit.f_ge", "q:qubit.pi_gain", "q:qubit.pi_sigma", "q:qubit.pi_shape")
+dev.q.ge.hpi(phase=90); dev.q.ef.pi(gain=Sweep(0, 0.5, 51))
+dev.q.readout.pulse(); dev.q.readout.threshold
+dev.q.active_reset                    # readout, threshold, pi_ge, pi_ef, settle/margin/wait (us)
+dev.get("M1-S4", "swap.freq")         # any other target, validated
+```
+
+`Device.from_values` checks every value against the schema (a bad value is an error; an unknown key is listed in `dev.unknown`, or refused with `strict=True`). A factory records the keys it read; an overridden field is not read and not recorded. `line` is a wiring role (`mm_hw`: qubit, readout, sideband, manipulate_in, storage_in, flux_low, flux_high), never a generator number.
+
+## The ports: `mmlab/legacy.py`
+
+The ports still take the v1 cfg. `LabdevStation.from_ctx` sees `mmlab.schema` and builds that cfg with `legacy.to_v1(values, mm_hw)`: the same tree `mmlab/config.py` builds from `mm.*`, with the two swap datasets held in memory (no CSV file). After a port or an autocal step, `LabdevStation.calibration_writes` compares the calibration before and after (`legacy.native`) and writes the native keys that changed. On a configuration in the v1 form both work as before.
+
+The map, v1 to native (all of it is in `mmlab/legacy.py`, as tables):
+
+| v1 | native |
+|---|---|
+| `device.qubit.f_ge` etc. `[x]` | `q:qubit.f_ge` `x` |
+| `device.qubit.pulses.<p>.{gain, sigma, length, type, frequency}` | `q:qubit.<p'>_{gain, sigma, flat, shape, freq}`; `<p'>` is pi, hpi, pi_ef, hpi_ef, pi_broadband, slow_pi, very_slow_pi, very_slow_hpi for pi_ge, hpi_ge, pi_ef, hpi_ef, pi_ge_broadband, slow_pi_ge, very_slow_pi_ge, very_slow_hpi_ge |
+| `device.readout.{frequency, gain, phase, readout_length, trig_offset, threshold, Ig, Ie, relax_delay}` | `q:readout.{freq, gain, phase, length, trig_offset, threshold, Ig, Ie, relax_delay}`; trig_offset in us = v1 cycles / 430.08 |
+| `device.readout.confusion_matrix_{without_reset, with_reset, with_active_reset}` | `q:readout.confusion.{plain, reset, active_reset}` |
+| `device.active_reset.*` | `q:active_reset.*` (v1 pass-through; read by nothing) |
+| `device.manipulate.<f>[i]` | `M<i+1>:<f>` (`f_ge` is `freq`; `gain_to_alpha` x 32766) |
+| `device.manipulate.ramp_sigma`, `device.storage.ramp_sigma` | `"":manipulate.ramp_sigma`, `"":storage.ramp_sigma` |
+| `device.storage.idling_freq[i]`, `idling_phase[i][j]` | `S<i+1>:idling_freq`, `S<i+1>:idling_phase.S<j+1>` |
+| `device.multiphoton.<pi, hpi>.<gn-en, en-fn, fn-gn+1>.<field>[n]` | `M1:ladder.<g<n>-e<n>, e<n>-f<n>, f<n>-g<n+1>>.<pi, hpi>.<field'>` (frequency is freq, type is shape) |
+| `device.multiphoton_joint.<w>.pi.<field>.<n1,n2>` | `M1+M2:joint.<w>.pi.<field'>.<n1,n2>` |
+| `device.optimal_control.<family>.<name>.{filename, frequency, gain, phase}` | `"":optimal_control.<family>.<name>.{file, freq, gain, phase}` (gain list as fractions) |
+| `hw.yoko_coupler.current` | `"":coupler.current` (A) |
+| `aliases.soc`, `data_management.*`, `device.multiphoton_config.file` | `"":v1.*` (v1 pass-through) |
+| `hw.soc.*` | not a value: the wiring is the setup's `mm_hw` |
+| swap table row `R`, column `freq (MHz)`, `precision (MHz)`, `pi (mus)`, `h_pi (mus)`, `gain (DAC units)`, `dr_ac_stark_rate` | `R:swap.{freq, precision, pi, hpi, gain, dr_ac_stark_rate}` |
+| swap table `bs_rate_coeffs_*`, `freq_coeffs_*`, `gain_range_*` (JSON) | `R:swap.<column>` lists (v1 pass-through: polynomials in DAC units) |
+| swap table `joint_parity` `[freq, gain, length, wait]` | `R:joint_parity.{freq, gain, length, wait}` |
+| swap table `dr_jp_phase` `{pair: deg}` | `R:swap.dr_jp_phase.<pair>` |
+| Floquet table row `R`: `pi_frac`, `freq (MHz)`, `gain (DAC units)`, `len (mus)`, `ramp_sigma (mus)`, `phase_from_<R2> (deg)`, `gauss_n_sigma`, `waveform`, `gauss_sigma (mus)` | `R:floquet.{pi_frac, freq, gain, length, ramp_sigma, phase_from.<R2>, gauss_n_sigma, waveform, gauss_sigma}` |
+
+Not carried over: `mm.multiphoton.*` (the multiphoton YAML: `MMProgramV2.multiphoton_cfg` and `LabdevStation.multimode_cfg` were set from it and read by nothing), the tables' `last_update` column (labdev's value history replaces it; read by nothing), empty cells.
+
+Exactness. `tests/test_legacy.py` checks `to_v1(native(x)) == x` for every leaf and every table cell, on both pinned config sets and on the three bias branches (`flux-0.15mA`, `flux-0.40mA`, `flux-0.45mA`, stored in `tests/data/labdev_config`), and that each v1 value lands on exactly one key and comes back from it. Gains and trigger offsets go back by the exact inverse: a v1 integer comes back as that integer; a non-integer comes back as the float with the same native value (the original, except for float pairs that the division cannot tell apart, which the register cannot tell apart either).
+
+## Moving a branch to native keys
+
+```
+labdev config branch bf5 rebuild-native-0.40mA rebuild-0.40mA
+labdev submit bf5 mmlab.migrate:native --config rebuild-native-0.40mA --wait      # dry_run=true to look first
+```
+
+The job converts, checks that the ports would get exactly the same cfg (it refuses otherwise), writes the native keys, sets every `mm.*` value to null (labdev has no delete; a port on an old commit then fails loudly instead of reading stale values) and saves one run that lists what it did. It touches no instrument. `uv run python -m mmlab.migrate FILE.json` does the same check offline on a stored document.
+
+## Adding a key
+
+1. Add a `K(...)` line to the right list in `mmlab/core/keys.py` (unit, type, range, a short doc; `qmeas=True` if qmeas uses the same name for the same thing).
+2. If the key replaces a v1 value, add its row to the tables in `mmlab/legacy.py` (`SIMPLE`, `BY_MODE`, ...) so both directions know it; `tests/test_legacy.py` then checks it on real data. A key with no v1 value (as `active_reset.settle`) goes in `_NATIVE_ONLY` there.
+3. If code reads it through `Device`, add it to the factory and to its test in `tests/test_core_device.py`.
+4. Regenerate the tables below: `uv run python -c "from mmlab.core import keys; print(keys.markdown_tables())"` (a test fails while they differ).
+
+## The schema
+
+### `q` (the qubit and its readout)
+
+| key | unit | type | notes |
+|---|---|---|---|
+| `qubit.f_ge` | MHz | number | g-e transition frequency; qmeas name |
+| `qubit.f_ef` | MHz | number | e-f transition frequency; qmeas name |
+| `qubit.T1` | us | number | g-e energy relaxation time; range [0.0, ]; qmeas name |
+| `qubit.T1_ef` | us | number | e-f energy relaxation time; range [0.0, ] |
+| `qubit.ramp_sigma` | us | number | v1 device.qubit.ramp_sigma (read only by deprecated v1 experiments); range [0.0, ] |
+| `qubit.ramp_sigma_num` | 1 | number | v1 device.qubit.ramp_sigma_num (ramp length in sigmas; deprecated v1 experiments) |
+| `qubit.pi_gain` | fs | number | g-e pi pulse: gain; range [-1.0, 1.0]; qmeas name |
+| `qubit.pi_sigma` | us | number | g-e pi pulse: Gaussian sigma (gauss: the pulse is 4 sigma long; flat_top: the ramp sigma); range [0.0, ]; qmeas name |
+| `qubit.pi_flat` | us | number | g-e pi pulse: flat part of a flat_top pulse (v1 `length`; 0 for gauss); range [0.0, ] |
+| `qubit.pi_shape` | - | str | g-e pi pulse: envelope; one of gauss, flat_top, const |
+| `qubit.hpi_gain` | fs | number | g-e pi/2 pulse: gain; range [-1.0, 1.0] |
+| `qubit.hpi_sigma` | us | number | g-e pi/2 pulse: Gaussian sigma (gauss: the pulse is 4 sigma long; flat_top: the ramp sigma); range [0.0, ] |
+| `qubit.hpi_flat` | us | number | g-e pi/2 pulse: flat part of a flat_top pulse (v1 `length`; 0 for gauss); range [0.0, ] |
+| `qubit.hpi_shape` | - | str | g-e pi/2 pulse: envelope; one of gauss, flat_top, const |
+| `qubit.pi_ef_gain` | fs | number | e-f pi pulse: gain; range [-1.0, 1.0] |
+| `qubit.pi_ef_sigma` | us | number | e-f pi pulse: Gaussian sigma (gauss: the pulse is 4 sigma long; flat_top: the ramp sigma); range [0.0, ] |
+| `qubit.pi_ef_flat` | us | number | e-f pi pulse: flat part of a flat_top pulse (v1 `length`; 0 for gauss); range [0.0, ] |
+| `qubit.pi_ef_shape` | - | str | e-f pi pulse: envelope; one of gauss, flat_top, const |
+| `qubit.hpi_ef_gain` | fs | number | e-f pi/2 pulse: gain; range [-1.0, 1.0] |
+| `qubit.hpi_ef_sigma` | us | number | e-f pi/2 pulse: Gaussian sigma (gauss: the pulse is 4 sigma long; flat_top: the ramp sigma); range [0.0, ] |
+| `qubit.hpi_ef_flat` | us | number | e-f pi/2 pulse: flat part of a flat_top pulse (v1 `length`; 0 for gauss); range [0.0, ] |
+| `qubit.hpi_ef_shape` | - | str | e-f pi/2 pulse: envelope; one of gauss, flat_top, const |
+| `qubit.pi_broadband_gain` | fs | number | short (broadband) g-e pi pulse: gain; range [-1.0, 1.0] |
+| `qubit.pi_broadband_sigma` | us | number | short (broadband) g-e pi pulse: Gaussian sigma (gauss: the pulse is 4 sigma long; flat_top: the ramp sigma); range [0.0, ] |
+| `qubit.pi_broadband_flat` | us | number | short (broadband) g-e pi pulse: flat part of a flat_top pulse (v1 `length`; 0 for gauss); range [0.0, ] |
+| `qubit.pi_broadband_shape` | - | str | short (broadband) g-e pi pulse: envelope; one of gauss, flat_top, const |
+| `qubit.pi_broadband_freq` | MHz | number | short (broadband) g-e pi pulse: frequency (its own, not f_ge) |
+| `qubit.slow_pi_gain` | fs | number | slow g-e pi pulse: gain; range [-1.0, 1.0] |
+| `qubit.slow_pi_sigma` | us | number | slow g-e pi pulse: Gaussian sigma (gauss: the pulse is 4 sigma long; flat_top: the ramp sigma); range [0.0, ] |
+| `qubit.slow_pi_flat` | us | number | slow g-e pi pulse: flat part of a flat_top pulse (v1 `length`; 0 for gauss); range [0.0, ] |
+| `qubit.slow_pi_shape` | - | str | slow g-e pi pulse: envelope; one of gauss, flat_top, const |
+| `qubit.very_slow_pi_gain` | fs | number | very slow g-e pi pulse: gain; range [-1.0, 1.0] |
+| `qubit.very_slow_pi_sigma` | us | number | very slow g-e pi pulse: Gaussian sigma (gauss: the pulse is 4 sigma long; flat_top: the ramp sigma); range [0.0, ] |
+| `qubit.very_slow_pi_flat` | us | number | very slow g-e pi pulse: flat part of a flat_top pulse (v1 `length`; 0 for gauss); range [0.0, ] |
+| `qubit.very_slow_pi_shape` | - | str | very slow g-e pi pulse: envelope; one of gauss, flat_top, const |
+| `qubit.very_slow_hpi_gain` | fs | number | very slow g-e pi/2 pulse: gain; range [-1.0, 1.0] |
+| `qubit.very_slow_hpi_sigma` | us | number | very slow g-e pi/2 pulse: Gaussian sigma (gauss: the pulse is 4 sigma long; flat_top: the ramp sigma); range [0.0, ] |
+| `qubit.very_slow_hpi_flat` | us | number | very slow g-e pi/2 pulse: flat part of a flat_top pulse (v1 `length`; 0 for gauss); range [0.0, ] |
+| `qubit.very_slow_hpi_shape` | - | str | very slow g-e pi/2 pulse: envelope; one of gauss, flat_top, const |
+| `readout.freq` | MHz | number | readout tone at the board (the generator frequency; on BF5 the LO makes RF = 8800 - freq); qmeas name |
+| `readout.gain` | fs | number | readout tone gain; range [-1.0, 1.0]; qmeas name |
+| `readout.phase` | deg | number | phase of the readout tone (v1 readout.phase; rotates the IQ plane in hardware) |
+| `readout.length` | us | number | readout window and tone length; range [0.0, ]; qmeas name |
+| `readout.trig_offset` | us | number | ADC trigger offset after the tone starts (v1: tProc v1 cycles / 430.08); range [0.0, ]; qmeas name |
+| `readout.threshold` | ADU | number | single-shot threshold on I (per sample, after the readout phase); qmeas name |
+| `readout.threshold_list` | v1 | list | v1 readout.threshold_list (per readout, per lane); **v1 pass-through** |
+| `readout.Ig` | ADU | number | mean I of g (single shot) |
+| `readout.Ie` | ADU | number | mean I of e (single shot) |
+| `readout.relax_delay` | us | number | wait between shots; range [0.0, ] |
+| `readout.confusion.plain` | 1 | list | confusion matrix [P(g|g), P(e|g), P(g|e), P(e|e)], no reset |
+| `readout.confusion.reset` | 1 | list | confusion matrix with reset |
+| `readout.confusion.active_reset` | 1 | list | confusion matrix with active reset |
+| `readout.man1_drive_list` | v1 | list | v1 readout.man1_drive_list; **v1 pass-through** |
+| `readout.man2_drive_list` | v1 | list | v1 readout.man2_drive_list; **v1 pass-through** |
+| `active_reset.settle` | us | number | wait from the end of a readout to the feedback decision (MMProgramV2 FEEDBACK_SETTLE_US); range [0.0, ]; default 0.2 |
+| `active_reset.margin` | us | number | extra wait after the settle time (FEEDBACK_MARGIN_US); range [0.0, ]; default 0.0 |
+| `active_reset.wait` | us | number | wait after each conditional pulse (FEEDBACK_WAIT_FIN_US); range [0.0, ]; default 2.0 |
+| `active_reset.qubit_ge` | v1 | list | v1 device.active_reset.qubit_ge (read by nothing); **v1 pass-through** |
+| `active_reset.qubit_ef` | v1 | list | v1 device.active_reset.qubit_ef (read by nothing); **v1 pass-through** |
+| `active_reset.M_lossy` | v1 | list | v1 device.active_reset.M_lossy (read by nothing); **v1 pass-through** |
+| `active_reset.relax_delay` | us | number | v1 device.active_reset.relax_delay (read by nothing); range [0.0, ]; **v1 pass-through** |
+
+### `M1`, `M2` (manipulate modes)
+
+| key | unit | type | notes |
+|---|---|---|---|
+| `freq` | MHz | number | mode frequency (v1 device.manipulate.f_ge) |
+| `chi_ge` | MHz | number | dispersive shift with the qubit g-e |
+| `chi_ef` | MHz | number | dispersive shift with the qubit e-f |
+| `kerr` | MHz | number | self-Kerr |
+| `alpha_scale` | 1 | number | v1 device.manipulate.alpha_scale |
+| `displace_sigma` | us | number | displacement pulse sigma; range [0.0, ] |
+| `freq_to_alpha` | v1 | number | v1 device.manipulate.freq_to_alpha; **v1 pass-through** |
+| `gain_to_alpha` | alpha/fs | number | displacement amplitude per unit gain (v1 per DAC unit x 32766) |
+| `revival_stark_shift` | MHz | number | Stark shift during the parity revival wait |
+| `revival_time` | us | number | parity revival time; range [0.0, ] |
+| `revival_time_fast` | us | number | parity revival time of the fast parity; range [0.0, ] |
+| `ladder.<transition>.<pi|hpi>.freq` | MHz | number | M1 photon ladder: frequency (transition g<n>-e<n>, e<n>-f<n>, f<n>-g<n+1>; v1 device.multiphoton) |
+| `ladder.<transition>.<pi|hpi>.gain` | fs | number | M1 photon ladder: gain; range [-1.0, 1.0] |
+| `ladder.<transition>.<pi|hpi>.length` | us | number | M1 photon ladder: length (flat part of a flat_top); range [0.0, ] |
+| `ladder.<transition>.<pi|hpi>.sigma` | us | number | M1 photon ladder: sigma; range [0.0, ] |
+| `ladder.<transition>.<pi|hpi>.shape` | - | str | M1 photon ladder: envelope; one of gauss, flat_top, const |
+| `swap.*`, `joint_parity.*`, `floquet.*` | | | the keys of a swap-dataset row (below) |
+
+### `S1`..`S7` (storage modes)
+
+| key | unit | type | notes |
+|---|---|---|---|
+| `idling_freq` | MHz | number | v1 device.storage.idling_freq |
+| `idling_phase.<mode>` | deg | number | v1 device.storage.idling_phase[this][<mode>] |
+
+### `M1+M2` (joint M1/M2 tables)
+
+| key | unit | type | notes |
+|---|---|---|---|
+| `joint.<what>.pi.freq.<n1,n2>` | MHz | number | v1 device.multiphoton_joint.<what>.pi.frequency['n1,n2'] |
+| `joint.<what>.pi.gain.<n1,n2>` | fs | number | v1 multiphoton_joint gain; range [-1.0, 1.0] |
+| `joint.<what>.pi.length.<n1,n2>` | us | number | v1 multiphoton_joint length; range [0.0, ] |
+| `joint.<what>.pi.sigma.<n1,n2>` | us | number | v1 multiphoton_joint sigma; range [0.0, ] |
+| `joint.<what>.pi.shape.<n1,n2>` | - | str | v1 multiphoton_joint envelope; one of gauss, flat_top, const |
+
+### swap-dataset rows (`M1-S1`.., `M2-S1`.., `M1-D2`, `M1-C`, ...; the rows `M1`, `M2` are on the mode targets)
+
+| key | unit | type | notes |
+|---|---|---|---|
+| `swap.freq` | MHz | number | swap (sideband) frequency; v1 swap dataset `freq (MHz)` |
+| `swap.precision` | MHz | number | v1 swap dataset `precision (MHz)` |
+| `swap.pi` | us | number | full-swap length; v1 `pi (mus)` |
+| `swap.hpi` | us | number | half-swap length; v1 `h_pi (mus)` |
+| `swap.gain` | fs | number | swap gain; v1 `gain (DAC units)`; range [-1.0, 1.0] |
+| `swap.bs_rate_coeffs_g` | v1 | list | beam-splitter rate vs DAC gain, polynomial (np.polyval order), qubit in g; **v1 pass-through** |
+| `swap.bs_rate_coeffs_e` | v1 | list | the same, qubit in e; **v1 pass-through** |
+| `swap.freq_coeffs_g` | v1 | list | swap frequency vs DAC gain, polynomial, qubit in g; **v1 pass-through** |
+| `swap.freq_coeffs_e` | v1 | list | the same, qubit in e; **v1 pass-through** |
+| `swap.gain_range_g` | v1 | list | [min, max] DAC gain of the polynomials, qubit in g; **v1 pass-through** |
+| `swap.gain_range_e` | v1 | list | the same, qubit in e; **v1 pass-through** |
+| `swap.dr_ac_stark_rate` | MHz | number | dual-rail pair idle rotation rate |
+| `swap.dr_jp_phase.<pair>` | deg | number | dual-rail phase this pair takes when a joint parity is measured on <pair> |
+| `joint_parity.freq` | MHz | number | joint parity pulse: beam-splitter frequency |
+| `joint_parity.gain` | fs | number | joint parity pulse: gain; range [-1.0, 1.0] |
+| `joint_parity.length` | us | number | joint parity pulse: length (2 x the swap pi); range [0.0, ] |
+| `joint_parity.wait` | us | number | joint parity pulse: wait after the pulse; range [0.0, ] |
+| `floquet.pi_frac` | 1 | number | Floquet: number of Floquet pulses per full swap |
+| `floquet.freq` | MHz | number | Floquet pulse frequency |
+| `floquet.gain` | fs | number | Floquet pulse gain; range [-1.0, 1.0] |
+| `floquet.length` | us | number | Floquet pulse length; v1 `len (mus)`; range [0.0, ] |
+| `floquet.ramp_sigma` | us | number | Floquet pulse ramp sigma; range [0.0, ] |
+| `floquet.phase_from.<row>` | deg | number | phase this mode takes from a Floquet pulse on <row> (the phase matrix) |
+| `floquet.gauss_n_sigma` | 1 | number | Floquet gauss waveform: length in sigmas |
+| `floquet.waveform` | - | str | Floquet waveform kind (v1 `waveform`: flat_top, preload_flattop, gauss, ...) |
+| `floquet.gauss_sigma` | us | number | Floquet gauss waveform: sigma (-1: not used) |
+
+### `""` (the whole setup)
+
+| key | unit | type | notes |
+|---|---|---|---|
+| `mmlab.schema` | - | str | 'mmlab-native-1' in a configuration that holds native keys; one of mmlab-native-1 |
+| `coupler.current` | A | number | coupler flux bias (Yokogawa current); the operating point of the branch; range [-0.005, 0.005] |
+| `manipulate.ramp_sigma` | us | number | ramp sigma of flat_top pulses on the flux lines (v1 device.manipulate.ramp_sigma); range [0.0, ] |
+| `storage.ramp_sigma` | us | number | ramp sigma of the joint-parity flux pulse (v1 device.storage.ramp_sigma); range [0.0, ] |
+| `optimal_control.<family>.<name>.file` | - | str | optimal-control waveform file (.npz) |
+| `optimal_control.<family>.<name>.freq` | v1 | list | [qubit, manipulate] frequencies, MHz; **v1 pass-through** |
+| `optimal_control.<family>.<name>.gain` | v1 | list | [qubit, manipulate] gains, fraction of full scale; **v1 pass-through** |
+| `optimal_control.<family>.<name>.phase` | v1 | list | [qubit, manipulate] phases, deg; **v1 pass-through** |
+| `v1.aliases.soc` | - | str | v1 aliases.soc: the name the v1 code gives the QICK box; **v1 pass-through** |
+| `v1.data_management.<what>` | - | str | v1 data_management.*; **v1 pass-through** |
+| `v1.multiphoton_config.file` | - | str | v1 device.multiphoton_config.file; **v1 pass-through** |

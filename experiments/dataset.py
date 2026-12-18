@@ -1,5 +1,6 @@
 from datetime import datetime
 from fractions import Fraction
+import io
 import json
 from numbers import Integral, Rational
 from pathlib import Path
@@ -31,17 +32,19 @@ class floquet_storage_swap_dataset:
 class MMDataset:
     repo_root = Path(__file__).parent.parent
 
-    def __init__(self, filename: str, parent_path: str | Path = 'configs'):
+    def __init__(self, filename: str, parent_path: str | Path = 'configs', text: str | None = None):
         """
         Args:
             - filename: full file name without any path prefix
             - parent_path: parent directory of the file. Can be either a string,
                 in which case it's RELATIVE to the multimode repo root,
-                or an ABSOLUTE Path object. """
+                or an ABSOLUTE Path object.
+            - text: the CSV content itself (labdev values, mmlab/legacy.py): the dataset is held in memory and
+                no file is read; parent_path is then only a name. """
         self.filename = filename
         if isinstance(parent_path, str):
             self.parent_path = self.repo_root / parent_path
-            if not self.parent_path.exists():
+            if text is None and not self.parent_path.exists():
                 raise FileNotFoundError(f"Directory {self.parent_path} does not exist.")
         else:
             if not parent_path.is_absolute():
@@ -50,7 +53,9 @@ class MMDataset:
 
         self.file_path = self.parent_path / self.filename
 
-        if self.file_path.exists():
+        if text is not None:
+            self.df = pd.read_csv(io.StringIO(text))
+        elif self.file_path.exists():
             self.df = pd.read_csv(self.file_path)
         else:
             # create a new dataframe
@@ -269,8 +274,8 @@ class MMDataset:
 
 
 class StorageManSwapDataset(MMDataset):
-    def __init__(self, filename='man1_storage_swap_dataset.csv', parent_path='configs'):
-        super().__init__(filename=filename, parent_path=parent_path)
+    def __init__(self, filename='man1_storage_swap_dataset.csv', parent_path='configs', text: str | None = None):
+        super().__init__(filename=filename, parent_path=parent_path, text=text)
         self.config_type = ConfigType.MAN1_STORAGE_SWAP
         self._ensure_polynomial_columns()
 
@@ -756,8 +761,8 @@ class StorageManSwapDataset(MMDataset):
 
 
 class FloquetStorageSwapDataset(MMDataset):
-    def __init__(self, filename='floquet_storage_swap_dataset.csv', parent_path='configs'):
-        super().__init__(filename=filename, parent_path=parent_path)
+    def __init__(self, filename='floquet_storage_swap_dataset.csv', parent_path='configs', text: str | None = None):
+        super().__init__(filename=filename, parent_path=parent_path, text=text)
         self.config_type = ConfigType.FLOQUET_STORAGE_SWAP
 
         # Backfill gaussian-waveform columns for CSVs written before gauss support.
