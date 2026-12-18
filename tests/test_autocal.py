@@ -201,7 +201,7 @@ def test_edge_peak_moves_the_centre_and_repeats_once(tmp_path, monkeypatch, seco
 def test_sharp_peak_finds_the_resonance_not_the_off_resonant_plateau():
     """10-19 M1-S4 coarse scan: off-resonant plateau ~0.6 with spikes up to 1.0; the resonance a narrow 0.9 peak
     between dark bands."""
-    from experiments.autocal._storage import sharp_peak
+    from fitting.storage import sharp_peak
     y = np.r_[0.6 + 0.15 * RNG.standard_normal(35), 0.05 * np.ones(15), [0.4, 0.9, 0.8, 0.4], 0.05 * np.ones(21)]
     y[20] = 1.0
     c, i = sharp_peak(y)
@@ -371,7 +371,7 @@ def test_deadline_stops_before_the_next_step(tmp_path):
 
 def test_sharp_peak_needs_dark_points_on_both_sides():
     """12-10 M1-S6: the edge of the no-swap plateau at the scan end is not a swap peak."""
-    from experiments.autocal._storage import sharp_peak
+    from fitting.storage import sharp_peak
     y = np.zeros(121); y[:12] = np.linspace(1, 0.3, 12); y[60] = 0.9
     c, i = sharp_peak(y)
     assert i == 60 and c > 0.8
@@ -442,36 +442,3 @@ def test_supervise_locate_applies_the_widened_centre_and_repeats(tmp_path):
     assert calls[2]['override'] is None and abs(calls[2]['f'] - 1986.11) < 1e-9
 
 
-def _fake_ea(prod, x):
-    """An Experiment stand-in whose analyze fills the product as ErrorAmplificationExperiment does."""
-    class E:
-        def analyze(self, data, state_fin, periodic, drop_spike=False):
-            data['prod_avgi'] = prod / prod.max()
-            self.estimate = fit_error_amplification(x, data['prod_avgi'], periodic=periodic, drop_spike=drop_spike)
-    return E(), {'x_pts': x}
-
-
-def test_ea_fit_drops_isolated_first_point_spike():
-    """Known truth: a Gaussian at 1998.09 (sigma 0.015) plus a spike at point 0 twice its height (v2 first-point bump)."""
-    from experiments.autocal._util import ea_fit
-    x = np.linspace(1997.9, 1998.29, 50)
-    rng = np.random.default_rng(1)
-    prod = 0.5 * np.exp(-(x - 1998.09) ** 2 / (2 * 0.015 ** 2)) + 0.03 + 0.01 * rng.standard_normal(50)
-    prod[0] = 1.0
-    expt, d = _fake_ea(prod.copy(), x)
-    r, keep = ea_fit(expt, d, 'e')
-    assert not keep[0] and len(r['_x']) == 49 and r['_y'].max() == 1
-    assert abs(r['center'] - 1998.09) < 0.005
-    # without the guard the fit takes the spike (the defect seen on the device)
-    assert abs(fit_error_amplification(x, prod / prod.max())['center'] - 1998.09) > 0.05
-
-
-def test_ea_fit_keeps_real_edge_peak_and_clean_scans():
-    from experiments.autocal._util import ea_fit
-    x = np.linspace(0, 1, 50)
-    edge = np.exp(-(x - 0.0) ** 2 / (2 * 0.05 ** 2)) + 0.02          # real peak at the edge: several points wide
-    _, keep = ea_fit(*_fake_ea(edge, x), 'e')
-    assert keep.all()
-    mid = np.exp(-(x - 0.5) ** 2 / (2 * 0.05 ** 2)) + 0.02
-    r, keep = ea_fit(*_fake_ea(mid, x), 'e')
-    assert keep.all() and len(r['_x']) == 50 and abs(r['center'] - 0.5) < 0.01

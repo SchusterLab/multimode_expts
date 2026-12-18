@@ -1733,14 +1733,12 @@ def parity_delay_preproc(station, default_expt_cfg, **kwargs):
     return expt_cfg
 
 def parity_delay_postproc(station, expt):
-    from fitting.fit_display_classes import LengthRabiFitting
-    # Analyze the data
-    length_rabi_analysis = LengthRabiFitting(expt.data, config = expt.cfg)
-    for key in ['xpts', 'avgi', 'avgq']:
-        if key in length_rabi_analysis.data:
-            length_rabi_analysis.data[key] = np.array(length_rabi_analysis.data[key])
-    length_rabi_analysis.analyze() #fitparams = [100, 0.1, 0, None, None, None])
-    length_rabi_analysis.display(title_str='Length Rabi General F0g1')
+    from fitting.display import show_fit
+    from fitting.rabi import fit_length_rabi
+    # Analyze the data: the named length Rabi fit (pi_length, freq, ...; docs/labdev/fitting-contract.md)
+    length_rabi_fit = fit_length_rabi(expt.data['xpts'], expt.data['avgi'])
+    show_fit(expt.data['xpts'], expt.data['avgi'], length_rabi_fit, value='pi_length', xlabel='length (us)',
+             title='Length Rabi General F0g1')
     expt_cfg = expt.cfg.expt
     man_mode_no = expt_cfg.man_mode_no
     shift_sign = expt_cfg.shift_sign
@@ -1748,7 +1746,7 @@ def parity_delay_postproc(station, expt):
 
 
     if expt_cfg.param_to_calib == 'length':
-        delay = length_rabi_analysis.results['pi_length']
+        delay = length_rabi_fit['pi_length']
         print(f'Fitted revival time: {delay} us')
         parameter = 'revival_time_fast' if expt_cfg.parity_fast else 'revival_time'
         man_mode_index = man_mode_no - 1
@@ -1757,7 +1755,7 @@ def parity_delay_postproc(station, expt):
         station.snapshot_hardware_config(update_main=False)
 
     elif expt_cfg.param_to_calib == 'ac_stark_shift': 
-        freq = length_rabi_analysis.data['fit_avgi'][1]
+        freq = length_rabi_fit['freq']
         print(f'Fitted ac Stark shift: {freq} MHz')
         manipulate.revival_stark_shift[man_mode_no - 1] += float(shift_sign * freq)
         station.snapshot_hardware_config(update_main=False)

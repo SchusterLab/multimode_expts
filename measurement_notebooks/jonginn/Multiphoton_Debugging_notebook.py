@@ -59,7 +59,9 @@ from experiments.qubit_cavity.single_mode_wigner_tomography import (
 from experiments.single_qubit.single_shot import HistogramExperiment
 from experiments.single_qubit.single_shot_prepulse import HistogramPrepulseExperiment
 from fitting import fitting as fitter
-from fitting.fit_display_classes import LengthRabiFitting, Spectroscopy
+from fitting.contract import curve
+from fitting.fit_display_classes import Spectroscopy
+from fitting.rabi import fit_length_rabi
 from fitting.wigner import OptimalDisplacementGeneration
 from job_server import JobClient
 
@@ -332,14 +334,12 @@ parity_delay_runner = CharacterizationRunner(
 parity_delay_job = parity_delay_runner.execute()
 # The existing Experiment's default fit is exponential. Refit the raw
 # oscillation explicitly; its phase inversion differs for fast/slow parity.
-delay_fit = LengthRabiFitting(parity_delay_job.data, config=parity_delay_job.cfg)
-delay_fit.analyze()
-delay_parameters = delay_fit.results["fit_avgi"]
-parity_delay_candidate = 1.0 / (2.0 * abs(delay_parameters[1]))
+delay_fit = fit_length_rabi(parity_delay_job.data["xpts"], parity_delay_job.data["avgi"])
+parity_delay_candidate = 1.0 / (2.0 * abs(delay_fit["freq"]))
 t = np.asarray(parity_delay_job.data["xpts"])
 plt.figure()
 plt.plot(t, parity_delay_job.data["avgi"], ".", label="Measured I")
-plt.plot(t, fitter.decaysin(t, *delay_parameters), label="Damped-sine fit")
+plt.plot(t, curve(delay_fit, t), label="Damped-sine fit")
 plt.axvline(parity_delay_candidate, color="k", ls="--", label="Half-period candidate")
 plt.xlabel("Parity delay (us)")
 plt.ylabel("I (ADC)")

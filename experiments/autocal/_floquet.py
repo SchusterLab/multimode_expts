@@ -13,8 +13,10 @@ Port of guan's 11-07 recalibration (``measurement_notebooks/guan/20261107_agp_2d
 
 Accept rule (11-07): the fitted value lies inside the scan and its fit error is small: for the error amplification
 less than a quarter of the span, for the phase less than 0.5 deg (fine) / 1.5 deg (coarse). Added for unattended
-runs: the normalised product peak has a contrast >= 0.3 and an SNR >= 3 (``_checks.gaussian`` numbers). A clean product peak
-that is near or just past the scan edge moves the scan centre and the step repeats once (``Outcome.recentre``).
+runs: the normalised product peak has a contrast >= 0.3 and an SNR >= 3. A clean product peak that is near or just
+past the scan edge moves the scan centre and the step repeats once (``Outcome.recentre``). The rules are
+``fitting.storage.check_floquet_ea`` (``FLOQUET_EA_AUTOCAL``) and ``check_stark_phase`` (``STARK_AUTOCAL``); the
+adapters ``_checks.floquet_ea`` and ``_checks.stark_phase``.
 
 ``scramble_sync_cycles`` (the tProc gap between Floquet pulses) is not in the Floquet CSV, but the frequencies and
 phases depend on it (11-08 log: a new gap needs a new frequency and phase calibration). It must be the value the
@@ -24,11 +26,14 @@ phase was expected, but the undivided fitted value calibrates correctly; this mo
 """
 import numpy as np
 
-from fitting.error_amplification import fit_error_amplification
 from experiments.autocal import _checks as chk
 from experiments.autocal._core import Change, Outcome, Phase, Step, default_pre
 from experiments.autocal._util import as_float, plot_fit
-from experiments.qsim.notebook_helpers.defaults import ACTIVE_RESET_DEFAULTS, FLOQUET_DEFAULTS
+from experiments.qsim.notebook_helpers.defaults import (
+    ACTIVE_RESET_DEFAULTS,
+    FLOQUET_DEFAULTS,
+)
+from fitting.error_amplification import fit_error_amplification
 
 SYNC_CYCLES = 2                 # scramble_sync_cycles of CFG-FL-20261208-00250 (jonginn 12-08)
 STARK_PROGRAM = 'qsim.sideband_stark.SidebandStarkAmplificationProgram'
@@ -45,12 +50,9 @@ STARK = dict(expts=1, reps=100, rounds=1, qubits=[0], f0g1_cavity=1, init_stor=0
              n_pulses=[0, 8, 16, 24, 32, 40], swept_params=['n_pulse', 'advance_phase'], normalize=False,
              active_reset=True, man_reset=True, storage_reset=False, prepulse=True, postpulse=True, init_fock=True,
              relax_delay=100, avoid_yoko=False)
-STARK_PASS = dict(coarse=dict(n_pulses=[0, 4, 8, 12, 16, 20], half_span=10.0, max_err=1.5),
-                  fine=dict(n_pulses=[0, 8, 16, 24, 32, 40], half_span=3.0, max_err=0.5))
+STARK_PASS = dict(coarse=dict(n_pulses=[0, 4, 8, 12, 16, 20], half_span=10.0),     # limits: storage.STARK_AUTOCAL
+                  fine=dict(n_pulses=[0, 8, 16, 24, 32, 40], half_span=3.0))
 N_PHASES = 51
-# added to the 11-07 rule (which assumed a supervised run): a fit to flat noise can have a small error and a centre
-# inside the scan (test: contrast 0.004, SNR 0.4 passed); the product peak must stand out (chk.gaussian numbers)
-MIN_AMP, MIN_SNR = 0.3, 3.0
 
 
 def floquet_settings(sync_cycles):
@@ -89,32 +91,13 @@ def _ea_kw(row, mode, param, which):
 
 
 def _ea_eval(row, param):
-    """11-07 accept rule; chk.gaussian only for the record and the edge test."""
+    """11-07 accept rule (``_checks.floquet_ea``) on the product peak (``fit_error_amplification``, no spike guard)."""
     def _eval(station, expt, kw):
         d = expt.data
         expt.analyze(data=d, state_fin='e', periodic=False)
-        x, prod, r = np.asarray(d['x_pts'], float), np.asarray(d['prod_avgi'], float), expt.estimate
-        err = float(r['center_err'])
-        opt, lo, hi = float(r['center']), float(x.min()), float(x.max())
-        _, info = chk.gaussian(r, min_r2=0.6)
-        info.update(fit=opt, fit_err=err, lo=lo, hi=hi)
-        peak = info.get('amp', 0) >= MIN_AMP and info.get('snr', 0) >= MIN_SNR
-        ok = bool(np.isfinite(opt) and lo < opt < hi and np.isfinite(err) and err < (hi - lo) / 4 and peak)
-        recentre, val = False, opt
-        if ok:
-            info.pop('reason', None); info.pop('edge_only', None)
-        else:
-            i = int(np.argmax(prod)) if np.all(np.isfinite(prod)) else None
-            if info.get('edge_only') and np.isfinite(opt) and lo - (hi - lo) < opt < hi + (hi - lo):
-                recentre = True
-                info['reason'] = f'fit {opt:.6g} at or past the scan edge: centre moved'
-            elif i is not None and (i <= 1 or i >= len(prod) - 2) and float(np.max(prod[2:-2])) < 0.7:
-                val, recentre = float(x[i]), True          # optimum outside the window: centre on that end, repeat
-                info['reason'] = f'maximum at the window end ({val:.6g}), nothing inside above 0.7: window moved'
-            else:
-                info['reason'] = (f'fit {opt:.6g} outside the scan [{lo:.6g}, {hi:.6g}]' if not (lo < opt < hi)
-                                  else f'no product peak (contrast {info.get("amp", 0):.2f}, SNR {info.get("snr", 0):.1f})'
-                                  if not peak else f'fit error {err:.3g} not below a quarter of the span')
+        x, prod = np.asarray(d['x_pts'], float), np.asarray(d['prod_avgi'], float)
+        r = fit_error_amplification(x, prod, periodic=False)
+        ok, info, val, recentre = chk.floquet_ea(r, x, prod)
         ch = fl_item(station, row, 'freq' if param == 'frequency' else 'gain', val)
         return Outcome(ok=ok, info=info, recentre=recentre, changes=[ch],
                        plot=plot_fit(x, prod, r, vline=val, xlabel=f'{row} Floquet {param}',
@@ -146,30 +129,15 @@ def stark_fit(expt, d):
 
 
 def _stark_eval(a, b, which):
-    max_err = STARK_PASS[which]['max_err']
     ra, rb = f'M1-S{a}', f'M1-S{b}'
 
     def _eval(station, expt, kw):
         d = expt.data
         expt.analyze(data=d, fit=True)
         x, prod = np.asarray(d['xpts'], float), np.asarray(d['prod_avgi'], float)
-        r = stark_fit(expt, d); err = float(r['center_err'])
-        opt, lo, hi = float(r['center']), float(x.min()), float(x.max())
-        _, info = chk.gaussian(r, min_r2=0.6)
-        info.update(fit=opt, fit_err=err, lo=lo, hi=hi, max_err=max_err)
-        peak = info.get('amp', 0) >= MIN_AMP and info.get('snr', 0) >= MIN_SNR
-        ok = bool(np.isfinite(opt) and lo < opt < hi and np.isfinite(err) and err < max_err and peak)
-        recentre = False
-        if ok:
-            info.pop('reason', None); info.pop('edge_only', None)
-        else:
-            if info.get('edge_only') and np.isfinite(opt) and lo - (hi - lo) < opt < hi + (hi - lo):
-                recentre = True
-                info['reason'] = f'phase {opt:.3f} at or past the scan edge: centre moved'
-            else:
-                info['reason'] = (f'phase {opt:.3f} outside the scan [{lo:.3f}, {hi:.3f}]' if not (lo < opt < hi)
-                                  else f'no product peak (contrast {info.get("amp", 0):.2f}, SNR {info.get("snr", 0):.1f})'
-                                  if not peak else f'phase fit error {err:.3g} deg not below {max_err}')
+        r = stark_fit(expt, d)
+        ok, info, recentre = chk.stark_phase(r, x, which)
+        opt = float(r['center'])
         return Outcome(ok=ok, info=info, recentre=recentre, changes=[fl_item(station, ra, 'phase', opt, from_row=rb)],
                        plot=plot_fit(x, prod, r, vline=opt,
                                      xlabel=f'advance phase on {ra} from {rb} (deg)', ylabel='product (normalised)'))

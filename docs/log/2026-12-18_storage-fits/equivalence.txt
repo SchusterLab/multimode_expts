@@ -1,0 +1,31 @@
+node kind | runs | decision changes | value changes only | errors
+---|---|---|---|---
+autocal.acceptance.readout_calibration | 2 | 0 | 0 | 0
+autocal.acceptance.walk_n3 | 2 | 0 | 0 | 0
+autocal.floquet.M1-Sx.ea_freq_coarse | 14 | 0 | 0 | 0
+autocal.floquet.M1-Sx.ea_freq_fine | 4 | 0 | 0 | 0
+autocal.floquet.M1-Sx.ea_gain_coarse | 8 | 0 | 0 | 0
+autocal.floquet.M1-Sx.ea_gain_fine | 4 | 0 | 0 | 0
+autocal.floquet.phase_coarse.Sa<-Sb | 12 | 0 | 0 | 0
+autocal.floquet.phase_fine.Sa<-Sb | 12 | 0 | 0 | 0
+autocal.storage.M1-Sx.chevron | 19 | 0 | 8 | 0
+autocal.storage.M1-Sx.converged | 17 | 0 | 0 | 0
+autocal.storage.M1-Sx.ea_freq_coarse | 45 | 0 | 0 | 0
+autocal.storage.M1-Sx.ea_freq_fine | 34 | 0 | 0 | 0
+autocal.storage.M1-Sx.ea_freq_fine2 | 19 | 0 | 0 | 0
+autocal.storage.M1-Sx.ea_freq_wide | 21 | 0 | 0 | 0
+autocal.storage.M1-Sx.ea_gain | 65 | 0 | 0 | 0
+autocal.storage.M1-Sx.ea_gain_fine | 24 | 0 | 0 | 0
+autocal.storage.M1-Sx.len_rabi | 16 | 0 | 0 | 0
+autocal.storage.M1-Sx.spec | 87 | 0 | 0 | 0
+autocal.storage_rabi.M1-Sx.len_rabi | 14 | 0 | 0 | 0
+total | 419 | 0 | 8 | 0
+
+c4894.3 autocal.storage.M1-S4.chevron [flux-0.40mA] stored ok True: old ok True recentre False value 878.8094195913972 () -> new ok True recentre False value 878.8108840919247 ()
+c8zsb.2 autocal.storage.M1-S2.chevron [flux-0.40mA] stored ok True: old ok True recentre False value 522.9130103466711 () -> new ok True recentre False value 522.91366419445 ()
+c92j8.2 autocal.storage.M1-S5.chevron [flux-0.40mA] stored ok True: old ok True recentre False value 1055.009921973648 () -> new ok True recentre False value 1055.0067870228108 ()
+cjkq6.2 autocal.storage.M1-S1.chevron [flux-0.40mA] stored ok True: old ok True recentre False value 351.2214031280577 () -> new ok True recentre False value 351.22177981066324 ()
+c886z.2 autocal.storage.M1-S2.chevron [flux-0.40mA] stored ok True: old ok True recentre False value 522.9136533889493 () -> new ok True recentre False value 522.9162167452473 ()
+c7e3c.2 autocal.storage.M1-S7.chevron [flux-0.40mA] stored ok True: old ok True recentre False value 1425.6182639514334 () -> new ok True recentre False value 1425.6146162757716 ()
+c33z4.2 autocal.storage.M1-S4.chevron [flux-0.40mA] stored ok True: old ok True recentre False value 878.815679235095 () -> new ok True recentre False value 878.8108726728167 ()
+cc4hh autocal.storage.M1-S6.chevron [flux-0.40mA] stored ok True: old ok True recentre False value 1247.06654140723 () -> new ok True recentre False value 1247.0629915395452 ()

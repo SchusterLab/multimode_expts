@@ -1,10 +1,12 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
-from experiments.qsim.qsim_base import QsimProgram, QsimExperiment
-from scipy.optimize import curve_fit
-from fitting.fitting import decaysin1
-from fitting.fit_utils import guess_decaysin_params
+from experiments.qsim.qsim_base import QsimExperiment, QsimProgram
+from experiments.trust import TrustRule
+from fitting.contract import result_scalars
+from fitting.display import show_fit
+from fitting.ramsey import assess_ramsey, fit_ramsey
+
 
 class QsimCavityT2Program(QsimProgram):
     def core_pulses(self):
@@ -34,55 +36,37 @@ class QsimCavityT2Program(QsimProgram):
         self.sync_all()
 
 
-class QsimCavityT2Experiment(QsimExperiment):
-    def analyze(self, data=None, **kwargs):
+class QsimCavityT2Experiment(TrustRule, QsimExperiment):
+    def analyze(self, data=None, fit=True, **kwargs):
+        """Ramsey of M1 (init_stor 0) or a storage mode: fitting.ramsey.assess_ramsey on the I channel at the
+        programmed ramsey_freq (``TRUST``): ``self.trust_result`` and ``ramsey_*`` in the data dict; the Q channel's
+        fit is ``self.fit_q``. T2* is ``decay``."""
         if data is None:
             data = self.data
-
-        time = np.asarray(data["xpts"])
-        max_freq = 0.5 / (time[1] - time[0])
-
-        for channel in ["avgi", "avgq"]:
-            guess = guess_decaysin_params(time, data[channel])
-            fit, covariance = curve_fit(
-                decaysin1,
-                time,
-                data[channel],
-                p0=guess,
-                bounds=(
-                    [-np.inf, 0, -np.inf, 0, -np.inf],
-                    [np.inf, max_freq, np.inf, np.inf, np.inf],
-                ),
-                maxfev=20000,
-            )
-            data[f"fit_{channel}"] = fit
-            data[f"fit_err_{channel}"] = covariance
-
+        if not fit:
+            self.trust_result = None
+            return data
+        t = np.asarray(data["xpts"], float)
+        rf = float(self.cfg.expt.ramsey_freq)
+        self.trust_result = assess_ramsey(t, data["avgi"], rf)
+        self.fit_q = fit_ramsey(t, data["avgq"], rf)
+        data.update(result_scalars(self.trust_result, "ramsey_"))
         return data
 
     def display(self, data=None, fit=True, **kwargs):
         if data is None:
             data = self.data
-        _default_size = kwargs.get("figsize", (8, 6))
+        if fit and getattr(self, "trust_result", None) is None:
+            self.analyze(data)
         time = np.asarray(data["xpts"])
         _mode = self.cfg.expt.init_stor
         _name = "Manipulate" if _mode == 0 else f"Storage {_mode}"
-
-        fig, axes = plt.subplots(2, 1, figsize= _default_size, sharex=True)
-        
-        for ax, channel in zip(axes, ["avgi", "avgq"]):
-            ax.plot(time, data[channel], ".", label="Measured")
-            if fit:
-                params = data[f"fit_{channel}"]
-                ax.plot(
-                    time,
-                    decaysin1(time, *params),
-                    label=f"T2* = {params[3]:.1f} us",
-                )
-            ax.set_ylabel(channel)
-            ax.legend()
-
-        axes[0].set_title(f"{_name} Ramsey")
+        fig, axes = plt.subplots(2, 1, figsize=kwargs.get("figsize", (8, 6)), sharex=True)
+        for ax, channel, res in ((axes[0], "avgi", getattr(self, "trust_result", None)),
+                                 (axes[1], "avgq", getattr(self, "fit_q", None))):
+            res = res if fit and res is not None else {}
+            show_fit(time, data[channel], res, ax=ax, ylabel=channel,
+                     title=(f"{_name} Ramsey, T2* {res.get('decay', np.nan):.1f} us" if res else f"{_name} Ramsey"))
         axes[1].set_xlabel("Wait time (us)")
         fig.tight_layout()
         plt.show()
