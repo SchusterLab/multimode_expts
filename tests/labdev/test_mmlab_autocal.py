@@ -149,8 +149,14 @@ class LiveCtx(Ctx):
 
 
 def test_graph_phases_need_a_native_configuration(dev):  # noqa: F811
-    with pytest.raises(RuntimeError, match="native"):
-        autocal.autocal(Ctx(dev), ladder="readout,qubit")
+    """On a v1-form configuration (the flux-* branches until they are migrated) the job refuses at its start: it does
+    not skip readout/qubit and go on with the v1 phases; no run, no value."""
+    for ladder in ("readout,qubit", "qubit,ladder", "all"):
+        ctx = Ctx(dev)
+        with pytest.raises(RuntimeError, match="readout/qubit phases need a native configuration: run "
+                                               "mmlab.migrate:native first"):
+            autocal.autocal(ctx, ladder=ladder)
+        assert ctx.saved == [] and ctx.params == []
 
 
 def test_graph_phases_run_first_and_the_v1_phases_see_their_values(native_dev, monkeypatch):  # noqa: F811

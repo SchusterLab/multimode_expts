@@ -363,8 +363,8 @@ def autocal(ctx, ladder: str = "readout,qubit", steps: str = "", start_at: str =
         from mmlab import calib
         from mmlab.core.device import is_native
         if not is_native(ctx.device()):
-            raise RuntimeError(f"the {', '.join(graph_phases)} phase(s) are node graphs (mmlab.calib) and need a "
-                               "configuration with native keys: migrate the branch first (mmlab.migrate:native)")
+            raise RuntimeError(f"readout/qubit phases need a native configuration: run mmlab.migrate:native first "
+                               f"(asked for {', '.join(graph_phases)}; they are node graphs, mmlab.calib; nothing ran)")
         for ph in graph_phases:
             rep = calib.run(ctx, phase=ph, coupler_A=coupler_A)
             graph.append(rep)
