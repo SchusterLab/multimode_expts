@@ -94,16 +94,3 @@ def ea_rows_panel(d, xlabel='', vline=None):
         ax.figure.colorbar(m, ax=ax, label='I (a.u.)', pad=0.01)
         ax.set_xlabel(xlabel); ax.set_title('raw rows', fontsize=9, loc='right')
     return _plot
-
-
-def ea_fit(expt, d, state_fin):
-    """The error-amplification product of a job and its peak fit (``fitting.error_amplification``), with the guard
-    against an isolated first-point spike: on the v2 path the first point of a scan often reads high in every row
-    (12-11/12: 8 of 16 sideband frequency scans; 0.45 mA f1-g2 c6vc4: the fit took point 0 in 4 retries while the
-    real peak sat at 1998.09 MHz). Returns the fit result (``_x``, ``_y``: the fitted points) and the mask of the
-    kept scan points."""
-    expt.analyze(data=d, state_fin=state_fin, periodic=False, drop_spike=True)
-    r = expt.estimate
-    keep = np.ones(len(np.asarray(d['x_pts'])), bool)
-    keep[0] = not r['first_point_dropped']
-    return r, keep

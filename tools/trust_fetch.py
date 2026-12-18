@@ -9,6 +9,7 @@ from the repo root:
     & $HOME\\.venvs\\labdev-mm\\Scripts\\python.exe -P tools\\trust_fetch.py [cache_dir]
     & $HOME\\.venvs\\labdev-mm\\Scripts\\python.exe -P tools\\trust_fetch.py autocal [cache_dir]   # the autocal runs
     & $HOME\\.venvs\\labdev-mm\\Scripts\\python.exe -P tools\\trust_fetch.py m1 [cache_dir]        # M1 runs, ef T1 runs
+    & $HOME\\.venvs\\labdev-mm\\Scripts\\python.exe -P tools\\trust_fetch.py storage [cache_dir]   # storage, Floquet, acceptance
 
 The cache (default ``.trust_cache/``, not in git): one ``<run code>.npz`` per run (its arrays) and ``runs.json`` (per run:
 run code, job code (a job can store several runs), run id, experiment, start time, the expt config, the stored result scalars and the readout/qubit config values
@@ -75,11 +76,11 @@ def autocal_family(node: str):
     return next((fam for pat, fam in AUTOCAL if re.match(pat, node)), None)
 
 
-def _store(client, row, cache, experiment):
+def _store(client, row, cache, experiment, drop=()):
     d = client.load(row["id"])
-    arrays = {k: np.asarray(v) for k, v in d.items() if not k.startswith("_")}
+    arrays = {k: np.asarray(v) for k, v in d.items() if not k.startswith("_") and k not in drop}
     np.savez_compressed(cache / f"{row['code']}.npz", **arrays)
-    mismatch = data_mismatch(row.get("datasets") or {}, arrays)
+    mismatch = data_mismatch({k: v for k, v in (row.get("datasets") or {}).items() if k not in drop}, arrays)
     device = row.get("device") or {}
     dev = (device.get("mm") or {}).get("hardware", {}).get("device", {})
     native_q = ((device.get("targets") or {}).get("q") or {})       # a native config (mmlab-native-1): q:qubit.*, q:readout.*
@@ -173,9 +174,43 @@ def fetch_m1(cache=DEFAULT / "m1"):
     return cache
 
 
+# phase 3 (storage): every stored autocal run of the storage, storage_rabi, Floquet and acceptance phases
+STORAGE_NODES = r"^autocal\.(storage|storage_rabi|floquet|acceptance)\."
+
+
+def fetch_storage(cache=DEFAULT / "storage"):
+    """The storage, Floquet and acceptance autocal runs, for tools/storage_fixture.py. Per run also: node, autocal_ok
+    (runs.ok), branch (the job's config_ref), the coupler current, M1 f_ge and the two swap tables of the run's config
+    (storage_swap_csv, floquet_swap_csv: the seed rules read them). The per-shot arrays (idata, qdata) are left out."""
+    import re
+    from labdev import client
+    cache = Path(cache)
+    cache.mkdir(parents=True, exist_ok=True)
+    rows = client.sql(f"select {COLS}, j.config_ref as branch from runs r join jobs j on j.id = r.job_id "
+                      "where r.setup = 'bf5' and j.entry = 'mmlab.autocal:autocal' and r.experiment like 'autocal.%' "
+                      "order by r.id")
+    meta = []
+    for row in rows:
+        if not re.match(STORAGE_NODES, row["experiment"]):
+            continue
+        m = _store(client, row, cache, "Storage", drop=("idata", "qdata"))
+        mm = (row.get("device") or {}).get("mm") or {}
+        dev = (mm.get("hardware") or {}).get("device") or {}
+        m.update(node=row["experiment"], autocal_ok=bool(row["ok"]), branch=row.get("branch"),
+                 coupler_A=_plain(((row.get("device") or {}).get("hw") or {}).get("yoko_coupler", {}).get("current")),
+                 m1_f_ge=_plain((dev.get("manipulate") or {}).get("f_ge")),
+                 storage_swap_csv=mm.get("storage_swap_csv"), floquet_swap_csv=mm.get("floquet_swap_csv"),
+                 result_full=_plain(row.get("result") or {}))
+        meta.append(m)
+    (cache / "runs.json").write_text(json.dumps(meta, indent=1))
+    return cache
+
+
 if __name__ == "__main__":
     if sys.argv[1:2] == ["autocal"]:
         print(fetch_autocal(*sys.argv[2:3]))
+    elif sys.argv[1:2] == ["storage"]:
+        print(fetch_storage(*sys.argv[2:3]))
     elif sys.argv[1:2] == ["m1"]:
         print(fetch_m1(*sys.argv[2:3]))
     else:

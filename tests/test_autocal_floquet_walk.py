@@ -8,6 +8,7 @@ from slab import AttrDict
 from fitting.error_amplification import fit_error_amplification
 from fitting.models import gaussian
 from experiments.autocal import _floquet, _walk
+from fitting.walk import check_walk, fit_walk
 from theory.qsim.agp_ensemble import ensemble_populations
 
 RNG = np.random.default_rng(1)
@@ -89,23 +90,23 @@ def model(n, detunings=(0, 0, 0, 0), g=G, t=None, kerr=-0.018):
 def test_walk_rule_follows_the_depth_of_the_model():
     # 12-11 station: Kerr -46 kHz; the model's first dip is only to ~1.3 of 3, so a fixed n/2 limit fails a good walk
     t, p = model(3, kerr=-0.0464)
-    met = _walk.walk_metrics(t, p + 0.05 * RNG.standard_normal(p.shape), p, 3, G)
-    assert met['model_m1_min'] > 1.2 and _walk.walk_verdict(met, 3)[0], met
+    met = fit_walk(t, p + 0.05 * RNG.standard_normal(p.shape), p, 3, G)
+    assert met['model_m1_min'] > 1.2 and not check_walk(met), met
     stuck = np.zeros_like(p); stuck[:, 0] = 3.0
-    assert not _walk.walk_verdict(_walk.walk_metrics(t, stuck, p, 3, G), 3)[0]
+    assert check_walk(fit_walk(t, stuck, p, 3, G))
 
 
 def test_walk_rule_passes_the_model_with_noise_and_fails_a_bad_walk():
     t, p = model(3)
     noisy = p + 0.05 * RNG.standard_normal(p.shape)
-    met = _walk.walk_metrics(t, noisy, p, 3, G)
-    assert _walk.walk_verdict(met, 3)[0], met
+    met = fit_walk(t, noisy, p, 3, G)
+    assert not check_walk(met), met
     stuck = np.zeros_like(p); stuck[:, 0] = 3.0                           # no swap at all
-    ok, why = _walk.walk_verdict(_walk.walk_metrics(t, stuck, p, 3, G), 3)
-    assert not ok and 'leave M1' in why
+    why = check_walk(fit_walk(t, stuck, p, 3, G))
+    assert 'leave M1' in why
     _, bad = model(3, detunings=(0.03, 0, 0, 0))                          # one Floquet frequency 30 kHz off
-    ok, why = _walk.walk_verdict(_walk.walk_metrics(t, bad + 0.05 * RNG.standard_normal(p.shape), p, 3, G), 3)
-    assert not ok, why
+    why = check_walk(fit_walk(t, bad + 0.05 * RNG.standard_normal(p.shape), p, 3, G))
+    assert why
 
 
 def test_walk_step_evaluates_against_the_model(monkeypatch):

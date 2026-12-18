@@ -14,6 +14,12 @@ from a map of swap length x drive frequency, and the check of the fit.
 The result also gives best_contrast_freq, the row with the largest fitted contrast: the old rule of
 ``ChevronFitting`` (``best_frequency_contrast``), quantised to the frequency grid, kept to compare.
 
+``fit_chevron(..., **STORAGE_FIT)`` (the storage swap): a row counts from half a period (``min_periods`` 0.5) and
+with 0.15 of the largest contrast. A slow storage swap (0.40 mA M1-S6, pi 7-15 us) has only 0.5-0.75 periods in its
+resonant rows, which are the cleanest rows of the map (R^2 0.98-0.99: cc4hh at gain 1500, c7mqr.2 at 3000); with one
+period they drop out and the map is refused. A half period is a full swap: a monotonic drift of noise (the ladder case
+above) does not start at the photon-in-M1 level and does not follow the rate form, which the storage check tests.
+
 ``check_chevron(fit)`` (autocal's storage rule):
   at least ``min_rows`` rows oscillate (storage 5; ladder 3);
   f0 inside the scan with ``edge_steps`` frequency steps free at both ends (storage 0.5; ladder 0). The ladder
@@ -22,7 +28,15 @@ The result also gives best_contrast_freq, the row with the largest fitted contra
   and 3 rows, f0 1996.18 and 1996.03 MHz, 0.37 and 0.21 MHz above the lowest row; the N = 1 map of that run 1996.26);
   the rates follow the generalised Rabi form: rms of the rate residuals < ``max_rate_rms_rel`` (0.4) x rabi;
   with ``start_high`` the row nearest f0 starts above its mean (a storage swap starts with the photon in M1; the
-  ladder chevron starts its lengths at 2 us, so the start level says nothing there).
+  ladder chevron starts its lengths at 2 us, so the start level says nothing there);
+  ``min_rows_each_side`` used rows below and above f0 (storage 1): the minimum of the rates is bracketed, so f0 is
+  not an extrapolation from one side (the rate-fit form of finding 4 of docs/status/autocal.md: a best row at an end
+  of the window means the window must move);
+  ``max_step_rabi``: the frequency step at most this many on-resonance rates (storage 1.5; finding 16: a window of
+  1.2 MHz in 11 rows is too coarse for a 33-70 kHz swap, only 2 rows oscillate). The stored accepted storage chevrons
+  have 0.27-1.05; ``theory.storage_seeds.chevron_window`` places a window of about 6 rates in 11 rows (0.6).
+When the window is the problem (f0 near or past an edge, or the minimum not bracketed) and the rate fit itself is
+good, ``next_window_center(fit)`` gives the centre to move to (f0, at most one span away), for a repeat.
 ``AUTOCAL_STORAGE`` / ``AUTOCAL_LADDER`` are autocal's limits, ``TRUST`` the trust rule of the 2D
 ``LengthRabiGeneralF0g1Experiment`` (a sideband chevron, as the ladder).
 
@@ -36,9 +50,13 @@ from fitting import quality as Q
 from fitting.contract import Estimate, checks, failed, fit_model, from_fit, judge
 from fitting.oscillation import fit_decaysin
 
-AUTOCAL_STORAGE = dict(min_rows=5, edge_steps=0.5, max_rate_rms_rel=0.4, start_high=True)
-AUTOCAL_LADDER = dict(AUTOCAL_STORAGE, min_rows=3, edge_steps=0.0, start_high=False)
+AUTOCAL_STORAGE = dict(min_rows=5, edge_steps=0.5, max_rate_rms_rel=0.4, start_high=True, min_rows_each_side=1,
+                       max_step_rabi=1.5)
+AUTOCAL_LADDER = dict(AUTOCAL_STORAGE, min_rows=3, edge_steps=0.0, start_high=False, min_rows_each_side=0,
+                      max_step_rabi=None)
 TRUST = AUTOCAL_LADDER
+TRUST_STORAGE = AUTOCAL_STORAGE
+STORAGE_FIT = dict(min_periods=0.5, min_contrast_frac=0.15)
 
 
 class ChevronFit(Estimate, total=False):
@@ -58,6 +76,9 @@ class ChevronFit(Estimate, total=False):
     lo: float
     hi: float
     step: float
+    rows_below: int
+    rows_above: int
+    step_rabi: float
 
 
 def _r2(y, yfit):
@@ -131,6 +152,8 @@ def fit_chevron(freqs, t, z, *, min_r2=0.5, min_periods=1.0, min_contrast_frac=0
     chi2 = (float(np.sum((resid / werr) ** 2) / fit.nfree) if fit.nfree > 0 and np.all(np.isfinite(werr) & (werr > 0))
             else np.nan)
     out = from_fit(ChevronFit, rule, fit, fu, w, amp=cmax, **base,
+                   rows_below=int(np.sum(fu < f0)), rows_above=int(np.sum(fu > f0)),
+                   step_rabi=step / om if om > 0 else np.nan,
                    rate_rms_rel=float(np.sqrt(np.mean(resid ** 2)) / om) if om > 0 else np.nan,
                    contrast_at_f0=float(r0["contrast"]) if r0 else np.nan,
                    start_high_at_f0=bool(r0["start_high"]) if r0 else False, _rows=table)
@@ -144,10 +167,14 @@ def fit_chevron(freqs, t, z, *, min_r2=0.5, min_periods=1.0, min_contrast_frac=0
     return out
 
 
-def check_chevron(fit: dict, *, min_rows=5, edge_steps=0.5, max_rate_rms_rel=0.4, start_high=False) -> str:
-    """The check of a chevron fit (module doc): '' or the reason of the first failed test."""
+def check_chevron(fit: dict, *, min_rows=5, edge_steps=0.5, max_rate_rms_rel=0.4, start_high=False,
+                  min_rows_each_side=0, max_step_rabi=None) -> str:
+    """The check of a chevron fit (module doc): '' or the reason of the first failed test. A None limit is not
+    tested."""
     f0, lo, hi, step = fit["f0"], fit["lo"], fit["hi"], fit["step"]
     m = edge_steps * step
+    below, above = fit.get("rows_below", 0), fit.get("rows_above", 0)
+    sr = fit.get("step_rabi", np.nan)
     return checks([
         (fit["rows_fitted"] >= min_rows,
          f"only {fit['rows_fitted']} chevron rows oscillate (need {min_rows}): low signal-to-noise", Q.NOISE),
@@ -157,7 +184,25 @@ def check_chevron(fit: dict, *, min_rows=5, edge_steps=0.5, max_rate_rms_rel=0.4
          "the resonance row does not start at the photon-in-M1 level (not a swap from M1)", Q.SHAPE),
         (fit["rate_rms_rel"] < max_rate_rms_rel,
          f"rates do not follow the generalised Rabi form (rms {fit['rate_rms_rel']:.2f} of Omega)", Q.SHAPE),
+        (min(below, above) >= min_rows_each_side,
+         f"the rate minimum is not bracketed: {below} used rows below f0, {above} above (need {min_rows_each_side} "
+         "each side; center at the edge)", Q.EDGE),
+        (max_step_rabi is None or not sr > max_step_rabi,
+         f"frequency step {step:.3g} MHz is {sr:.2f} on-resonance rates (max {max_step_rabi}): rows too coarse for "
+         "this swap rate", Q.UNRESOLVED),
     ])
+
+
+def next_window_center(fit: dict) -> float:
+    """The window centre for a repeat when only the window is wrong: f0 of a fit whose rates follow the generalised
+    Rabi form (rms < 0.4 rabi, at least 3 rows used), moved at most one span from the old centre. NaN when the fit
+    cannot place the resonance."""
+    f0, lo, hi = fit.get("f0", np.nan), fit.get("lo", np.nan), fit.get("hi", np.nan)
+    if not (fit.get("ok") and np.isfinite(f0) and fit.get("rows_used", 0) >= 3
+            and fit.get("rate_rms_rel", np.inf) < 0.4):
+        return np.nan
+    c, span = 0.5 * (lo + hi), hi - lo
+    return float(np.clip(f0, c - span, c + span))
 
 
 def assess_chevron(freqs, t, z, **limits) -> ChevronFit:
