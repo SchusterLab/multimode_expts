@@ -35,7 +35,7 @@ from mmlab.core.run import Data
 
 DAC = 1 / 32766                     # one v1 DAC unit as a v2 gain fraction
 DECAY = dict(span_frac=(0.05, 0.5), max_rel_err=0.3)      # SCAN_TOO_SHORT: T <= scan / 2, error <= 30 %
-signal = Q._y                       # the trace on its principal IQ axis (public in mmlab.qubit after stream C part 2)
+signal = Q.signal                   # the trace on its principal IQ axis
 
 # ---- what the pulse factories read (mmlab/core/device.py) ----------------------------------------------------------
 READOUT = ["q:readout.*"]
