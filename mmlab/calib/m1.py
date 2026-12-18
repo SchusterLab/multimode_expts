@@ -573,11 +573,44 @@ def gain_to_alpha(dev, alpha_max=G2A_MAX_ALPHA, n=41, max_rel=0.15, reps=2000, r
                                       f"{MODE}:alpha_scale": float(r["alpha_scale"])})
 
 
+def fit_kerr_node(detuning: float, f_drive: float, g2a: float):
+    """fitting.cavity_kerr.assess_kerr_ramsey (TRUST: chi2, snr, bounds, no rival minimum, K resolved) on the
+    traces of mmlab.m1.cavity_kerr (one per alpha, principal-axis signal): `kerr` (MHz) = kerr_khz / 1000."""
+    inner = E._fit_kerr(detuning, f_drive, g2a)
+
+    def fit(d: Data) -> dict:
+        r = inner(d)
+        why = r.get("reason", "") if not r.get("ok") else ""
+        r = _plain(dict(r, reason=why))
+        x = np.asarray(d.x["wait"], float)
+        r["n_points"] = int(np.size(d.z["m"]))
+        r["span"] = float(np.ptp(x)) if x.size else np.nan
+        return r
+    return fit
+
+
+@node(reads=_u(READOUT, DISPLACE, SLOW_PI), writes=[f"{MODE}:kerr"], span="span")
+def kerr_node(dev, alpha_lo=0.5, alpha_hi=1.7, n_alpha=5, start=0.01, span=8.0, n=161, detuning=1.0, max_abs=0.1,
+              reps=300, relax=RELAX):
+    """The M1 self-Kerr (on request; manipulate phase with kerr=true): the cavity Ramsey at n_alpha displacements
+    |alpha| alpha_lo .. alpha_hi (mmlab.m1.cavity_kerr: one program, alpha outer, wait inner over `span` us, virtual
+    detuning `detuning` MHz), the global Fock-basis fit of fitting.cavity_kerr with its TRUST check (the Kerr pilot
+    of 12-13, docs/log/2026-12-13_kerr-pilot.md). A K that one standard error leaves unresolved over the window
+    (UNRESOLVED) gets a longer window (`span`); a value beyond max_abs (0.1 MHz) is CHANGE_TOO_LARGE. Writes M1:kerr."""
+    m = dev.mode(MODE)
+    scan = E.cavity_kerr(dev, Sweep(start, start + float(span), int(n)), Sweep(alpha_lo, alpha_hi, int(n_alpha)),
+                         detuning=detuning, reps=reps, relax=relax)
+    scan = replace(scan, fit=fit_kerr_node(detuning, m.freq, m.gain_to_alpha))
+
+    return Measure(scan, check=lambda r: first(Verdict.of(r), within("kerr", 0.0, r.get("kerr"), max_abs=max_abs)),
+                   propose=lambda r: {f"{MODE}:kerr": float(r["kerr"])})
+
+
 def manipulate_nodes() -> list:
     return [revival_time, parity_freq, cavity_ramsey, single_shot_ar, gain_to_alpha]
 
 
-def phases(top: int = 2) -> dict:
-    """{phase: [nodes]} in run order."""
-    return {"ladder": ladder_nodes(top), "manipulate": manipulate_nodes()}
+def phases(top: int = 2, kerr: bool = False) -> dict:
+    """{phase: [nodes]} in run order; kerr: the manipulate phase ends with the Kerr node (on request)."""
+    return {"ladder": ladder_nodes(top), "manipulate": manipulate_nodes() + ([kerr_node] if kerr else [])}
 

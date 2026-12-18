@@ -295,7 +295,8 @@ def native_to_hardware(values: dict) -> dict:
     return tree
 
 
-_NATIVE_ONLY = {"mmlab.schema", "active_reset.settle", "active_reset.margin", "active_reset.wait", "qubit.T2r", "qubit.T2e"}
+_NATIVE_ONLY = {"mmlab.schema", "active_reset.settle", "active_reset.margin", "active_reset.wait", "qubit.T2r", "qubit.T2e",
+                "readout.confusion.sequential", "readout.confusion.sequential_modes"}
 _NATIVE_ONLY_BY_KIND = {("storage", "freq")}      # (target kind, key): no v1 value (swap.ramp_sigma: a dataset key)
 
 

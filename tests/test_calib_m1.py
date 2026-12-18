@@ -105,8 +105,8 @@ def test_edges_across_phases():
     assert by["qubit"] == [] and by["ladder"][0] == "e1-f1.seed" and "g1-e1.ramsey" not in by["ladder"]
     assert by["manipulate"] == []                                     # |1> does not use e1-f1
     assert calib.rerun_by_phase(["q:qubit.T1"])["ladder"] == []
-    assert calib.rerun_by_phase(["M1:alpha_scale"]) == dict(readout=[], qubit=[], ladder=[],
-                                                           manipulate=["gain_to_alpha"])
+    by = calib.rerun_by_phase(["M1:alpha_scale"])
+    assert by.pop("manipulate") == ["gain_to_alpha"] and not any(by.values())
 
 
 def test_photon_one_ramseys_write_the_measured_chi():

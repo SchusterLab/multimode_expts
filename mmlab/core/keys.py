@@ -159,6 +159,11 @@ QUBIT = [
     K("readout.confusion.plain", "1", "confusion matrix [P(g|g), P(e|g), P(g|e), P(e|e)], no reset", type="list"),
     K("readout.confusion.reset", "1", "confusion matrix with reset", type="list"),
     K("readout.confusion.active_reset", "1", "confusion matrix with active reset", type="list"),
+    K("readout.confusion.sequential", "1", "confusion matrices of the sequential multiparity readout, "
+      "C[prepared n][measured n][read step] (n mod 4; acceptance node readout_calibration, mmlab/calib/acceptance.py)",
+      type="list"),
+    K("readout.confusion.sequential_modes", "1", "the read modes of readout.confusion.sequential in step order (0: M1, "
+      "k: S<k>)", type="list"),
     K("readout.man1_drive_list", "v1", "v1 readout.man1_drive_list", type="list", v1=True),
     K("readout.man2_drive_list", "v1", "v1 readout.man2_drive_list", type="list", v1=True),
     K("active_reset.settle", "us", "wait from the end of a readout to the feedback decision (MMProgramV2 "
@@ -192,6 +197,10 @@ SWAP_ROW = [
     _gain("swap.gain", "swap gain; v1 `gain (DAC units)`"),
     K("swap.ramp_sigma", "us", "ramp sigma of the swap's flat_top; not set: \"\":storage.ramp_sigma (what v1 used for "
       "every row; no v1 column)", lo=0.0),
+    K("swap.line_freq", "MHz", "the weak-drive line of this swap (storage spectroscopy node, mmlab/calib/storage.py): "
+      "with swap.line_gain one point of the shift model f(g) = f0 + a g^2 that seeds the swap at another gain and the "
+      "Floquet frequency (no v1 column)"),
+    _gain("swap.line_gain", "the drive gain of swap.line_freq (no v1 column)"),
     K("swap.rate_poly_g", "MHz", f"beam-splitter rate vs gain, qubit in g: {POLY_NOTE} (v1 `bs_rate_coeffs_g`)",
       type="list"),
     K("swap.rate_poly_e", "MHz", "the same, qubit in e (v1 `bs_rate_coeffs_e`)", type="list"),
