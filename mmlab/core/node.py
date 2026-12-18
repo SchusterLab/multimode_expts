@@ -197,6 +197,14 @@ class Node:
         """The node with other default parameters."""
         return replace(self, params=MappingProxyType({**self.params, **params}))
 
+    def variant(self, name: str, reads: Iterable[str] | None = None, writes: Iterable[str] | None = None,
+                **params) -> Node:
+        """The same function as another node: a new name, other defaults, and (when they change) other reads or
+        writes (a Ramsey with active reset reads the reset's keys too)."""
+        return replace(self, name=name, reads=self.reads if reads is None else _check_patterns(name, reads),
+                       writes=self.writes if writes is None else _check_patterns(name, writes),
+                       params=MappingProxyType({**self.params, **params}))
+
     def defaults(self) -> dict:
         import inspect
         out = {k: p.default for k, p in inspect.signature(self.fn).parameters.items()
@@ -398,7 +406,8 @@ class Rule:
 
 RULES: tuple[Rule, ...] = (
     Rule("recentre", frozenset({Reason.EDGE}), 1, "recentre"),
-    Rule("widen", frozenset({Reason.EDGE, Reason.OUT_OF_BAND, Reason.SCAN_TOO_SHORT}), 2, "widen", 3.0, repeat=True),
+    Rule("widen", frozenset({Reason.EDGE, Reason.OUT_OF_BAND}), 2, "widen", 3.0, repeat=True),
+    Rule("lengthen", frozenset({Reason.SCAN_TOO_SHORT}), 2, "widen", 3.0),     # no repeat: the decay sets the length
     Rule("narrow", frozenset({Reason.UNRESOLVED}), 1, "narrow", 3.0),
     Rule("more_reps", frozenset({Reason.NOISE, Reason.NO_FIT}), 1, "more_reps", 3.0),
     Rule("retry", frozenset({Reason.JOB_ERROR}), 1, "retry"),
@@ -492,7 +501,7 @@ class Runner:
         t0 = time.time()
         dev = self.backend.device()
         v = view(dev, nd)
-        extra = dict(node=nd.name, params=_plain(params), rule=rule, reads=list(nd.reads), writes=list(nd.writes))
+        extra = dict(node=nd.name, node_params=_plain(params), rule=rule, reads=list(nd.reads), writes=list(nd.writes))
         try:
             out = nd(v, **params)
         except UndeclaredRead:
@@ -524,7 +533,8 @@ class Runner:
             r.update({f"check_{k}": x for k, x in ver.info.items() if isinstance(x, (int, float, str))})
             return r
         try:
-            res = self.backend.measure(nd, replace(m.scan, fit=estimator), extra)
+            res = self.backend.measure(nd, replace(m.scan, fit=estimator, name=f"node.{nd.name}",
+                                                   title=m.scan.title or f"{nd.name} ({m.scan.name})"), extra)
         except UndeclaredRead:
             raise
         except Exception as e:      # noqa: BLE001

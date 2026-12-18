@@ -174,7 +174,7 @@ def test_verdict_reads_the_codes_of_the_fitting_checks():
 
 
 @pytest.mark.parametrize("reason, rule", [
-    (Reason.EDGE, "recentre"), (Reason.OUT_OF_BAND, "widen"), (Reason.SCAN_TOO_SHORT, "widen"),
+    (Reason.EDGE, "recentre"), (Reason.OUT_OF_BAND, "widen"), (Reason.SCAN_TOO_SHORT, "lengthen"),
     (Reason.UNRESOLVED, "narrow"), (Reason.NOISE, "more_reps"), (Reason.NO_FIT, "more_reps"),
     (Reason.JOB_ERROR, "retry"), (Reason.NOT_CONVERGED, "restart"),
     (Reason.CHANGE_TOO_LARGE, None), (Reason.SHAPE, None), (Reason.LIMIT, None), (Reason.READOUT, None)])

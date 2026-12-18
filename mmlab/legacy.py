@@ -278,7 +278,7 @@ def native_to_hardware(values: dict) -> dict:
     return tree
 
 
-_NATIVE_ONLY = {"mmlab.schema", "active_reset.settle", "active_reset.margin", "active_reset.wait"}
+_NATIVE_ONLY = {"mmlab.schema", "active_reset.settle", "active_reset.margin", "active_reset.wait", "qubit.T2r", "qubit.T2e"}
 
 
 def _holes(v) -> bool:
