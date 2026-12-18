@@ -103,4 +103,23 @@ Differences from the old autocal, on purpose:
 
 ## On the device (bf5, coupler 0.4 mA)
 
-DEVICE_TABLE
+2026-12-17, coupler 0.4 mA. The graph ran on `rebuild-graph-0.40mA` (from `rebuild-native-0.40mA`), the old autocal (`mmlab.autocal:autocal ladder=readout,qubit`, the v2 ports) on `rebuild-graph-v1-0.40mA` (from `rebuild-0.40mA`, v1 form), interleaved, one job at a time: G1 18:25-18:36, O1 18:38-18:46, G2 18:48-18:59, O2 19:00-19:12. Every graph node passed on its first try in both runs; the old autocal passed every step (O2: ef_spec once more with 3x reps, low SNR).
+
+Jobs and runs: G1 = c9qf8 (readout), c3ay2 .. c3ay2.13 (qubit); G2 = cqe3r, c76xj .. c76xj.13; O1 = c28m5 .. c28m5.12; O2 = caes2 .. caes2.13. Gains in v1 DAC units (fraction x 32766). Errors: the graph's fit errors (the old autocal does not store them).
+
+| value | relax (us) | G1 | O1 | G2 | O2 | fit error (graph) | verdict |
+|---|---|---|---|---|---|---|---|
+| f_ge (MHz) | 250 (fine Ramsey) | 3563.00039 | 3563.00045 | 3563.00390 | 3563.00479 | 0.09 kHz | agree: G1-O1 0.06 kHz, G2-O2 0.9 kHz. The qubit moved +3.5 to +4.3 kHz between 18:40 and 18:55, so the f_ge agreement is limited by the drift, not by the code |
+| pi_ge gain | 2500 | 6847 | 6834 | 6858 | 6863 | 18 | agree (spread 11 / 29) |
+| hpi_ge gain | 2500 | 3373 | 3383 | 3387 | 3402 | ~9 | agree (spread 14 / 19) |
+| T1 (us) | 2500 | 357 | 331 | 373 | 365 | 18-20 | agree (spread 16 / 34) |
+| f_ef (MHz) | 2500 | 3419.58461 | 3419.57746 | 3419.59581 | 3419.58884 | 0.9-1.4 kHz | agree within the repeat spread (11 kHz in each method; means 7 kHz apart). The ef Ramsey beats (known, 5-10 kHz) |
+| pi_ef gain | 2500 | 5634 | 5653 | 5634 | 5654 | 14 | 20 DAC (0.35 %) apart, each method repeats to 1 DAC: 1.4 x the fit error. Small; a 0.35 % gain error is a 3e-5 population error. Candidate cause: the fit axis (old: I, graph: principal IQ axis) |
+| hpi_ef gain | 2500 | 2789 | 2824 | 2802 | 2817 | ~7 | 25 DAC (0.9 %) apart; same remark |
+| T1_ef (us) | 2500 | 156 | 187 | 98 | 225 | 10-17 | indicative only (Findings): spread 98-225 in both methods |
+| T2E (us) | 2500 (config) | 141 (decay of I) | - | 262 +- 16 (fringe) | - | | new node; G2 with the fringe method agrees with stream C (194, 246) |
+| final single shot F | 2500 | 0.961 | 0.957 | 0.957 | 0.954 | | agree |
+| readout phase (deg) | 2500 | 148.8 | 150.2 | 148.2 | 149.0 | | agree (different branches: same within 2 deg) |
+| active reset F (herald kept) | config | 0.983 (0.988) | - | 0.980 (0.992) | - | | new node |
+
+Relax per node: ge_spec and the fine ge Ramsey 250 us, ef_spec 500 us, all others 2500 us (the old autocal's settings); echo and the active-reset check: the configuration's 2500 us. Graph job time: readout 35 s, qubit 9.6 min; old autocal readout+qubit 8.8 / 11.4 min.
