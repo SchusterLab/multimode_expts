@@ -10,6 +10,9 @@
 # ---
 
 # %% [markdown]
+# Historical (12-10, v1 job server): needs experiments/autocal/_ladder.py, _manipulate.py and _qubit.py, deleted by the commit that replaced them with the mmlab.calib ladder and manipulate nodes (stream G, branch labdev-guan/m1-nodes); check out labdev 12cefe8 to run it again.
+
+# %% [markdown]
 # # Autocal at 0.15 mA: first device run of `experiments/autocal` since 2026-10-20
 # (guan + Claude, 2026-12-10)
 #

@@ -20,13 +20,18 @@ from __future__ import annotations
 
 import numpy as np
 
-from fitting.decay import check_t1, fit_t1
+from fitting import quality as FQ
+from fitting.decay import check_t1, fit_t1, fit_t1_ef
 from fitting.rabi import AUTOCAL as RABI_AUTOCAL
 from fitting.rabi import check_rabi, fit_amplitude_rabi
 from fitting.ramsey import AUTOCAL as RAMSEY_AUTOCAL
 from fitting.ramsey import check_ramsey, fit_echo, fit_ramsey
-from fitting import quality as FQ
-from fitting.single_shot import AUTOCAL_FINAL, AUTOCAL_FIRST, check_single_shot, fit_single_shot
+from fitting.single_shot import (
+    AUTOCAL_FINAL,
+    AUTOCAL_FIRST,
+    check_single_shot,
+    fit_single_shot,
+)
 from fitting.spectroscopy import AUTOCAL as LINE_AUTOCAL
 from fitting.spectroscopy import check_line, fit_lorentzian
 from mmlab import qubit as Q
@@ -288,10 +293,25 @@ def t1_ge(dev, span=1980.0, n=100, reps=100, relax=2500.0):
     return _decay(Q.t1(dev.q, Sweep(0.0, span, n), reps=reps, relax=relax), "q:qubit.T1")
 
 
-@node(reads=_u(READOUT, GE_PI, EF_PI), writes=["q:qubit.T1_ef"], span="span")
-def t1_ef(dev, span=495.0, n=100, reps=50, relax=2500.0):
-    """T1 of e-f, 0 .. 495 us (cells 53-54)."""
-    return _decay(Q.t1(dev.q, Sweep(0.0, span, n), transition="ef", reps=reps, relax=relax), "q:qubit.T1_ef")
+def fit_t1_ef_node(T1_ge):
+    """The ef T1 from two exponentials with the qubit T1 fixed (fitting.decay.fit_t1_ef) on the principal-axis trace,
+    last point left out; the decay check with SCAN_TOO_SHORT (T1_ef at most half the scan, error at most 30 %)."""
+    def fit(d: Data) -> dict:
+        x = np.asarray(d.x["wait"], float)
+        r = fit_t1_ef(x, signal(d), T1_ge, drop_last=True)
+        return _curve(_judged(r, check_t1(r, min_snr=4.0, **DECAY) if r["ok"] else ""), x)
+    return fit
+
+
+@node(reads=_u(READOUT, GE_PI, EF_PI, ["q:qubit.T1"]), writes=["q:qubit.T1_ef"], span="span")
+def t1_ef(dev, span=1000.0, n=101, reps=1000, relax=2500.0):
+    """T1 of e-f (pi_ge, pi_ef, wait, pi_ge), 0 .. 1000 us, 1000 reps. The f population decays into e, which has its
+    own readout level and decays with the qubit T1, so the fit has two exponentials with q:qubit.T1 fixed
+    (fitting.decay.fit_t1_ef; stream F: ~10 % error at T1_ef ~100 us with these settings). The old autocal (cells
+    53-54: 0 .. 495 us, 50 reps, one exponential) gave 98-225 us on the same day (docs/labdev/nodes.md, Findings)."""
+    q = dev.q
+    scan = Q.t1(q, Sweep(0.0, span, n), transition="ef", reps=reps, relax=relax)
+    return Measure(_with_fit(scan, fit_t1_ef_node(q.T1)), check=_ok, propose=lambda r: {"q:qubit.T1_ef": float(r["T1"])})
 
 
 @node(reads=_u(READOUT, GE_PI), writes=["q:qubit.T2e"], span="span")

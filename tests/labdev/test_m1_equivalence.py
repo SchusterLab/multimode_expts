@@ -1,12 +1,20 @@
 """Each M1 timeline (mmlab/m1.py) against its port on the same values, pulse by pulse (mmlab.core.compile.schedule),
-with the port configured as autocal's ladder and manipulate phases configure it (experiments/autocal/_ladder.py,
-_manipulate.py). Differences must be listed deviations; they are checked here exactly, with the expected numbers
-worked out from the deviation. Helpers and the pinned config: tests/labdev/test_sequencer_equivalence.py.
+with the port configured as autocal's old ladder and manipulate phases configured it. Differences must be listed
+deviations; they are checked here exactly, with the expected numbers worked out from the deviation. Helpers and the
+pinned config: tests/labdev/test_sequencer_equivalence.py.
+
+Stream G (12-18) deleted the ports that only the old phases ran (t2_ramsey, pulse_probe_f0g1_spectroscopy,
+length_rabi_f0g1_general, error_amplification_2d, parity_delay, parity_freq, parity_gain): their schedules on the pinned
+config are frozen in tests/data/m1_port_frozen.json (made with the ports at the parent of the deleting commit), and
+the timelines are compared with those rows, with the same deviations. amplitude_rabi, error_amplification and t2_cavity
+are still ports (other code uses them).
 
 `uv run tools/test_labdev.py tests/labdev/test_m1_equivalence.py`
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -26,27 +34,28 @@ from tests.labdev.test_sequencer_equivalence import (  # noqa: F401
 )
 
 DAC = 32766
+FROZEN = json.loads((Path(__file__).parents[1] / "data" / "m1_port_frozen.json").read_text())["rows"]
 
 
 @pytest.fixture(scope="module")
-def dev(cfg):  # noqa: F811
+def dev(cfg):
     mm_hw = {"dacs": dict(cfg.hw.soc.dacs), "adcs": {"readout": dict(cfg.hw.soc.adcs.readout)}}
     return Device.from_values(legacy.native(cfg), mm_hw)
 
 
 @pytest.fixture(scope="module")
-def cal(cfg):  # noqa: F811
+def cal(cfg):
     return SimpleNamespace(wiring={"dacs": dict(cfg.hw.soc.dacs), "adcs": {"readout": dict(cfg.hw.soc.adcs.readout)}})
 
 
 @pytest.fixture(scope="module")
-def base(cfg):  # noqa: F811
+def base(cfg):
     """v1's gate-table builder (what autocal's _util.pulses uses)."""
     from experiments.MM_dual_rail_base import MM_dual_rail_base
     return MM_dual_rail_base(cfg, SOCCFG)
 
 
-def table(base, cfg, seq):  # noqa: F811
+def table(base, cfg, seq):
     return base.get_prepulse_creator(seq, cfg).pulse.tolist() if seq else []
 
 
@@ -58,33 +67,24 @@ def prep(n):
     return out
 
 
-def dac(cfg, tr, field, pulse="pi"):  # noqa: F811
+def dac(cfg, tr, field, pulse="pi"):
     from mmlab.legacy import _ladder_parse
     key, n = _ladder_parse(tr)
     return cfg.device.multiphoton[pulse][key][field][n]
 
 
 # ---- the ladder -------------------------------------------------------------------------------------------------------
-RAMSEY = dict(ramsey_freq=0.2, start=0.01, step=0.05, expts=75, checkEF=False, qubit_ge_init=False, qubit_ge_after=False,
-              active_reset=False, man_reset=False, storage_reset=False, pre_active_reset_pulse=False, gate_based=False,
-              echoes=[False, 0], ramsey_v1_wait_clock=False, relax_delay=2500)
 
 
 @pytest.mark.parametrize("tr", ["g0-e0", "e1-f1"])
-def test_rung_ramsey(cfg, dev, cal, base, tr):  # noqa: F811
-    from mmlab.experiments.single_qubit.t2_ramsey import RamseyProgram
+def test_rung_ramsey(cfg, dev, cal, tr):
+    """Port: t2_ramsey, 0.2 MHz, 75 x 0.05 us, user_defined_freq [True, f, gain // 2, sigma] (frozen)."""
     n = int(tr[1])
-    pre = prep(n) + ([["multiphoton", f"g{n}-e{n}", "pi", 0]] if tr[0] == "e" else [])
-    post = [["multiphoton", f"g{n}-e{n}", "pi", 0]] if tr[0] == "e" else []
     g = int(dac(cfg, tr, "gain"))
-    p = port(cfg, RamseyProgram, **dict(RAMSEY, user_defined_freq=[True, dac(cfg, tr, "frequency"), g // 2,
-                                                                   dac(cfg, tr, "sigma")],
-                                        prepulse=bool(pre), pre_sweep_pulse=table(base, cfg, pre),
-                                        postpulse=bool(post), post_sweep_pulse=table(base, cfg, post)))
     m = mine(cal, E.rung_ramsey(dev, tr, Sweep(0.01, 0.01 + 0.05 * 74, 75), detuning=0.2).timeline)
     first = 3 * n + (1 if tr[0] == "e" else 0)        # index of the first pi/2
     for k in (0, 1, 74):
-        a, b = sched(p, cal, {"wait": k}), sched(m, cal, {"wait": k})
+        a, b = FROZEN[f"rung_ramsey/{tr}/wait={k}"], sched(m, cal, {"wait": k})
         # DEVIATIONS: the frame phase (0.02 + start + k step) and the pi/2 gain (pi / 2, not the DAC gain // 2)
         off = 360 * 0.2 * (0.03 + k * cyc(0.05)) - 360 * 0.2 * 0.05 * k
         for j in (first, first + 1):
@@ -98,7 +98,7 @@ AMPRABI = dict(start=50, step=450, expts=72, sigma_test=None, pulse_type="gauss"
 
 
 @pytest.mark.parametrize("tr", ["g0-e0", "g1-e1", "e1-f1"])
-def test_rung_amplitude_rabi(cfg, dev, cal, base, tr):  # noqa: F811
+def test_rung_amplitude_rabi(cfg, dev, cal, base, tr):
     from mmlab.experiments.single_qubit.amplitude_rabi import AmplitudeRabiProgram
     n = int(tr[1])
     pre = prep(n) + ([["multiphoton", f"g{n}-e{n}", "pi", 0]] if tr[0] == "e" else [])
@@ -115,7 +115,7 @@ def test_rung_amplitude_rabi(cfg, dev, cal, base, tr):  # noqa: F811
 @pytest.mark.parametrize("tr,kind,par", [("g1-e1", "pi", "gain"), ("e0-f0", "pi", "frequency"),
                                          ("g0-e0", "hpi", "gain"), ("f0-g1", "pi", "frequency"),
                                          ("f1-g2", "pi", "frequency")])
-def test_error_amplification(cfg, dev, cal, tr, kind, par):  # noqa: F811
+def test_error_amplification(cfg, dev, cal, tr, kind, par):
     from mmlab.experiments.single_qubit.error_amplification import (
         ErrorAmplificationProgram,
     )
@@ -136,21 +136,13 @@ def test_error_amplification(cfg, dev, cal, tr, kind, par):  # noqa: F811
 
 
 @pytest.mark.parametrize("n", [0, 1])
-def test_sideband_spectroscopy(cfg, dev, cal, base, n):  # noqa: F811
-    from mmlab.experiments.single_qubit.pulse_probe_f0g1_spectroscopy import (
-        PulseProbeF0g1SpectroscopyProgram,
-    )
-    pre = prep(n) + [["multiphoton", f"g{n}-e{n}", "pi", 0], ["multiphoton", f"e{n}-f{n}", "pi", 0]]
+def test_sideband_spectroscopy(dev, cal, n):
+    """Port: pulse_probe_f0g1_spectroscopy, 1965 .. 2010 MHz in 1500 points, 1000 DAC, 20 us, after |n>, g-e, e-f
+    (frozen)."""
     step = (2010 - 1965) / 1499
-    p = port(cfg, PulseProbeF0g1SpectroscopyProgram, start=1965, step=step, expts=1500, gain=1000, length=20.0,
-             prepulse=True, pre_sweep_pulse=table(base, cfg, pre), qubit_f=False, relax_delay=2500)
     m = mine(cal, E.sideband_spectroscopy(dev, n, Sweep(1965, 1965 + step * 1499, 1500)).timeline)
     for k in (0, 777, 1499):
-        assert_same(sched(p, cal, {"freq": k}), sched(m, cal, {"freq": k}))
-
-
-LENRABI = dict(active_reset=False, pi_ge_before=False, pi_ef_before=False, pi_ge_after=False, err_amp_reps=0,
-               swap_lossy=False, check_man_reset=[False, 0], relax_delay=2500)
+        assert_same(FROZEN[f"sideband_spectroscopy/n={n}/freq={k}"], sched(m, cal, {"freq": k}))
 
 
 def _gen_cycle(cal):
@@ -159,36 +151,27 @@ def _gen_cycle(cal):
 
 
 @pytest.mark.parametrize("n", [0, 1])
-def test_sideband_length_rabi_and_chevron(cfg, dev, cal, base, n):  # noqa: F811
-    """One port program per length (and per frequency for the chevron) against the hardware sweeps. The lengths are
-    whole sideband-generator cycles, so the snapped hardware step is the port's length."""
-    from mmlab.experiments.single_qubit.length_rabi_f0g1_general import (
-        LengthRabiF0g1GeneralProgram,
-    )
-    pre = prep(n) + [["multiphoton", f"g{n}-e{n}", "pi", 0], ["multiphoton", f"e{n}-f{n}", "pi", 0]]
+def test_sideband_length_rabi_and_chevron(cfg, dev, cal, n):
+    """One port program (length_rabi_f0g1_general, frozen) per length (and per frequency for the chevron) against the
+    hardware sweeps. The lengths are whole sideband-generator cycles, so the snapped hardware step is the port's
+    length."""
     tr = f"f{n}-g{n + 1}"
-    f0, g = dac(cfg, tr, "frequency"), int(dac(cfg, tr, "gain"))
+    f0 = dac(cfg, tr, "frequency")
     c = _gen_cycle(cal)
     L = Sweep(3 * c, 3 * c + 18 * c * 49, 50)
     m1 = mine(cal, E.sideband_length_rabi(dev, n, L).timeline)
     F = Sweep(f0 - 5, f0, 11)
     m2 = mine(cal, E.sideband_chevron(dev, n, F, L).timeline)
     for k in (0, 49):
-        p = port(cfg, LengthRabiF0g1GeneralProgram, **dict(LENRABI, freq=f0, gain=g, length_placeholder=L.values()[k],
-                                                           prepulse=True, pre_sweep_pulse=table(base, cfg, pre)))
-        assert_same(sched(p, cal), sched(m1, cal, {"length": k}))
+        assert_same(FROZEN[f"sideband_length_rabi/n={n}/length={k}"], sched(m1, cal, {"length": k}))
         for j in (0, 10):
-            pj = port(cfg, LengthRabiF0g1GeneralProgram, **dict(LENRABI, freq=F.values()[j], gain=g,
-                                                                length_placeholder=L.values()[k], prepulse=True,
-                                                                pre_sweep_pulse=table(base, cfg, pre)))
             # qick rounds the swept frequency's step: point j is within 2 kHz... here 1.5 Hz of nominal
-            assert_same(sched(pj, cal), sched(m2, cal, {"freq": j, "length": k}), tol=5e-6)
+            assert_same(FROZEN[f"sideband_chevron/n={n}/freq={j}/length={k}"], sched(m2, cal, {"freq": j, "length": k}),
+                        tol=5e-6)
 
 
-def test_n1_map(cfg, dev, cal):  # noqa: F811
-    from mmlab.experiments.single_qubit.error_amplification_2d import (
-        ErrorAmplification2DProgram,
-    )
+def test_n1_map(cfg, dev, cal):
+    """Port: error_amplification_2d, N = 1, override_length per row (frozen)."""
     tr = "f0-g1"
     f0, L0 = dac(cfg, tr, "frequency"), dac(cfg, tr, "length")
     c = _gen_cycle(cal)
@@ -197,21 +180,16 @@ def test_n1_map(cfg, dev, cal):  # noqa: F811
     F = Sweep(f0 - 0.6, f0 + 0.6, 49)
     m = mine(cal, E.n1_map(dev, 0, F, L).timeline)
     for i in (0, 4):
-        p = port(cfg, ErrorAmplification2DProgram, pulse_type=["multiphoton", tr, "pi", 0], parameter_to_test="frequency",
-                 start=F.start, step=F.step, expts=49, n_pulses=1, override_length=float(L.values()[i]),
-                 override_gain=None, phase_step_deg=0.0, active_reset=False, relax_delay=2500)
         for k in (0, 24, 48):
-            assert_same(sched(p, cal, {"x": k}), sched(m, cal, {"freq": k, "length": i}))
+            assert_same(FROZEN[f"n1_map/length={i}/freq={k}"], sched(m, cal, {"freq": k, "length": i}))
 
 
 # ---- M1 itself --------------------------------------------------------------------------------------------------------
-def test_parity_delay(cfg, dev, cal, base):  # noqa: F811
-    from mmlab.experiments.single_qubit.parity_delay import ParityDelayProgram
+def test_parity_delay(dev, cal):
+    """Port: parity_delay with |1>, length_placeholder = the played wait of point 120 (frozen)."""
     m = mine(cal, E.parity_delay(dev, Sweep(0.01, 0.01 + 0.02 * 199, 200)).timeline)
     w = 0.01 + 0.02 * 120 + 120 * (cyc(0.02) - 0.02)     # the played (snapped) wait of point 120
-    p = port(cfg, ParityDelayProgram, parity_fast=False, length_placeholder=w, active_reset=False, prepulse=True,
-             gate_based=False, pre_sweep_pulse=table(base, cfg, prep(1)), man_mode_no=1, relax_delay=2500)
-    a, b = sched(p, cal), sched(m, cal, {"wait": 120})
+    a, b = FROZEN["parity_delay/wait=120"], sched(m, cal, {"wait": 120})
     hp = [k for k, r in enumerate(a) if r["kind"] == "pulse" and r["line"] == "qubit"][-2:]
     # DEVIATIONS: first pi/2 10 ns earlier (one table gap less), the wait between the pulses is the swept value
     # (port + 30 ns), the readout 10 ns closer to the second pi/2
@@ -224,15 +202,13 @@ def test_parity_delay(cfg, dev, cal, base):  # noqa: F811
     assert_same(a, b)
 
 
-def test_parity_frequency(cfg, dev, cal):  # noqa: F811
-    from mmlab.experiments.single_qubit.parity_freq import ParityFreqProgram
+def test_parity_frequency(dev, cal):
+    """Port: parity_freq, one program per frequency, displace (True, 0.1, 1000) (frozen)."""
     f0 = dev.M1.freq
     F = Sweep(f0 - 30, f0 + 30, 101)
     m = mine(cal, E.parity_frequency(dev, F).timeline)
     for k in (0, 50, 100):
-        p = port(cfg, ParityFreqProgram, cav_freq=float(F.values()[k]), displace=(True, 0.1, 1000),
-                 const_pulse=(False, 1), man_mode_no=1, parity_fast=False, prepulse=False, relax_delay=2500)
-        a, b = sched(p, cal), sched(m, cal, {"freq": k})
+        a, b = FROZEN[f"parity_frequency/freq={k}"], sched(m, cal, {"freq": k})
         # DEVIATIONS: the parity wait without the table's 30 ns, the readout 10 ns closer to the second pi/2
         assert b[2]["t"] - b[1]["t"] == pytest.approx(a[2]["t"] - a[1]["t"] - 3 * cyc(0.01), abs=1e-6)
         for j in range(2, len(b)):
@@ -248,7 +224,7 @@ CAV_RAMSEY = dict(start=0.01, step=0.01, expts=100, ramsey_freq=3.0, checkEF=Fal
                   post_sweep_pulse=[], prep_e_first=False, relax_delay=2500, man_idx=0)
 
 
-def test_cavity_ramsey(cfg, dev, cal):  # noqa: F811
+def test_cavity_ramsey(cfg, dev, cal):
     from mmlab.experiments.single_qubit.t2_cavity import CavityRamseyProgram
     m1 = dev.M1
     g = int(round(0.38 / m1.gain_to_alpha * DAC))              # the port's DAC gain for alpha 0.38
@@ -271,24 +247,17 @@ def test_cavity_kerr_is_the_cavity_ramsey_at_each_alpha(dev, cal):
         assert_same(sched(one, cal, {"wait": 37}), sched(m, cal, {"alpha": j, "wait": 37}))
 
 
-AR = dict(active_reset=True, ef_reset=False, storage_reset=False, coupler_reset=False, pre_selection_reset=True,
-          man_reset=False, use_qubit_man_reset=False, pre_selection_parity=True, ps_threshold_sigma=0)
-
-
 @pytest.mark.parametrize("reset", [False, True])
-def test_parity_gain(cfg, dev, cal, reset):  # noqa: F811
-    from mmlab.experiments.single_qubit.parity_gain import ParityGainProgram
+def test_parity_gain(dev, cal, reset):
+    """Port: parity_gain, one program per parity sign, [autocal's M1 active reset: no ef reset, g and parity
+    heralds] (frozen)."""
     m1 = dev.M1
     step = int(round(1.15 / m1.gain_to_alpha * DAC / 40))
     A = Sweep(0.0, step * 40 / DAC * m1.gain_to_alpha, 41)
     m = mine(cal, E.parity_gain(dev, A, reset=reset).timeline)
     for sign, s_idx in ((180, 0), (0, 1)):
-        p = port(cfg, ParityGainProgram, **dict(manipulate=1, start=0, step=step, expts=41,
-                                                displace=(True, m1.displace_sigma), const_pulse=(False, 1),
-                                                phase_second_pulse=sign, parity_fast=False, prepulse=False,
-                                                relax_delay=2500, **(AR if reset else dict(active_reset=False))))
         for k in (1, 40):
-            a, b = sched(p, cal, {"gain": k}), sched(m, cal, {"alpha": k, "sign": s_idx})
+            a, b = FROZEN[f"parity_gain/reset={reset}/sign={sign}/gain={k}"], sched(m, cal, {"alpha": k, "sign": s_idx})
             if reset:
                 # DEVIATION: the parity herald plays dev.parity (pi/2, revival, pi/2) where the port's
                 # post_selection_measure played the table (10 ns gaps: the wait + 30 ns, the second pi/2 then
@@ -303,7 +272,7 @@ def test_parity_gain(cfg, dev, cal, reset):  # noqa: F811
             assert_same(a, b)
 
 
-def test_m1_t1(cfg, dev, cal):  # noqa: F811
+def test_m1_t1(cfg, dev, cal):
     from mmlab.experiments.single_qubit.t1_cavity_mode import CavityModeT1Program
     m = mine(cal, E.m1_t1(dev, Sweep(0.0, 500.0, 51)).timeline)
     p = port(cfg, CavityModeT1Program, mode="manipulate", fock=1, readout="map", start=0.0, step=10.0, expts=51,

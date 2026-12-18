@@ -67,7 +67,7 @@ def test_the_qubit_graph_follows_the_autocal_order():
     re = g.rerun(["q:qubit.pi_ef_gain"])
     assert re[0] == "ge_ramsey_fine" and {"ef_ramsey", "t1_ef", "active_reset"} <= set(re)
     assert not {"ge_spec", "ge_ramsey", "ge_amprabi"} & set(re)
-    assert g.rerun(["q:qubit.T1"]) == []                    # nothing reads T1
+    assert g.rerun(["q:qubit.T1"]) == ["t1_ef"]             # the ef T1 fit holds the qubit T1 fixed
     assert graphs()["readout"].edges == {"readout": []}
 
 

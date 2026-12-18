@@ -223,8 +223,9 @@ MODE = [
     K("gain_to_alpha", "alpha/fs", "displacement |alpha| per unit gain of the displace_sigma Gaussian at freq (v1 per "
       "DAC unit x 32766)", lo=0.0),
     K("revival_stark_shift", "MHz", "qubit Stark shift during the fast parity wait (phase of its second pi/2)"),
-    K("revival_time", "us", "parity wait: from the end of the first qubit pi/2 to the start of the second (q:qubit.hpi_*)",
-      lo=0.0),
+    K("revival_time", "us", "parity wait: from the end of the first qubit pi/2 to the start of the second (q:qubit.hpi_*, "
+      "played at q:qubit.f_ge); v1 ParityDelay/ParityFreq values are 30 ns shorter; it holds only with f_ge on the "
+      "qubit (a pulse detuned by d moves the one-photon fringe from |chi| to |chi| + d)", lo=0.0),
     K("revival_time_fast", "us", "fast parity wait (pi/2 pulses: M1 ladder g0-e0 hpi)", lo=0.0),
     *LADDER_FIELDS,
     *SWAP_ROW,
