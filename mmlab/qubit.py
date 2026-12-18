@@ -4,8 +4,9 @@
     labdev submit bf5 mmlab.qubit:run name=ramsey wait=0.01:10.01:101 detuning=1.0 coupler_A=0.0004 --config rebuild-0.40mA
     labdev submit bf5 mmlab.qubit:run name=amplitude_rabi gain=0:0.55:151 transition=ef
 
-`q` is the qubit's calibration with the agreed Device shape (`q.ge.pi()`, `q.ef.hpi()`, `q.readout`, `q.relax`); today
-mmlab/v1cal.py builds it from the v1-shaped values, stream B's `Device` replaces it.
+`q` is the typed qubit of the device model: `dev.q` (mmlab.core.device): `q.ge.pi()`, `q.ef.hpi()`, `q.readout`,
+`q.active_reset`. The job entry builds it with `Device.from_ctx(ctx)` (native keys: a config branch such as
+`rebuild-native-0.40mA`).
 
 Sequences are the ports' (mmlab/experiments/single_qubit/*), step by step, so that the two compile to the same pulses
 (tests/labdev/test_sequencer_equivalence.py). Small waits that v1 had (10 ns between pulses, 25 ns before a readout,
@@ -28,6 +29,7 @@ import json
 import numpy as np
 
 from mmlab.core.pulse import Envelope, Pulse, Sweep
+from mmlab.core.readout import Readout
 from mmlab.core.run import Coord, Data, Outer, Scan
 from mmlab.core.timeline import Timeline, branch, delay, measure, play, repeat
 
@@ -38,8 +40,15 @@ EA_GAP = 0.0225          # error amplification: v1's 10-cycle gap between pulses
 GAIN_MAX = 32000 / 32766  # largest pi gain an amplitude Rabi may report (v1 DAC limit 32000)
 
 
+def _relax(q) -> float:
+    r = q.readout.relax_delay
+    if r is None:
+        raise KeyError("q:readout.relax_delay is not set in this configuration")
+    return float(r)
+
+
 def _readout_tail(q, gap=MEASURE_GAP):
-    return [delay(gap), measure(q.readout), delay(q.relax)]
+    return [delay(gap), measure(q.readout), delay(_relax(q))]
 
 
 def _tr(q, transition: str):
@@ -52,12 +61,15 @@ def _tr(q, transition: str):
 def active_reset(q, ef: bool = True, herald: bool = True) -> Timeline:
     """v1 MM_base.active_reset with ef_reset and pre_selection_reset (the qubit part; no manipulate or storage):
     50 ns, read and pi_ge if excited, 2 us; [pi_ef, 50 ns, read and pi_ge if excited, 2 us]; [herald read, 2 us].
-    Reads: reset_ge, reset_ef, herald."""
-    ops = [delay(0.05), branch(q.readout, play(q.ge.pi()), name="reset_ge"), delay(RESET_WAIT)]
+    Reads: reset_ge, reset_ef, herald. Timing from the configuration (q:active_reset.settle, .margin, .wait)."""
+    ar = q.active_reset
+    ro = Readout.of(ar.readout).with_(threshold=ar.threshold)
+    fb = dict(settle=ar.settle, margin=ar.margin)
+    ops = [delay(0.05), branch(ro, play(ar.pi_ge), name="reset_ge", **fb), delay(ar.wait)]
     if ef:
-        ops += [play(q.ef.pi()), delay(0.05), branch(q.readout, play(q.ge.pi()), name="reset_ef"), delay(RESET_WAIT)]
+        ops += [play(ar.pi_ef), delay(0.05), branch(ro, play(ar.pi_ge), name="reset_ef", **fb), delay(ar.wait)]
     if herald:
-        ops += [measure(q.readout, "herald"), delay(RESET_WAIT)]
+        ops += [measure(ro, "herald"), delay(ar.wait)]
     return Timeline(*ops, name="active_reset")
 
 
@@ -190,7 +202,7 @@ def resonator_spectroscopy(q, freq: Sweep, reps: int = 500, relax: float = 50.0,
     sent before every readout); the window is the tone length (v1 added one readout cycle); readout phase 0 as the
     port (the IQ phase is not calibrated across frequencies). Estimator: fitting.spectroscopy.fit_resonator on |z|."""
     freq = Sweep(freq.start, freq.stop, freq.n, "freq")
-    ro = q.readout.with_(freq=freq, phase=0.0)
+    ro = Readout.of(q.readout).with_(freq=freq, phase=0.0)
     tl = Timeline([play(q.ge.pi())] if pulse_e else [], measure(ro), delay(relax), name="resonator_spectroscopy")
     return Scan("resonator_spectroscopy", tl, [Coord("freq", "MHz", freq.values(), param="freq")], fit_resonator, reps=reps,
                 meta=dict(freq=[freq.start, freq.stop, freq.n], relax=relax, pulse_e=pulse_e))
@@ -238,7 +250,7 @@ def length_rabi(q, length: Sweep, transition: str = "ge", gain: float | None = N
     const: the length is a hardware sweep (one program). Estimator: fitting.rabi.fit_length_rabi on I, x = the
     length (sigma for gauss, as v1)."""
     t = _tr(q, transition)
-    g = t.pi_gain if gain is None else float(gain)
+    g = t.pi().gain if gain is None else float(gain)
     pre = [play(q.ge.pi()), delay(5 / 430.08)] if transition == "ef" else []
     post = [play(q.ge.pi())] if transition == "ef" else []
 
@@ -247,7 +259,7 @@ def length_rabi(q, length: Sweep, transition: str = "ge", gain: float | None = N
             test = Pulse("qubit", t.freq, g, 4 * L, Envelope("gauss", sigma=L), name=f"test_{transition}")
         else:
             test = Pulse("qubit", t.freq, g, L, Envelope("const"), name=f"test_{transition}")
-        return Timeline(pre, repeat(int(repeat_time), play(test)), delay(0.05), post, measure(q.readout), delay(q.relax),
+        return Timeline(pre, repeat(int(repeat_time), play(test)), delay(0.05), post, measure(q.readout), delay(_relax(q)),
                         name="length_rabi")
 
     meta = dict(length=[length.start, length.stop, length.n], transition=transition, gain=g, pulse_type=pulse_type,
@@ -295,7 +307,7 @@ def t1(q, wait: Sweep, transition: str = "ge", reps: int = 100) -> Scan:
     wait = Sweep(wait.start, wait.stop, wait.n, "wait")
     exc = [play(q.ge.pi())] + ([play(q.ef.pi())] if transition == "ef" else [])
     post = [play(q.ge.pi())] if transition == "ef" else []
-    tl = Timeline(exc, delay(wait), delay(0.05), post, measure(q.readout), delay(q.relax), name="t1")
+    tl = Timeline(exc, delay(wait), delay(0.05), post, measure(q.readout), delay(_relax(q)), name="t1")
     return Scan(f"t1_{transition}", tl, [Coord("wait", "us")], fit_decay, reps=reps,
                 meta=dict(wait=[wait.start, wait.stop, wait.n], transition=transition))
 
@@ -306,12 +318,12 @@ def echo(q, wait: Sweep, detuning: float = 0.0, num_pi: int = 1, cpmg: bool = Fa
     DEVIATIONS: the phase follows the snapped half-wait step. With detuning 0 the decay of I gives T2 echo
     (fitting.decay.fit_t1); with a detuning, fitting.ramsey.fit_ramsey."""
     w = Sweep(wait.start / (2 * num_pi), wait.stop / (2 * num_pi), wait.n, "wait")
-    half = q.ge.pi(sigma=q.ge.pi_sigma / 2)
+    half = q.ge.pi(sigma=q.ge.pi().envelope.sigma / 2)
     pi = q.ge.pi(phase=90.0 if cpmg else 0.0)
     body = [play(half, "q.ge")]
     for _ in range(int(num_pi)):
         body += [delay(w), play(pi), delay(w)]
-    tl = Timeline(body, play(half, "q.ge"), delay(0.05), measure(q.readout), delay(q.relax),
+    tl = Timeline(body, play(half, "q.ge"), delay(0.05), measure(q.readout), delay(_relax(q)),
                   frames={"q.ge": detuning}, name="echo")
     fit = fit_decay if detuning == 0 else _fit_ramsey(detuning)
     return Scan("echo", tl, [Coord("wait", "us", scale=2 * num_pi)], fit, reps=reps,
@@ -367,7 +379,7 @@ def error_amplification(q, x: Sweep, transition: str = "ge", kind: str = "pi", p
 
     return Scan(f"error_amplification_{transition}_{kind}", None, [Coord("x", "fraction" if parameter == "gain" else "MHz",
                                                                        sw.values(), param=parameter[:4])],
-                _fit_error_amp(q.ig, q.ie), reps=reps, outer=Outer("n", ns, build),
+                _fit_error_amp(q.readout.Ig, q.readout.Ie), reps=reps, outer=Outer("n", ns, build),
                 meta=dict(x=[x.start, x.stop, x.n], transition=transition, kind=kind, parameter=parameter, n=list(ns),
                           phase=phase))
 
@@ -391,7 +403,7 @@ def parse_sweep(v) -> Sweep:
     return Sweep(float(a), float(b), int(n))
 
 
-def build(cal, name: str, **params) -> Scan:
+def build(dev, name: str, **params) -> Scan:
     """The experiment `name` with job parameters (strings from the command line are converted: the swept parameter
     from 'start:stop:n', counts to int, flags to bool, other numbers to float)."""
     if name not in EXPERIMENTS:
@@ -411,7 +423,7 @@ def build(cal, name: str, **params) -> Scan:
                 kw[k] = v                      # transition, kind, parameter, pulse_type
         else:
             kw[k] = v
-    return EXPERIMENTS[name](cal.q, **kw)
+    return EXPERIMENTS[name](dev.q, **kw)
 
 
 def set_coupler(ctx, amps: float, log=print) -> None:
@@ -439,16 +451,16 @@ def run(ctx, name: str, coupler_A: float | str | None = None, avoid_yoko: bool |
     """A labdev job: one qubit experiment, one run. Parameters as the experiment function's; sweeps as
     'start:stop:n'. coupler_A: the bias (A); default the calibration's hw.yoko_coupler.current. avoid_yoko=true
     leaves the coupler alone."""
+    from mmlab.core.device import Device
     from mmlab.core.run import run as run_scan
-    from mmlab.v1cal import V1Cal
-    cal = V1Cal.from_ctx(ctx)
-    scan = build(cal, name, **params)
+    dev = Device.from_ctx(ctx)
+    scan = build(dev, name, **params)
     if str(avoid_yoko).lower() not in ("1", "true", "yes"):
-        amps = cal.coupler_A if coupler_A in (None, "") else float(coupler_A)
+        amps = dev.get("", "coupler.current") if coupler_A in (None, "") else float(coupler_A)
         if amps is None:
             raise RuntimeError("no coupler current: pass coupler_A (A) or avoid_yoko=true")
         set_coupler(ctx, amps, log=getattr(ctx, "log", print) if callable(getattr(ctx, "log", None)) else print)
-    return run_scan(ctx, scan, wiring=cal.wiring, sim=sim, extra=dict(experiment=name, job_params=_plain_params(params),
+    return run_scan(ctx, scan, wiring=ctx.device().get("mm_hw"), sim=sim, extra=dict(experiment=name, job_params=_plain_params(params),
                                                                          coupler_A=coupler_A))
 
 

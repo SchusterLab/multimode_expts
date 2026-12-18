@@ -9,16 +9,18 @@ here exactly, with the expected numbers worked out from the deviation, not taken
 from __future__ import annotations
 
 from copy import deepcopy
+from types import SimpleNamespace
 
-import numpy as np
 import pytest
 
-from slab import AttrDict
-from mmlab import config, qubit as Q
-from mmlab.core.compile import compile as tl_compile, roles_of, schedule
+from mmlab import config, legacy
+from mmlab import qubit as Q
+from mmlab.core.compile import compile as tl_compile
+from mmlab.core.compile import roles_of, schedule
+from mmlab.core.device import Device
 from mmlab.core.mock import snapshot_soccfg
 from mmlab.core.pulse import Sweep
-from mmlab.v1cal import V1Cal
+from slab import AttrDict
 
 SOCCFG = snapshot_soccfg()
 F = SOCCFG["tprocs"][0]["f_time"]            # tProc clock (MHz)
@@ -35,7 +37,9 @@ def cfg():
 
 @pytest.fixture(scope="module")
 def cal(cfg):
-    return V1Cal.from_cfg(cfg)
+    """The device model on the same values the ports get (legacy.native of the pinned v1 cfg), and the wiring."""
+    mm_hw = {"dacs": dict(cfg.hw.soc.dacs), "adcs": {"readout": dict(cfg.hw.soc.adcs.readout)}}
+    return SimpleNamespace(q=Device.from_values(legacy.native(cfg), mm_hw).q, wiring=mm_hw)
 
 
 def with_expt(cfg, **expt):
@@ -138,7 +142,7 @@ def test_t1(cfg, cal, transition):
             assert_same(a, b)
         else:
             # DEVIATION: the closing pi_ge ends before the readout (port: they start together)
-            assert b[3]["t"] - a[3]["t"] == pytest.approx(4 * cal.q.ge.pi_sigma, abs=3e-3)
+            assert b[3]["t"] - a[3]["t"] == pytest.approx(4 * cal.q.ge.pi().envelope.sigma, abs=3e-3)
             assert_same(a[:3], b[:3])
 
 
@@ -146,7 +150,7 @@ def test_t1(cfg, cal, transition):
 def test_amplitude_rabi(cfg, cal, transition):
     from mmlab.experiments.single_qubit.amplitude_rabi import AmplitudeRabiProgram
     ef = transition == "ef"
-    sigma = cal.q.ge.pi_sigma         # autocal's amprabi_pre: sigma_test = pi_ge sigma for both
+    sigma = cal.q.ge.pi().envelope.sigma         # autocal's amprabi_pre: sigma_test = pi_ge sigma for both
     p = port(cfg, AmplitudeRabiProgram, start=0, step=120, expts=151, checkEF=ef, pulse_ge_init=ef, pulse_ge_after=ef,
              pulse_type="gauss", sigma_test=sigma, prepulse=False, postpulse=False, relax_delay=2500)
     m = mine(cal, Q.amplitude_rabi(cal.q, Sweep(0, 120 * 150 / 32766, 151), transition, sigma=sigma).timeline)
@@ -155,7 +159,9 @@ def test_amplitude_rabi(cfg, cal, transition):
 
 
 def test_qubit_spectroscopy_ge(cfg, cal):
-    from mmlab.experiments.single_qubit.pulse_probe_spectroscopy import PulseProbeSpectroscopyProgram
+    from mmlab.experiments.single_qubit.pulse_probe_spectroscopy import (
+        PulseProbeSpectroscopyProgram,
+    )
     f0 = cal.q.ge.freq - 50
     p = port(cfg, PulseProbeSpectroscopyProgram, start=f0, step=0.1, expts=1000, length=1, gain=100, sigma=0.1,
              prepulse=False, relax_delay=250)
@@ -165,7 +171,9 @@ def test_qubit_spectroscopy_ge(cfg, cal):
 
 
 def test_qubit_spectroscopy_ef(cfg, cal):
-    from mmlab.experiments.single_qubit.pulse_probe_ef_spectroscopy import PulseProbeEFSpectroscopyProgram
+    from mmlab.experiments.single_qubit.pulse_probe_ef_spectroscopy import (
+        PulseProbeEFSpectroscopyProgram,
+    )
     f0 = cal.q.ef.freq - 12.5
     p = port(cfg, PulseProbeEFSpectroscopyProgram, start=f0, step=0.05, expts=500, length=1, gain=100, qubit_f=False,
              relax_delay=500)
@@ -181,7 +189,9 @@ def test_qubit_spectroscopy_ef(cfg, cal):
 def test_resonator_spectroscopy(cfg, cal):
     """The port runs one program per frequency; the timeline sweeps it. Point k of the timeline = the port's program
     at that frequency."""
-    from mmlab.experiments.single_qubit.resonator_spectroscopy import ResonatorSpectroscopyProgram
+    from mmlab.experiments.single_qubit.resonator_spectroscopy import (
+        ResonatorSpectroscopyProgram,
+    )
     f0 = cal.q.readout.freq - 0.75
     scan = Q.resonator_spectroscopy(cal.q, Sweep(f0, f0 + 1.5 * 249 / 250, 250))
     m = mine(cal, scan.timeline)
@@ -224,7 +234,7 @@ def test_single_shot(cfg, cal, reset):
         a, b = sched(p, cal), sched(m, cal, {"state": state})
         if reset and state == 0:
             # DEVIATION: the g shot plays a zero-gain pi (not listed), so its readout comes one pi length later
-            assert b[-1]["t"] - a[-1]["t"] == pytest.approx(cyc(4 * cal.q.ge.pi_sigma), abs=3e-3)
+            assert b[-1]["t"] - a[-1]["t"] == pytest.approx(cyc(4 * cal.q.ge.pi().envelope.sigma), abs=3e-3)
             assert b[-2]["t"] - a[-2]["t"] == pytest.approx(b[-1]["t"] - a[-1]["t"], abs=1e-9)
             assert_same(a, b, skip_t=(len(a) - 2, len(a) - 1))
         else:
@@ -234,10 +244,12 @@ def test_single_shot(cfg, cal, reset):
 @pytest.mark.parametrize("kind,parameter,transition", [("pi", "gain", "ge"), ("hpi", "gain", "ge"),
                                                        ("pi", "gain", "ef"), ("pi", "frequency", "ge")])
 def test_error_amplification(cfg, cal, kind, parameter, transition):
-    from mmlab.experiments.single_qubit.error_amplification import ErrorAmplificationProgram
+    from mmlab.experiments.single_qubit.error_amplification import (
+        ErrorAmplificationProgram,
+    )
     t = getattr(cal.q, transition)
     if parameter == "gain":
-        g = (t.pi_gain if kind == "pi" else t.hpi_gain) * 32766
+        g = (t.pi().gain if kind == "pi" else t.hpi().gain) * 32766
         start, step = int(g * 0.9), int(g * 0.01)
         x = Sweep(start / 32766, (start + step * 20) / 32766, 21)
     else:

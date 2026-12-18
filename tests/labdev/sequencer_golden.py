@@ -12,12 +12,15 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
-from mmlab import config, qubit as Q
-from mmlab.core.compile import compile as tl_compile, roles_of, schedule
+from mmlab import config, legacy
+from mmlab import qubit as Q
+from mmlab.core.compile import compile as tl_compile
+from mmlab.core.compile import roles_of, schedule
+from mmlab.core.device import Device
 from mmlab.core.mock import snapshot_soccfg
 from mmlab.core.pulse import Sweep
-from mmlab.v1cal import V1Cal
 
 GOLDEN = Path(__file__).resolve().parents[1] / "data" / "sequencer_golden.json"
 
@@ -41,7 +44,7 @@ def cases(q):
         "echo_cpmg_2": Q.echo(q, Sweep(0, 100, 51), detuning=0.0, num_pi=2, cpmg=True),
         "single_shot": Q.single_shot(q),
         "single_shot_active_reset": Q.single_shot(q, active_reset_first=True),
-        "error_amplification_ge_pi_gain": Q.error_amplification(q, Sweep(0.9 * q.ge.pi_gain, 1.1 * q.ge.pi_gain, 21),
+        "error_amplification_ge_pi_gain": Q.error_amplification(q, Sweep(0.9 * q.ge.pi().gain, 1.1 * q.ge.pi().gain, 21),
                                                                 n_max=2),
         "error_amplification_ge_hpi_freq": Q.error_amplification(q, Sweep(fge - 0.5, fge + 0.5, 21), kind="hpi",
                                                                  parameter="frequency", n_max=2),
@@ -71,7 +74,8 @@ def record(scan, cal, soccfg) -> dict:
 
 def build() -> dict:
     cfg = config.pinned()
-    cal = V1Cal.from_cfg(cfg)
+    mm_hw = {"dacs": dict(cfg.hw.soc.dacs), "adcs": {"readout": dict(cfg.hw.soc.adcs.readout)}}
+    cal = SimpleNamespace(q=Device.from_values(legacy.native(cfg), mm_hw).q, wiring=mm_hw)
     soccfg = snapshot_soccfg()
     return {name: record(scan, cal, soccfg) for name, scan in cases(cal.q).items()}
 

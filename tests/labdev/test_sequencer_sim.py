@@ -9,16 +9,14 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-import numpy as np
 import pytest
 
 from mmlab import qubit as Q
+from mmlab.core.device import Device
 from mmlab.core.mock import MockQickSocV2, snapshot_soccfg
 from mmlab.core.pulse import Sweep
 from mmlab.core.run import acquire, analyze
 from mmlab.core.sim import Model, Responder
-from mmlab.v1cal import Qubit, Transition
-from mmlab.core.readout import Readout
 
 SOCCFG = snapshot_soccfg()
 WIRING = {"dacs": {"qubit": {"ch": [2], "nyquist": [1]}, "readout": {"ch": [5], "nyquist": [1]},
@@ -31,17 +29,19 @@ TRUTH = Model(f_ge=3566.80, f_ef=3422.55, T1=60.0, T1_ef=30.0, T2=40.0, T2_ef=15
 CAL_F_GE, CAL_F_EF = 3566.65, 3422.62          # what the calibration believes: 150 kHz low, 70 kHz high
 
 
-def qubit(model=TRUTH, gain_error=1.0, ef_gain_error=1.0) -> Qubit:
-    """The calibration a person would have: frequencies slightly off, pi gains off by `gain_error` (ge) and
-    `ef_gain_error`, readout aligned."""
+def qubit(model=TRUTH, gain_error=1.0, ef_gain_error=1.0, **extra):
+    """The calibration a person would have (native keys -> Device): frequencies slightly off, pi gains off by
+    `gain_error` (ge) and `ef_gain_error`, readout aligned."""
     pg, pe = model.pi_gain(SIGMA, transition="ge") * gain_error, model.pi_gain(SIGMA, transition="ef") * ef_gain_error
-    ge = Transition("ge", CAL_F_GE, pg, SIGMA, pg / 2, SIGMA)
-    ef = Transition("ef", CAL_F_EF, pe, SIGMA, pe / 2, SIGMA)
     f, g = model.f_res, 0.0244
     ph = model.aligned_phase(f)
-    ro = Readout(freq=f, gain=g, length=2.0, trig_offset=0.47, phase=ph, threshold=model.threshold(f, g, ph))
-    ig, ie = model.blob(f, g, ph, 0).real, model.blob(f, g, ph, 1).real
-    return Qubit(ge, ef, ro, relax=1.0, ig=ig, ie=ie)
+    q = {"qubit.f_ge": CAL_F_GE, "qubit.f_ef": CAL_F_EF,
+         "qubit.pi_gain": pg, "qubit.pi_sigma": SIGMA, "qubit.hpi_gain": pg / 2, "qubit.hpi_sigma": SIGMA,
+         "qubit.pi_ef_gain": pe, "qubit.pi_ef_sigma": SIGMA, "qubit.hpi_ef_gain": pe / 2, "qubit.hpi_ef_sigma": SIGMA,
+         "readout.freq": f, "readout.gain": g, "readout.length": 2.0, "readout.trig_offset": 0.47, "readout.phase": ph,
+         "readout.threshold": model.threshold(f, g, ph), "readout.relax_delay": 1.0,
+         "readout.Ig": model.blob(f, g, ph, 0).real, "readout.Ie": model.blob(f, g, ph, 1).real, **extra}
+    return Device.from_values({"q": q}, WIRING, strict=True).q
 
 
 def go(scan, model=TRUTH, seed=1):
@@ -139,7 +139,7 @@ def test_single_shot_with_active_reset_heralds():
 
 def test_active_reset_resets_an_excited_qubit():
     """A pi pulse before the reset: after the reset the herald reads g (the branch flipped it back)."""
-    from mmlab.core.run import Coord, Scan
+    from mmlab.core.run import Scan
     from mmlab.core.timeline import Timeline, measure, play
     long_t1 = replace(TRUTH, T1=600.0, T1_ef=300.0, noise=8.0)   # T1 = 60 us: 4 % decay during each 2.7 us read
     q = qubit(long_t1)
@@ -201,13 +201,35 @@ class FakeCtx:
 
 
 def test_job_entry_on_a_sim_setup():
-    """mmlab.qubit.run as labdev would call it: values from ctx (the pinned v1-shaped set), the core mock board,
-    one run saved with the arrays, the estimator's result, the timeline and the compile report."""
+    """mmlab.qubit.run as labdev would call it: native values in ctx.device() (bf5 flux-0.40mA, 12-17, through
+    legacy.values_from_mm as the migration writes them), the core mock board, one run saved with the arrays, the
+    estimator's result, the timeline and the compile report."""
     import json
-    from experiments.qsim.mbr_campaign import pinned_config_set
-    from mmlab import config
-    values = config.values_from_files(**pinned_config_set())
-    dev = dict(backend={"type": "sim"}, mm_hw=dict(config.pinned().hw.soc), **values)
+    from pathlib import Path
+
+    from mmlab import legacy
+    fx = json.loads((Path(__file__).resolve().parents[1] / "data" / "labdev_config" / "bf5-flux-0.40mA.json").read_text())
+    mm: dict = {}
+    for k, v in fx["values"][""].items():
+        if k.startswith("mm."):
+            node = mm
+            *path, last = k[3:].split(".")
+            for x in path:
+                node = node.setdefault(x, {})
+            node[last] = v
+    values = legacy.values_from_mm(mm)
+
+    def nest(kv):
+        out: dict = {}
+        for k, v in kv.items():
+            node = out
+            *path, last = k.split(".")
+            for x in path:
+                node = node.setdefault(x, {})
+            node[last] = v
+        return out
+    dev = dict(backend={"type": "sim"}, mm_hw=fx["mm_hw"], targets_key="targets",
+               targets={t: nest(kv) for t, kv in values.items() if t}, **nest(values.get("", {})))
     ctx = FakeCtx(json.loads(json.dumps(dev, default=str)))
     res = Q.run(ctx, "t1", wait="0:300:31", reps="20", sim=Responder(TRUTH))
     assert res["run"] == 7 and len(ctx.saved) == 1

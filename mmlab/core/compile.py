@@ -313,8 +313,10 @@ class TimelineProgram(AveragerProgramV2):
                 if ro["threshold"] is None:
                     raise ValueError(f"branch {s.name!r}: the readout has no threshold")
                 label = f"skip_{s.name}"
-                self.wait_auto(self.settle_us)
-                self.delay_auto(self.settle_us + self.margin_us)
+                settle = self.settle_us if s.settle is None else s.settle
+                margin = self.margin_us if s.margin is None else s.margin
+                self.wait_auto(settle)
+                self.delay_auto(settle + margin)
                 self.read_and_jump(ro_ch=ro["adc"], component="I", threshold=int(ro["threshold"] * ro["window_cycles"]),
                                    test="<", label=label)
                 for k, b in enumerate(s.ops):

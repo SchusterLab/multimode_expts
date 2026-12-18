@@ -31,7 +31,17 @@ from math import erf, sqrt
 
 import numpy as np
 
-from .timeline import LBranch, LDelay, LMeasure, LParallel, LPlay, LRaw, Lowered, Timeline, lower
+from .timeline import (
+    LBranch,
+    LDelay,
+    LMeasure,
+    Lowered,
+    LParallel,
+    LPlay,
+    LRaw,
+    Timeline,
+    lower,
+)
 
 TAU = 2 * np.pi
 LEVELS = 3
@@ -203,7 +213,7 @@ def simulate(low: Lowered, model: Model, reps: int, index: dict, rng: np.random.
             r = s.readout.readout
             iq = sh.read(s.readout, index, low.axes)
             out[s.name] = iq
-            advance(r.trig_offset + r.window_us + 0.2)
+            advance(r.trig_offset + r.window_us + (0.2 if s.settle is None else s.settle) + (s.margin or 0.0))
             hit = iq.real >= float(r.threshold)
             dur = 0.0
             for b in s.ops:

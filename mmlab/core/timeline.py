@@ -79,6 +79,8 @@ class Branch:
     readout: Readout
     ops: tuple
     name: str = "branch"
+    settle: float | None = None      # us from the end of the window to the decision; None: the compiler's default
+    margin: float | None = None
 
 
 @dataclass(frozen=True)
@@ -148,16 +150,19 @@ def parallel(*items) -> Parallel:
     return Parallel(items)
 
 
-def measure(readout: Readout, name: str = "m") -> Measure:
-    return Measure(readout, name)
+def measure(readout, name: str = "m") -> Measure:
+    """readout: a core Readout or the Device's (dev.q.readout)."""
+    return Measure(Readout.of(readout), name)
 
 
-def branch(readout: Readout, *ops, name: str = "branch") -> Branch:
+def branch(readout, *ops, name: str = "branch", settle: float | None = None, margin: float | None = None) -> Branch:
+    """settle / margin (us): the feedback timing (dev.q.active_reset.settle / .margin); None: the compiler's."""
     ops = _flat(ops)
     bad = [type(o).__name__ for o in ops if not isinstance(o, (Play, Parallel))]
     if bad:
         raise TypeError(f"a branch body holds plays only (a frame cannot depend on a result), got {bad}")
-    return Branch(readout, ops, name)
+    return Branch(Readout.of(readout), ops, name, None if settle is None else float(settle),
+                  None if margin is None else float(margin))
 
 
 def repeat(n: int, *ops) -> Repeat:
@@ -252,7 +257,8 @@ def _op_to(o) -> dict:
     if isinstance(o, Measure):
         return dict(op="measure", readout=_ro_to(o.readout), name=o.name)
     if isinstance(o, Branch):
-        return dict(op="branch", readout=_ro_to(o.readout), ops=[_op_to(i) for i in o.ops], name=o.name)
+        return dict(op="branch", readout=_ro_to(o.readout), ops=[_op_to(i) for i in o.ops], name=o.name,
+                    settle=o.settle, margin=o.margin)
     if isinstance(o, Repeat):
         return dict(op="repeat", n=o.n, ops=[_op_to(i) for i in o.ops])
     if isinstance(o, VirtualZ):
@@ -273,7 +279,8 @@ def _op_from(d: dict):
     if k == "measure":
         return Measure(_ro_from(d["readout"]), d.get("name", "m"))
     if k == "branch":
-        return Branch(_ro_from(d["readout"]), tuple(_op_from(i) for i in d["ops"]), d.get("name", "branch"))
+        return Branch(_ro_from(d["readout"]), tuple(_op_from(i) for i in d["ops"]), d.get("name", "branch"),
+                      d.get("settle"), d.get("margin"))
     if k == "repeat":
         return Repeat(int(d["n"]), tuple(_op_from(i) for i in d["ops"]))
     if k == "vz":
@@ -387,6 +394,8 @@ class LBranch:
     readout: LReadout
     ops: tuple               # LPlay / LParallel
     name: str
+    settle: float | None = None
+    margin: float | None = None
 
 
 @dataclass(frozen=True)
@@ -481,7 +490,7 @@ def lower(tl: Timeline, time_quantum: float | None = None) -> Lowered:
                         body.append(LPlay(lp(i.pulse, i.frame)))
                     else:
                         body.append(LParallel(tuple(LPlay(lp(j.pulse, j.frame)) for j in i.items)))
-                out.append(LBranch(lr(o.readout), tuple(body), name_read(o.name)))
+                out.append(LBranch(lr(o.readout), tuple(body), name_read(o.name), o.settle, o.margin))
             elif isinstance(o, Repeat):
                 for _ in range(o.n):
                     walk(o.ops, out)

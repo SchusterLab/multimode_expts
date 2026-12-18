@@ -47,6 +47,16 @@ class Readout:
     def window_us(self) -> float:
         return float(self.length if self.window is None else self.window)
 
+    @classmethod
+    def of(cls, r) -> Readout:
+        """A core Readout from any readout-like object: itself, or the Device's typed readout
+        (mmlab.core.device.Readout: freq, gain, length, trig_offset, phase, threshold, reads)."""
+        if isinstance(r, cls):
+            return r
+        return cls(freq=r.freq, gain=float(r.gain), length=float(r.length), trig_offset=float(r.trig_offset),
+                   phase=float(r.phase or 0.0), threshold=None if r.threshold is None else float(r.threshold),
+                   line=getattr(r, "line", "readout"), reads=tuple(getattr(r, "reads", ())))
+
     def with_(self, **kw) -> Readout:
         from dataclasses import replace
         return replace(self, **kw)
