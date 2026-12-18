@@ -44,10 +44,10 @@ Rules the compiler holds in one place:
 | `length_rabi` (gauss: one timeline per length; const: hardware sweep) | `length_rabi.py` | `rabi.fit_length_rabi` |
 | `ramsey` (ge, ef; optional active reset) | `t2_ramsey.py` | `ramsey.fit_ramsey`; `delta` = f_qubit - f_pulse |
 | `t1` (ge, ef) | `t1.py` | `decay.fit_t1` |
-| `echo` (CP, CPMG, num_pi) | `t2_echo.py` | `decay.fit_t1` (detuning 0) or `ramsey.fit_ramsey` |
+| `echo` (CP, CPMG, num_pi) | `t2_echo.py` | `decay.fit_t1` (detuning 0) or `ramsey.fit_echo` |
 | `single_shot` (optional active reset, heralded) | `single_shot.py` | `single_shot.assess_single_shot` |
 | `active_reset` (composite on `branch`) | `MMProgramV2.active_reset` (qubit part) | - |
-| `error_amplification` (pi, hpi; gain or frequency) | `error_amplification.py` | v1's product of rows + `fitting.fitting.fitgaussian` |
+| `error_amplification` (pi, hpi; gain or frequency) | `error_amplification.py` | `error_amplification.ea_product` + `fit_error_amplification` |
 
 The 1D estimators get the trace projected on its principal axis in the IQ plane, so a fit does not depend on the readout phase (the ef T1 moves along Q).
 

@@ -20,7 +20,7 @@ function's docstring says so (DEVIATION) and the equivalence test checks the dif
   * no zero-gain phase-reset pulses at the start of a shot (v1 reset_and_sync): no effect on a qubit that starts in g;
   * the readout phase is always the calibrated one (the ef spectroscopy port kept v1's phase 0).
 
-Estimators are fitting/'s (stream A's contract replaces the calls when it lands).
+Estimators are fitting/'s, on the contract of docs/labdev/fitting-contract.md (assess_<thing>: fit + trust check).
 """
 from __future__ import annotations
 
@@ -72,7 +72,9 @@ def active_reset(q, ef: bool = True, herald: bool = True) -> Timeline:
     return Timeline(*ops, name="active_reset")
 
 
-# ---- estimators (fitting/), wrapped for a Scan ----------------------------------------------------------------------
+# ---- estimators (fitting/, the contract of docs/labdev/fitting-contract.md), wrapped for a Scan ---------------------
+# Each wrapper calls the theme's assess_<thing> (fit, then the Experiment's trust check) or fit + check + judge, and adds
+# `_curve` (the model on a fine grid, contract.curve) for the run's figure.
 def _y(d: Data, read="m"):
     """The signal along the direction in the IQ plane where it changes most (the principal axis of the trace), so the
     fit does not depend on how the readout phase rotates the states (the ef T1 moves along Q, as autocal knew)."""
@@ -84,70 +86,69 @@ def _y(d: Data, read="m"):
     return zc.real * w[0] + zc.imag * w[1] + (z.mean() * (w[0] - 1j * w[1])).real
 
 
-def _curve_x(x, n=400):
-    return np.linspace(float(np.min(x)), float(np.max(x)), n)
+def _with_curve(r: dict, x) -> dict:
+    from fitting.contract import curve
+    if r.get("model"):
+        xc = np.linspace(float(np.min(x)), float(np.max(x)), 400)
+        r["_curve"] = (xc, curve(r, xc))
+    return r
 
 
 def fit_resonator(d: Data) -> dict:
-    from fitting.spectroscopy import fit_resonator as f
+    from fitting.spectroscopy import assess_resonator
     x = d.x["freq"]
-    r = f(x, np.abs(d.z["m"]))
-    return dict(r, freq=r.get("f0"), freq_err=r.get("f0_err"))
+    r = assess_resonator(x, np.abs(d.z["m"]))
+    return _with_curve(dict(r, freq=r.get("f0"), freq_err=r.get("f0_err")), x)
 
 
 def fit_qubit_line(d: Data) -> dict:
-    from fitting.spectroscopy import fit_lorentzian
+    from fitting.spectroscopy import assess_lorentzian
     x = d.x["freq"]
-    r = fit_lorentzian(x, _y(d))
-    return dict(r, freq=r.get("f0"), freq_err=r.get("f0_err"))
+    r = assess_lorentzian(x, _y(d))
+    return _with_curve(dict(r, freq=r.get("f0"), freq_err=r.get("f0_err")), x)
 
 
 def fit_amp_rabi(d: Data) -> dict:
-    from fitting import fitting as fitter
-    from fitting.rabi import fit_amplitude_rabi
+    from fitting.rabi import assess_amplitude_rabi
     x = d.x["gain"]
-    r = fit_amplitude_rabi(x, _y(d), max_gain=GAIN_MAX)
-    if r.get("_p") is not None and np.all(np.isfinite(r["_p"])):
-        xc = _curve_x(x)
-        r["_curve"] = (xc, fitter.decaysin(xc, *r["_p"]))
-    return r
+    return _with_curve(dict(assess_amplitude_rabi(x, _y(d), max_pi=GAIN_MAX)), x)
 
 
 def fit_len_rabi(d: Data) -> dict:
-    from fitting import fitting as fitter
-    from fitting.rabi import fit_length_rabi
+    from fitting.rabi import assess_length_rabi
     x = d.x["length"]
-    r = fit_length_rabi(x, _y(d))
-    if r.get("_p") is not None and np.all(np.isfinite(r["_p"])):
-        xc = _curve_x(x)
-        r["_curve"] = (xc, fitter.decaysin(xc, *r["_p"]))
-    return r
+    return _with_curve(dict(assess_length_rabi(x, _y(d))), x)
 
 
 def _fit_ramsey(detuning):
     def fit(d: Data) -> dict:
-        from fitting.ramsey import fit_ramsey, ramsey_curve
+        from fitting.ramsey import assess_ramsey
         x = d.x["wait"]
-        r = fit_ramsey(x, _y(d), detuning)
-        if r.get("_p") is not None and np.all(np.isfinite(r["_p"])):
-            xc = _curve_x(x)
-            r["_curve"] = (xc, ramsey_curve(xc, r["_p"], r.get("envelope", "exp")))
+        r = dict(assess_ramsey(x, _y(d), detuning))
         if np.isfinite(r.get("freq", np.nan)):
             # the qubit sits at f_pulse + detuning - f (frame convention of mmlab.core.timeline)
             r["delta"] = float(detuning - r["freq"])
             r["delta_err"] = r.get("freq_err")
-        return r
+        return _with_curve(r, x)
+    return fit
+
+
+def _fit_echo(detuning):
+    def fit(d: Data) -> dict:
+        from fitting.contract import judge
+        from fitting.ramsey import TRUST, check_ramsey, fit_echo
+        x = d.x["wait"]
+        r = dict(fit_echo(x, _y(d), detuning))
+        if r.get("ok"):
+            r = judge(r, check_ramsey(r, **TRUST))
+        return _with_curve(r, x)
     return fit
 
 
 def fit_decay(d: Data) -> dict:
-    from fitting.decay import decay_curve, fit_t1
+    from fitting.decay import assess_t1
     x = d.x["wait"]
-    r = fit_t1(x, _y(d))
-    if r.get("_p") is not None and np.all(np.isfinite(r["_p"])):
-        xc = _curve_x(x)
-        r["_curve"] = (xc, decay_curve(xc, r["_p"]))
-    return r
+    return _with_curve(dict(assess_t1(x, _y(d))), x)
 
 
 def _fit_single_shot(herald: bool, threshold: float | None = None):
@@ -162,7 +163,7 @@ def _fit_single_shot(herald: bool, threshold: float | None = None):
             keep = ~Discriminator(0.0, float(threshold)).excited(h)     # the hardware rule: I above threshold = e
             g, e = g[keep[:, 0]], e[keep[:, 1]]
             out["herald_kept"] = float(keep.mean())
-        r = assess_single_shot(g.real, g.imag, e.real, e.imag)
+        r = dict(assess_single_shot(g.real, g.imag, e.real, e.imag))
         if np.isfinite(r.get("angle_deg", np.nan)):
             rot = np.exp(-1j * np.radians(r["angle_deg"]))
             out["Ig"], out["Ie"] = float(np.median((g * rot).real)), float(np.median((e * rot).real))
@@ -172,28 +173,22 @@ def _fit_single_shot(herald: bool, threshold: float | None = None):
 
 def _fit_error_amp(ig: float, ie: float, final="g"):
     def fit(d: Data) -> dict:
-        """v1 ErrorAmplificationExperiment.analyze: I scaled to 1 at the final state, product over the pulse counts,
-        normalised, Gaussian fit (fitting.fitting.fitgaussian); the peak is the best value."""
-        from fitting import fitting as fitter
+        """The product of the rows scaled to the final state (fitting.error_amplification.ea_product), its Gaussian
+        peak and check; `best` is the gain (fraction) or frequency (MHz) at the peak."""
+        from fitting.contract import judge
+        from fitting.error_amplification import check_error_amplification, ea_product, fit_error_amplification
         x = d.x["x"]
-        y = np.asarray(d.z["m"]).real                 # (n, x)
-        s = (y - ie) / (ig - ie) if final == "g" else (y - ig) / (ie - ig)
-        prod = np.prod(s, axis=0)
-        if not np.isfinite(prod).all() or np.max(np.abs(prod)) == 0:
-            return dict(ok=False, reason="product of the rows is zero or not finite")
-        prod = prod / prod.max()
         try:
-            p, cov = fitter.fitgaussian(x, prod)
+            prod = ea_product(np.asarray(d.z["m"]).real, (ig, ie), final)
         except Exception as ex:       # noqa: BLE001
-            return dict(ok=False, reason=f"fit failed: {ex}")
-        p = np.asarray(p, float)
-        err = np.sqrt(np.abs(np.diag(cov))) if cov is not None else np.full(len(p), np.nan)
-        best, best_err = float(p[2]), float(err[2])
-        lo, hi = float(np.min(x)), float(np.max(x))
-        ok = bool(np.isfinite(best_err) and lo < best < hi)
-        return dict(ok=ok, reason="" if ok else f"peak {best:.6g} outside the scan or no error", best=best,
-                    best_err=best_err, width=float(abs(p[3])), _arrays=dict(product=prod),
-                    _curve=(_curve_x(x), fitter.gaussianfunc(_curve_x(x), *p)))
+            return dict(ok=False, reason=f"product failed: {ex}")
+        r = dict(fit_error_amplification(x, prod))
+        if r.get("ok"):
+            r = judge(r, check_error_amplification(r)[0])
+        r = {k: v for k, v in r.items() if k not in ("_x", "_y")}
+        r["best"], r["best_err"] = r.get("center"), r.get("center_err")
+        r["_arrays"] = dict(product=prod)
+        return _with_curve(r, x)
     return fit
 
 
@@ -318,7 +313,7 @@ def echo(q, wait: Sweep, detuning: float = 0.0, num_pi: int = 1, cpmg: bool = Fa
     """pi/2, [w, pi, w] x num_pi, pi/2 (frame), 50 ns, readout; w = wait / (2 num_pi) (port t2_echo). The pi/2 is the
     port's (v1): the pi pulse with half its sigma, at the pi gain. pi phase 0 (CP) or 90 (CPMG).
     DEVIATIONS: the phase follows the snapped half-wait step. With detuning 0 the decay of I gives T2 echo
-    (fitting.decay.fit_t1); with a detuning, fitting.ramsey.fit_ramsey."""
+    (fitting.decay.fit_t1); with a detuning, fitting.ramsey.fit_echo."""
     w = Sweep(wait.start / (2 * num_pi), wait.stop / (2 * num_pi), wait.n, "wait")
     half = q.ge.pi(sigma=q.ge.pi().envelope.sigma / 2)
     pi = q.ge.pi(phase=90.0 if cpmg else 0.0)
@@ -327,7 +322,7 @@ def echo(q, wait: Sweep, detuning: float = 0.0, num_pi: int = 1, cpmg: bool = Fa
         body += [delay(w), play(pi), delay(w)]
     tl = Timeline(body, play(half, "q.ge"), delay(0.05), measure(q.readout), delay(_relax(q)),
                   frames={"q.ge": detuning}, name="echo")
-    fit = fit_decay if detuning == 0 else _fit_ramsey(detuning)
+    fit = fit_decay if detuning == 0 else _fit_echo(detuning)
     return Scan("echo", tl, [Coord("wait", "us", scale=2 * num_pi)], fit, reps=reps,
                 meta=dict(wait=[wait.start, wait.stop, wait.n], detuning=detuning, num_pi=num_pi, cpmg=cpmg))
 
