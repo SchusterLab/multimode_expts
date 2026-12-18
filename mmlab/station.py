@@ -9,7 +9,10 @@ Under the labdev engine (`from_ctx`):
   * the peripherals are the setup's instruments named in `mm_instruments` (default names below), reached through
     labdev's drivers, so the setup's limits and slew rates apply to every write:
         coupler_flux (Yokogawa GS200, current), jpa_flux (Yokogawa GS200, current), jpa_pump (SignalCore SC5511A);
-  * the calibration is the setup's values under `mm` (mmlab/config.py), the v2 wiring is the description's `mm_hw`.
+  * the calibration: native keys (mmlab/core/keys.py) when the configuration has them ("":mmlab.schema), given to the
+    ports as the v1 cfg by mmlab/legacy.py; else the v1 form under `mm` (mmlab/config.py). The v2 wiring is the
+    description's `mm_hw`. `calibration_state` / `calibration_writes` turn what a port changed into labdev values in
+    the configuration's own form.
 
 Offline (`offline`): a pinned config set, MockQickSocV2 and mock sources; what tests and dry runs use.
 """
@@ -24,11 +27,31 @@ import yaml
 
 from slab import AttrDict
 
-from . import config, hw as HW
+from . import config, hw as HW, legacy
+from .core.device import values_of
 from .mock import MockQickSocV2
 
 INSTRUMENTS = {"coupler_flux": "yoko_coupler", "jpa_flux": "yoko_jpa", "jpa_pump": "jpa_pump"}
 V2_TPROC = "qick_processor"
+DATASETS = (("ds_storage", "mm.storage_swap_csv"), ("ds_floquet", "mm.floquet_swap_csv"))   # the v1 form's CSV values
+
+
+def changed_leaves(before, after, path="device"):
+    """Calibration values that differ between two v1 cfg trees: [(dotted path, new value)]."""
+    out = []
+    if isinstance(before, dict) and isinstance(after, dict):
+        for k in after:
+            if str(k).startswith("_"):
+                continue
+            out += changed_leaves(before.get(k), after[k], f"{path}.{k}")
+        return out
+    if json.dumps(before, default=str) != json.dumps(after, default=str):
+        out.append((path, after))
+    return out
+
+
+def _json_plain(v):
+    return json.loads(json.dumps(v, default=lambda o: o.item() if hasattr(o, "item") else str(o)))
 
 
 class BoardBusy(RuntimeError):
@@ -139,8 +162,9 @@ class LabdevStation:
     log_measurements = False
 
     def __init__(self, cfg: AttrDict, soc, soccfg, *, workdir: Path, user: str = "labdev", sources: dict | None = None,
-                 mock: bool = False):
+                 mock: bool = False, native: bool = False):
         self.hardware_cfg, self.soccfg, self.user, self.is_mock = cfg, soccfg, user, mock
+        self.native = native          # the configuration holds native keys (write back in native keys)
         self.ds_storage = cfg.device.storage._ds_storage
         self.ds_floquet = cfg.device.storage._ds_floquet
         self.multimode_cfg = AttrDict(getattr(cfg, "_multiphoton", None) or {})
@@ -167,6 +191,37 @@ class LabdevStation:
         c = copy.deepcopy({**c, "device": {**c["device"], "storage": {k: v for k, v in c["device"]["storage"].items()
                                                                       if not str(k).startswith("_")}}})
         return c
+
+    # ---- calibration write-back ----------------------------------------------------------------------------------
+    def calibration_state(self) -> dict:
+        """The calibration as it is now, in the configuration's own form: native {target: {key: value}}, or for the v1
+        form the hardware tree (without hw.soc) and the two CSV texts."""
+        if self.native:
+            return legacy.native(self.hardware_cfg)
+        cfg = self.plain_cfg()
+        state = {"hardware": _json_plain({k: v for k, v in cfg.items() if not str(k).startswith("_")})}
+        for attr, key in DATASETS:
+            ds = getattr(self, attr, None)
+            state[key] = ds.df.to_csv(index=False) if ds is not None else None
+        return state
+
+    def calibration_writes(self, before: dict) -> list[tuple[str, str, object]]:
+        """[(target, key, value)] for ctx.set_param: what changed since `before` (a calibration_state). Native: the
+        native keys that changed (None for one that went away). v1 form: `mm.hardware.<path>` per changed leaf (the
+        wiring hw.soc is the setup's, never a value) and the whole CSV text of a changed dataset."""
+        now = self.calibration_state()
+        if self.native:
+            return legacy.diff(before, now)
+        out = []
+        for top, after in now["hardware"].items():
+            for path, value in changed_leaves(before["hardware"].get(top), after, str(top)):
+                if path == "hw.soc" or path.startswith("hw.soc."):
+                    continue
+                out.append(("", f"mm.hardware.{path}", value))
+        for _, key in DATASETS:
+            if now[key] is not None and now[key] != before[key]:
+                out.append(("", key, now[key]))
+        return out
 
     def set_coupler_for(self, expt: dict, log=print) -> float | None:
         """What the multimode worker does before every job (job_server/worker.py): ramp the coupler Yokogawa to
@@ -215,7 +270,8 @@ class LabdevStation:
         dev = ctx.device()
         backend = dev.get("backend") or {}
         workdir = Path(workdir or tempfile.mkdtemp(prefix=f"mmlab-{getattr(ctx, 'setup', 'job')}-"))
-        cfg = config.from_values(dev, dev.get("mm_hw"), workdir / "values")
+        native = legacy.is_native(dev)
+        cfg = legacy.to_v1(values_of(dev), dev.get("mm_hw")) if native else config.from_values(dev, dev.get("mm_hw"))
         if backend.get("type") == "sim":
             soccfg = QickConfig(HW.load_soccfg(HW.V2_SNAPSHOT))
             soc, mock = MockQickSocV2(soccfg), True
@@ -241,4 +297,5 @@ class LabdevStation:
             if name in bench:
                 sources[role] = (Pump if role == "jpa_pump" else FluxSource)(bench[name], name)
         return cls(cfg, soc, soccfg, workdir=workdir, user=getattr(ctx, "job", {}).get("submitted_by", "labdev")
-                   if isinstance(getattr(ctx, "job", None), dict) else "labdev", sources=sources, mock=mock)
+                   if isinstance(getattr(ctx, "job", None), dict) else "labdev", sources=sources, mock=mock,
+                   native=native)

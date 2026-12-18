@@ -10,7 +10,7 @@ from experiments.autocal import Phase, Step
 from mmlab import autocal, jobs
 from mmlab.autocal import UnportedExperiment, port_class
 from mmlab.station import LabdevStation
-from tests.labdev.test_mmlab_jobs import FakeCtx, dev  # noqa: F401  (the fixture)
+from tests.labdev.test_mmlab_jobs import FakeCtx, dev, native_dev  # noqa: F401  (the fixtures)
 
 
 class Ctx(FakeCtx):
@@ -176,10 +176,8 @@ def test_dataset_write_back(dev, monkeypatch):  # noqa: F811
     ((_, key, text, run),) = ctx.params
     assert run == "run1" and "1234.5" in text
     from mmlab import config
-    import tempfile
-    from pathlib import Path
     vals = dict(dev["mm"], storage_swap_csv=text)
-    cfg = config.from_values({"mm": vals}, dev["mm_hw"], Path(tempfile.mkdtemp()))
+    cfg = config.from_values({"mm": vals}, dev["mm_hw"])
     assert cfg.device.storage._ds_storage.get_freq("M1-S1") == pytest.approx(1234.5)
 
 
@@ -322,3 +320,18 @@ def test_storage_rabi_eval_rejects_flat_data():
     expt = SimpleNamespace(data=dict(xpts=x, avgi=y, avgq=np.zeros_like(y), amps=np.abs(y)), cfg=AttrDict({"expt": {}}))
     out = _storage._rabi_eval("M1-S1")(st, expt, {})
     assert not out.ok and not out.changes
+
+
+def test_dataset_write_back_native(native_dev, monkeypatch):  # noqa: F811
+    """The same step on a configuration with native keys: one key of the row target, not the CSV text."""
+    from experiments.autocal._core import Outcome
+    from experiments.autocal._util import ds_item
+
+    def evaluate(station, expt, kw):
+        return Outcome(ok=True, changes=[ds_item(station, "M1-S1", "freq", 1234.5)])
+    phases = [Phase("storage", [Step("storage.seed", None, {}, lambda s: {}, evaluate)])]
+    monkeypatch.setattr(autocal, "default_phases", lambda station, **k: phases)
+    ctx = Ctx(native_dev)
+    out = autocal.autocal(ctx, ladder="storage")
+    assert out["ok"] is True and out["updated"] == ["M1-S1:swap.freq"]
+    assert ctx.params == [("M1-S1", "swap.freq", 1234.5, "run1")]
