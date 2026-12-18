@@ -22,12 +22,27 @@ Physics, in the frame of each transition:
 Timing follows the compiler's sequence rule (each step after the previous one; a readout takes its time of flight and
 window).
 
-Pure: numpy only.
+`CavityModel` adds a manipulate mode (a Fock ladder up to n_max photons) to the qutrit, for the M1 experiments
+(mmlab/m1.py). The state of each shot is a density matrix on qutrit x Fock. In the frame of the bare transitions the
+levels sit at E(g, n) = kerr n (n - 1) / 2, E(e, n) = E(g, n) + n chi_ge, E(f, n) = E(e, n) + n chi_ef (MHz), so:
+  * the qubit g-e line with n photons is at f_ge + n chi_ge (e-f: f_ef + n chi_ef), and a qubit pulse drives every
+    photon number at once, each block at its own detuning (number-selective pulses come out of the model);
+  * the mode's n -> n+1 line is at f_m + n kerr; a pulse on the manipulate line drives a (number-dependent detuned)
+    displacement, |alpha| = disp_rate * gain * area on resonance;
+  * a pulse on the sideband line drives |f, n> <-> |g, n+1> at f_sb(n) = f_ge + f_ef - f_m + n (chi_ge + chi_ef) -
+    n kerr, rate rabi_sb * gain * sqrt(n + 1);
+  * free evolution between pulses is these energies (so the parity revival is 1 / (2 |chi_ge|)), the qubit decays as
+    in Model (amplitude damping, dephasing), the mode loses photons with T1_m;
+  * a readout projects the qubit only (the mode keeps its state), IQ blobs as in Model.
+A pulse is a square pulse of the envelope's area centred in its duration (as for the qutrit).
+
+Pure: numpy and scipy.linalg.expm only.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import erf, sqrt
+from functools import lru_cache
+from math import comb, erf, sqrt
 
 import numpy as np
 
@@ -185,9 +200,230 @@ class Shots:
         return iq
 
 
+# ---- qutrit x Fock: the manipulate mode ------------------------------------------------------------------------------
+@dataclass(frozen=True)
+class CavityModel(Model):
+    """Model plus one manipulate mode (see the module docstring). Frequencies MHz, times us."""
+    f_m: float = 4992.0               # mode frequency, empty, qubit in g
+    chi_ge: float = -0.32             # MHz per photon on the qubit g-e line
+    chi_ef: float = -0.28
+    kerr: float = -0.004              # MHz per photon on the mode's n -> n+1 line
+    rabi_sb: float = 3.8              # MHz per unit gain at the envelope peak, |f,0> <-> |g,1> (pi ~0.53 us at 0.244)
+    disp_rate: float = 334.0          # |alpha| per unit gain per us of envelope area (gain_to_alpha ~40 at sigma 0.05)
+    T1_m: float = 1000.0              # us
+    n_max: int = 5                    # Fock levels 0..n_max
+    sideband_line: str = "sideband"
+    mode_lines: tuple = ("manipulate_in", "manipulate")
+
+    @property
+    def dim(self) -> int:
+        return LEVELS * (self.n_max + 1)
+
+    def f_ge_n(self, n: int) -> float:
+        return self.f_ge + n * self.chi_ge
+
+    def f_ef_n(self, n: int) -> float:
+        return self.f_ef + n * self.chi_ef
+
+    def f_m_n(self, n: int) -> float:
+        return self.f_m + n * self.kerr
+
+    def f_sb(self, n: int) -> float:
+        return self.f_ge + self.f_ef - self.f_m + n * (self.chi_ge + self.chi_ef) - n * self.kerr
+
+    def energies(self) -> np.ndarray:
+        n = np.arange(self.n_max + 1)
+        eg = self.kerr * n * (n - 1) / 2
+        return np.concatenate([eg, eg + n * self.chi_ge, eg + n * (self.chi_ge + self.chi_ef)])
+
+    def gain_to_alpha(self, sigma: float, n_sigma: float = 4.0) -> float:
+        """|alpha| per unit gain of a resonant Gaussian displacement of `sigma` (what M1:gain_to_alpha should be)."""
+        return self.disp_rate * gauss_area(sigma, n_sigma * sigma)
+
+    def revival_time(self) -> float:
+        """The parity wait of this model (pi phase per photon): 1 / (2 |chi_ge|)."""
+        return 1.0 / (2 * abs(self.chi_ge))
+
+    def sideband_length(self, n: int, gain: float, sigma: float, ramp_sigmas: float = 6.0) -> float:
+        """The flat part of a flat_top f<n>-g<n+1> pi pulse at `gain` (ramps of `sigma`, ramp_sigmas long in all)."""
+        return 0.5 / (self.rabi_sb * gain * np.sqrt(n + 1)) - gauss_area(sigma, ramp_sigmas * sigma)
+
+    def ideal_values(self, sigma: float = 0.035, hpi_sigma: float = 0.02, n_ladder: int = 3, sb_gain: float = 0.244,
+                     sb_sigma: float = 0.005, displace_sigma: float = 0.05, readout_gain: float = 0.0244) -> dict:
+        """The native values {"q": .., "M1": ..} of a perfect calibration of this model: qubit pulses, aligned readout,
+        the M1 ladder up to n_ladder photons (rungs at their dressed frequencies, pi gains and sideband lengths of the
+        model), chi, Kerr, parity wait, gain_to_alpha. Tests start from these and spoil the value under test."""
+        pg, pe = self.pi_gain(sigma), self.pi_gain(sigma, transition="ef")
+        f, g = self.f_res, readout_gain
+        ph = self.aligned_phase(f)
+        q = {"qubit.f_ge": self.f_ge, "qubit.f_ef": self.f_ef,
+             "qubit.pi_gain": pg, "qubit.pi_sigma": sigma, "qubit.hpi_gain": pg / 2, "qubit.hpi_sigma": sigma,
+             "qubit.pi_ef_gain": pe, "qubit.pi_ef_sigma": sigma, "qubit.hpi_ef_gain": pe / 2, "qubit.hpi_ef_sigma": sigma,
+             "qubit.slow_pi_gain": 0.5 / (self.rabi_ge * (6.0 + gauss_area(0.1, 0.4))), "qubit.slow_pi_sigma": 0.1,
+             "qubit.slow_pi_flat": 6.0, "qubit.slow_pi_shape": "flat_top",
+             "readout.freq": f, "readout.gain": g, "readout.length": 2.0, "readout.trig_offset": 0.47,
+             "readout.phase": ph, "readout.threshold": self.threshold(f, g, ph), "readout.relax_delay": 1.0,
+             "readout.Ig": self.blob(f, g, ph, 0).real, "readout.Ie": self.blob(f, g, ph, 1).real}
+        m = {"freq": self.f_m, "chi_ge": self.chi_ge, "chi_ef": self.chi_ef, "kerr": self.kerr,
+             "displace_sigma": displace_sigma, "gain_to_alpha": self.gain_to_alpha(displace_sigma), "alpha_scale": 1.0,
+             "revival_time": self.revival_time(), "revival_time_fast": self.revival_time(), "revival_stark_shift": 0.0}
+        for n in range(n_ladder + 1):
+            for name, fr, gain, sg in ((f"g{n}-e{n}", self.f_ge_n(n), pg, sigma), (f"e{n}-f{n}", self.f_ef_n(n), pe, sigma)):
+                m.update({f"ladder.{name}.pi.freq": fr, f"ladder.{name}.pi.gain": gain, f"ladder.{name}.pi.sigma": sg,
+                          f"ladder.{name}.pi.length": 0.0, f"ladder.{name}.pi.shape": "gauss"})
+            sb = f"f{n}-g{n + 1}"
+            m.update({f"ladder.{sb}.pi.freq": self.f_sb(n), f"ladder.{sb}.pi.gain": sb_gain,
+                      f"ladder.{sb}.pi.sigma": sb_sigma, f"ladder.{sb}.pi.length": self.sideband_length(n, sb_gain, sb_sigma),
+                      f"ladder.{sb}.pi.shape": "flat_top"})
+        hg = self.pi_gain(hpi_sigma) / 2
+        m.update({"ladder.g0-e0.hpi.freq": self.f_ge, "ladder.g0-e0.hpi.gain": hg, "ladder.g0-e0.hpi.sigma": hpi_sigma,
+                  "ladder.g0-e0.hpi.length": 0.0, "ladder.g0-e0.hpi.shape": "gauss"})
+        return {"q": q, "M1": m}
+
+
+@lru_cache(maxsize=4096)
+def _loss_kraus(M: int, g: float) -> tuple:
+    """Kraus operators of photon loss with probability g per photon: E_k |n> = sqrt(C(n, k) g^k (1-g)^(n-k)) |n-k>."""
+    out = []
+    for k in range(M):
+        e = np.zeros((M, M))
+        for x in range(k, M):
+            e[x - k, x] = np.sqrt(comb(x, k) * g ** k * (1 - g) ** (x - k))
+        if np.any(e):
+            out.append(e)
+    return tuple(out)
+
+
+@lru_cache(maxsize=4096)
+def _loss_super(M: int, g: float) -> np.ndarray:
+    """The photon-loss channel on one (n, n') block as a matrix on its flattened entries: sum_k E_k (x) E_k."""
+    return sum(np.kron(e, e) for e in _loss_kraus(M, g))
+
+
+def _expm(h: np.ndarray, t: float) -> np.ndarray:
+    """exp(-i 2 pi h t) for a Hermitian h (MHz) and t (us)."""
+    w, v = np.linalg.eigh(h)
+    return (v * np.exp(-1j * TAU * w * t)) @ v.conj().T
+
+
+class CavityShots:
+    """Density matrices of N shots on qutrit x Fock (index q * (n_max + 1) + n)."""
+
+    def __init__(self, model: CavityModel, n: int, rng: np.random.Generator):
+        self.m, self.rng = model, rng
+        d, self.M = model.dim, model.n_max + 1
+        self.rho = np.zeros((n, d, d), complex)
+        self.rho[:, 0, 0] = 1.0
+        self.t = 0.0
+        self.E = model.energies()
+        M = self.M
+        nn = np.tile(np.arange(M), LEVELS)
+        qq = np.repeat(np.arange(LEVELS), M)
+        self.N, self.Q = nn, qq
+        a = np.diag(np.sqrt(np.arange(1, M)), 1)                  # mode lowering
+        I3, Im = np.eye(LEVELS), np.eye(M)
+        self.adag = np.kron(I3, a.T)
+        self.x_ge = np.kron(np.outer(I3[1], I3[0]), Im)          # |e><g|
+        self.x_ef = np.kron(np.outer(I3[2], I3[1]), Im)          # |f><e|
+        self.x_sb = np.kron(np.outer(I3[2], I3[0]), a)           # |f><g| a: |g, n+1> -> |f, n>
+
+    def _free(self, t: float) -> np.ndarray:
+        return np.exp(-1j * TAU * self.E * t)                     # diagonal
+
+    def _apply(self, u: np.ndarray, idx=None):
+        if idx is None:
+            self.rho = u @ self.rho @ u.conj().T
+        elif np.any(idx):
+            self.rho[idx] = u @ self.rho[idx] @ u.conj().T
+
+    def decay(self, t: float, idx=None):
+        """Free evolution and decay over t (us)."""
+        if t <= 0:
+            return
+        m, M, S = self.m, self.M, len(self.rho)
+        f = self._free(t)
+        self.rho = self.rho * f[None, :, None] * f.conj()[None, None, :]
+        r = self.rho.reshape(S, LEVELS, M, LEVELS, M)
+        # qubit amplitude damping: f -> e, then e -> g
+        for hi, lo, T in ((2, 1, m.T1_ef), (1, 0, m.T1)):
+            g = 1 - np.exp(-t / T)
+            moved = g * r[:, hi, :, hi, :]
+            keep = np.ones(LEVELS)
+            keep[hi] = np.sqrt(1 - g)
+            r = r * keep[None, :, None, None, None] * keep[None, None, None, :, None]
+            r[:, lo, :, lo, :] += moved
+        # extra pure dephasing up to T2, T2_ef
+        def pure(T2, rate_amp):
+            return min(1.0, np.exp(-t / T2) / np.exp(-t * rate_amp))
+        dge = pure(m.T2, 1 / (2 * m.T1))
+        def_ = pure(m.T2_ef, 1 / (2 * m.T1) + 1 / (2 * m.T1_ef))
+        for (i, j), d in (((0, 1), dge), ((1, 2), def_), ((0, 2), dge * def_)):
+            r[:, i, :, j, :] *= d
+            r[:, j, :, i, :] *= d
+        # photon loss
+        if m.T1_m and np.isfinite(m.T1_m) and t / m.T1_m > 1e-9:
+            sup = _loss_super(M, round(float(1 - np.exp(-t / m.T1_m)), 15))
+            x = r.transpose(0, 1, 3, 2, 4).reshape(-1, M * M) @ sup.T        # (S, q, p, n, n') blocks
+            r = x.reshape(S, LEVELS, LEVELS, M, M).transpose(0, 1, 3, 2, 4)
+        self.rho = r.reshape(S, LEVELS * M, LEVELS * M)
+
+    def pulse(self, p, index, axes, idx=None):
+        m = self.m
+        f, g = p.freq.at(index, axes), p.gain.at(index, axes)
+        length, ph = p.length.at(index, axes), p.phase.at(index, axes)
+        area, dur = _envelope(p, length)
+        if p.line == m.qubit_line:
+            if abs(f - m.f_ge) <= abs(f - m.f_ef):
+                x, f0, rate, P = self.x_ge, m.f_ge, m.rabi_ge, (self.Q >= 1).astype(float)
+            else:
+                x, f0, rate, P = self.x_ef, m.f_ef, m.rabi_ef, (self.Q == 2).astype(float)
+            omega = rate * g
+        elif p.line == m.sideband_line:
+            x, f0, P, omega = self.x_sb, m.f_ge + m.f_ef - m.f_m, (self.Q == 2).astype(float), m.rabi_sb * g
+        elif p.line in m.mode_lines:
+            x, f0, P, omega = self.adag, m.f_m, self.N.astype(float), m.disp_rate * g / np.pi
+        else:
+            return 0.0
+        delta = f - f0
+        phi = np.radians(ph)
+        h = np.diag(self.E - delta * P) + (omega / 2) * (np.exp(-1j * phi) * x + np.exp(1j * phi) * x.conj().T)
+        t0 = self.t + (dur - area) / 2
+        u = _expm(h, area)
+        u = (np.exp(-1j * TAU * delta * (t0 + area) * P)[:, None] * u) * np.exp(1j * TAU * delta * t0 * P)[None, :]
+        # in the frame that the caller's decay(dur) completes: free(-(dur + area) / 2) U free((dur - area) / 2)
+        u = self._free(-(dur + area) / 2)[:, None] * u * self._free((dur - area) / 2)[None, :]
+        self._apply(u, idx)
+        return dur
+
+    def populations(self) -> np.ndarray:
+        """(N, 3) qubit populations."""
+        p = np.real(np.einsum("nii->ni", self.rho)).reshape(len(self.rho), LEVELS, self.M).sum(axis=2)
+        return np.clip(p, 0, None)
+
+    def photons(self) -> np.ndarray:
+        """(N, n_max + 1) photon-number populations."""
+        p = np.real(np.einsum("nii->ni", self.rho)).reshape(len(self.rho), LEVELS, self.M).sum(axis=1)
+        return np.clip(p, 0, None)
+
+    def read(self, lr, index, axes) -> np.ndarray:
+        m, r = self.m, lr.readout
+        f = lr.freq.at(index, axes)
+        p = self.populations()
+        p /= p.sum(axis=1, keepdims=True)
+        u = self.rng.random(len(p))
+        state = (u > p[:, 0]).astype(int) + (u > p[:, 0] + p[:, 1]).astype(int)
+        centres = np.array([m.blob(f, r.gain, r.phase, s) for s in range(LEVELS)])
+        iq = centres[state] + m.noise * (self.rng.standard_normal(len(p)) + 1j * self.rng.standard_normal(len(p)))
+        keep = (self.Q[None, :] == state[:, None]).astype(float)              # project the qubit
+        self.rho = self.rho * keep[:, :, None] * keep[:, None, :]
+        tr = np.real(np.einsum("nii->n", self.rho))
+        self.rho /= np.where(tr > 0, tr, 1.0)[:, None, None]
+        return iq
+
+
 def simulate(low: Lowered, model: Model, reps: int, index: dict, rng: np.random.Generator) -> dict:
     """{read: complex IQ (reps,)} of one sweep point."""
-    sh = Shots(model, reps, rng)
+    sh = CavityShots(model, reps, rng) if isinstance(model, CavityModel) else Shots(model, reps, rng)
     out = {}
 
     def advance(t):
