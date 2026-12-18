@@ -24,7 +24,8 @@ from fitting.decay import check_t1, fit_t1
 from fitting.rabi import AUTOCAL as RABI_AUTOCAL
 from fitting.rabi import check_rabi, fit_amplitude_rabi
 from fitting.ramsey import AUTOCAL as RAMSEY_AUTOCAL
-from fitting.ramsey import check_ramsey, fit_ramsey
+from fitting.ramsey import check_ramsey, fit_echo, fit_ramsey
+from fitting import quality as FQ
 from fitting.single_shot import AUTOCAL_FINAL, AUTOCAL_FIRST, check_single_shot, fit_single_shot
 from fitting.spectroscopy import AUTOCAL as LINE_AUTOCAL
 from fitting.spectroscopy import check_line, fit_lorentzian
@@ -107,6 +108,21 @@ def fit_decay_node(d: Data) -> dict:
     x = np.asarray(d.x["wait"], float)
     r = fit_t1(x, signal(d), drop_last=True)
     return _curve(_judged(r, check_t1(r, min_snr=4.0, **DECAY) if r["ok"] else ""), x)
+
+
+def fit_echo_node(detuning: float):
+    """The echo fringe (virtual detuning) with an exponential envelope (fitting.ramsey.fit_echo, decay = T2E), the
+    Ramsey check with autocal's limits, and SCAN_TOO_SHORT for the decay (at most half the scan, error <= 30 %)."""
+    def fit(d: Data) -> dict:
+        x = np.asarray(d.x["wait"], float)
+        r = fit_echo(x, signal(d), detuning)
+        why = check_ramsey(r, **RAMSEY_AUTOCAL) if r["ok"] else ""
+        tau, err, span = r.get("decay", np.nan), r.get("decay_err", np.nan), float(np.ptp(x))
+        if r["ok"] and not why and not (abs(tau) <= DECAY["span_frac"][1] * span and err <= DECAY["max_rel_err"] * abs(tau)):
+            why = FQ.Why(f"T2E = {tau:.3g} +- {err:.2g} us on a {span:.3g} us scan: longer than half the scan or error "
+                         f"above {DECAY['max_rel_err']:.0%}", FQ.SCAN_TOO_SHORT)
+        return _curve(_judged(r, why), x)
+    return fit
 
 
 def fit_shots_node(limits: dict, herald: bool = False, threshold: float | None = None):
@@ -279,10 +295,14 @@ def t1_ef(dev, span=495.0, n=100, reps=50, relax=2500.0):
 
 
 @node(reads=_u(READOUT, GE_PI), writes=["q:qubit.T2e"], span="span")
-def echo(dev, span=300.0, n=101, reps=200, relax=None):
-    """Hahn echo (one pi), total wait 0 .. 300 us, the decay of I with the T1 model: T2E (new; not in the old
-    autocal)."""
-    return _decay(Q.echo(dev.q, Sweep(0.0, span, n), reps=reps, relax=relax), "q:qubit.T2e")
+def echo(dev, span=600.0, n=101, fringes=4.0, reps=200, relax=None):
+    """Hahn echo (one pi), total wait 0 .. 600 us, with a virtual detuning of `fringes` periods over the scan; the
+    fringe's exponential envelope is T2E (new; not in the old autocal). The fringe separates the decay from the
+    drift of the offset: on bf5 12-17 a zero-detuning decay of I gave 141(18) us on a 300 us scan (c3ay2.6), the
+    fringe 188-246 us on 400 us (stream C, cer44 / chdr9)."""
+    det = float(fringes) / float(span)
+    scan = Q.echo(dev.q, Sweep(0.0, span, n), detuning=det, reps=reps, relax=relax)
+    return Measure(_with_fit(scan, fit_echo_node(det)), check=_ok, propose=lambda r: {"q:qubit.T2e": float(r["decay"])})
 
 
 @node(reads=_u(READOUT, GE_PI), writes=["q:readout.phase", "q:readout.threshold", "q:readout.Ig", "q:readout.Ie",
