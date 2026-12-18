@@ -1,6 +1,6 @@
 """Ports of the next batch of single-qubit / cavity experiments: cavity pulse probe (two v1 modules), cavity T1, cavity
 mode T1 and Ramsey, the old cavity Ramsey (t2_cavity_mod), sideband length Rabi and T1, length Rabi (plain and
-general), the prepulse histogram, the displacement-enhanced sideband; and mmlab.autocal.port_class for the class names
+general), the prepulse histogram, the displacement-enhanced sideband; and mmlab.jobs.port_class for the class names
 these share. Each compiles on the pinned config and acquires on MockQickSocV2; the tests check the key pulses and
 sweeps against v1's intent and the data shapes v1's analysis reads. Expt keys as in configs/experiment_config.yml
 (points and reps cut down)."""
@@ -71,9 +71,9 @@ def reads(active_reset, pre_selection_reset=True):
     return 1 + (2 + pre_selection_reset if active_reset else 0)   # ge + ef reset (+ g herald) + final
 
 
-# ---- mmlab.autocal.port_class -----------------------------------------------------------------------------------
+# ---- mmlab.jobs.port_class -----------------------------------------------------------------------------------
 def test_port_class_shared_names():
-    from mmlab.autocal import BARE_NAMES, port_class
+    from mmlab.jobs import BARE_NAMES, port_class
     # three ports define PulseProbeSpectroscopyExperiment; the bare name (autocal's qubit.ge_spec) is single_qubit's
     assert port_class("PulseProbeSpectroscopyExperiment").__module__ == \
         "mmlab.experiments.single_qubit.pulse_probe_spectroscopy"

@@ -152,12 +152,19 @@ def test_floquet_error_amplification_with_the_full_active_reset(cfg, dev, cal, p
         assert_same(a, b, tol=2e-6)
 
 
+# the old autocal's phase-matrix expt (experiments/autocal/_floquet.py STARK, guan's 11-07 cell 9 st_defaults)
+STARK = dict(expts=1, reps=100, rounds=1, qubits=[0], f0g1_cavity=1, init_stor=0, ro_stor=0,
+             n_pulses=[0, 8, 16, 24, 32, 40], swept_params=["n_pulse", "advance_phase"], normalize=False,
+             active_reset=True, man_reset=True, storage_reset=False, prepulse=True, postpulse=True, init_fock=True,
+             relax_delay=100, avoid_yoko=False)
+
+
 @pytest.mark.parametrize("n", [0, 8])
 def test_stark_amplification(cfg, dev, cal, n):
     """Port: SidebandStarkAmplification with autocal's settings (active reset with the M1 dump and the dumps of A
     and B, init_fock, readout 'qubit'), one program per (n, phase): the timeline's phase is a hardware sweep on the
     frame coupling B -> A."""
-    from experiments.autocal._floquet import STARK, floquet_settings
+    from mmlab.calib.acceptance import floquet_settings
     from experiments.qsim.notebook_helpers.defaults import ACTIVE_RESET_DEFAULTS
     from mmlab.experiments.qsim.sideband_stark import SidebandStarkAmplificationProgram
     adv = Sweep(-3.0, 3.0, 51)

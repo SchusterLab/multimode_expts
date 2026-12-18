@@ -10,7 +10,7 @@
 # ---
 
 # %% [markdown]
-# Historical (12-10, v1 job server): needs experiments/autocal/_ladder.py, _manipulate.py and _qubit.py, deleted by the commit that replaced them with the mmlab.calib ladder and manipulate nodes (stream G, branch labdev-guan/m1-nodes); check out labdev 12cefe8 to run it again.
+# Historical (12-10, v1 job server): needs experiments/autocal (_ladder.py, _manipulate.py and _qubit.py, deleted by stream G, branch labdev-guan/m1-nodes; the rest of the package, deleted by stream J when mmlab.autocal moved to the mmlab.calib graphs, branch labdev-guan/storage-nodes); check out labdev 12cefe8 to run it again.
 
 # %% [markdown]
 # # Autocal at 0.15 mA, night of 2026-12-10: all targets, then a cold start with automatic recovery

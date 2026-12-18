@@ -103,9 +103,9 @@ def test_c5g5v_is_scan_too_short():
     v = N.Verdict.of(r)
     assert not v.ok and v.reason is N.Reason.SCAN_TOO_SHORT
     # the old autocal limits (no error limit, T1 up to 3 scans) pass it
-    from experiments.autocal import _checks
-    from fitting.decay import fit_t1
-    assert _checks.decay(fit_t1(x, y, drop_last=True))[0]
+    from fitting.decay import check_t1, fit_t1
+    old = fit_t1(x, y, drop_last=True)
+    assert old["ok"] and check_t1(old, max_rel_err=None) == ""
 
 
 def test_no_node_takes_a_timing_from_t1_ef():

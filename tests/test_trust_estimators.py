@@ -171,14 +171,16 @@ def test_ramsey_long_scan_many_fringes():
     assert r["freq"] == pytest.approx(0.032, rel=1e-3)
 
 
-def test_decaysin_frequency_bound_unchanged_for_short_scans():
+def test_decaysin_frequency_bound_is_the_nyquist_frequency():
+    """Since 12-18 (stream J) the bound is the Nyquist frequency at any number of points: the old 50 / span below
+    ~100 points let a fit take the alias above Nyquist (same residual)."""
     from fitting.oscillation import max_freq
     x = np.linspace(0, 10, 101)
-    assert max_freq(x) == pytest.approx(5.0)      # 50 / span = Nyquist at 101 points
+    assert max_freq(x) == pytest.approx(5.0)
     x = np.linspace(0, 10, 41)
-    assert max_freq(x) == pytest.approx(5.0)      # 50 / span wins below 101 points
+    assert max_freq(x) == pytest.approx(2.0)      # was 5.0 (50 / span) before 12-18
     x = np.linspace(0, 10, 401)
-    assert max_freq(x) == pytest.approx(20.0)     # Nyquist above
+    assert max_freq(x) == pytest.approx(20.0)
 
 
 @pytest.mark.parametrize("kw,reason", [

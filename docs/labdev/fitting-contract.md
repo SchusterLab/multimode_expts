@@ -29,7 +29,7 @@ Rules:
 
 ## Fit and check are separate
 
-A check reads the fit dict and the data shape and returns the reason of the first failed test (`''` when all pass): `check_<thing>(fit, ...)`. The limits are arguments. Each theme has named limit sets: `TRUST` (the trust rule of the Experiment) and `AUTOCAL` (the limits of autocal's steps). `assess_<thing>(x, y, ...)` = fit, then check with the trust limits; `contract.judge` combines the two. The Experiments' `analyze()` and `tools/trust_replay.py` call `assess_<thing>`; autocal calls `fit_<thing>` and `experiments/autocal/_checks.py`, which applies the same check functions with the `AUTOCAL` limits and returns autocal's `(ok, info)`.
+A check reads the fit dict and the data shape and returns the reason of the first failed test (`''` when all pass): `check_<thing>(fit, ...)`. The limits are arguments. Each theme has named limit sets: `TRUST` (the trust rule of the Experiment) and `AUTOCAL` (the limits of autocal's steps). `assess_<thing>(x, y, ...)` = fit, then check with the trust limits; `contract.judge` combines the two. The Experiments' `analyze()` and `tools/trust_replay.py` call `assess_<thing>`; the calibration nodes (`mmlab/calib`) call `fit_<thing>` and the same check functions with the `AUTOCAL` limits, and map the reason code to a node verdict (`experiments/autocal/_checks.py` did this for the old autocal until 12-18).
 
 ## How to write an estimator
 
