@@ -203,3 +203,88 @@ Stream G (12-18) deleted `error_amplification_2d.py`, `length_rabi_f0g1_general.
 | `t2_cavity.py` | `t2_cavity_mod.py`, `t2_cavity_mode.py` |
 | `t1_cavity_mode.py` | not replaced in full (storage modes, parity readout, fock 2) |
 | `t2_cavity_displacement.py` | not replaced in full (qubit-in-e traces for chi, single-gain variants) |
+
+## Storage (phase 3, stream H, 2026-12-18)
+
+The storage modes S1..S7 through M1 on the same core. `mmlab/storage.py` holds the experiments; the device model gives the pulses and the frames (`docs/labdev/keys.md`, "The storage keys"):
+
+```python
+dev = Device.from_ctx(ctx)
+dev["M1-S4"].swap.pi()              # the M1-S4 swap: flat_top on a flux line (< 1800 MHz: flux_low), plateau swap.pi
+dev["M1-S4"].swap.hpi(phase=90)     # the half swap
+dev["M1-S4"].floquet.pulse()        # the calibrated Floquet pulse (a pi / pi_frac swap, preload_flattop)
+dev.prep_storage("S4", "+x")        # a storage state through M1 (ge pi/2, e-f pi, f0-g1, swap; table gaps)
+dev.floquet_frames([4, 5, 6, 7])    # {"frames": ..., "couplings": ...}: the phase matrix for Timeline(...)
+dev.storage_frames([4, 5])          # the storage idling frames (idling_freq) and idling phases
+```
+
+```
+labdev submit bf5 mmlab.storage:run name=storage_chevron stor=4 freq=878.21:879.41:11 length=0.02:4.92:50 coupler_A=0.0004 --config rebuild-storage-0.40mA
+```
+
+Frame coupling. A pulse in one frame can shift the phase of others: `Timeline(..., couplings={"M1-S5": {"M1-S4": 1.35}})` adds 1.35 deg to frame M1-S4 after each play in frame M1-S5. `timeline.lower` applies it, so the compiler and the simulator get the same phases, and a Floquet train is played against the phase ledger by construction (v1 kept the ledger by hand in each program, `experiments/qsim/floquet_phase_frame.py`). Two families of frames, as v1 had two ledgers: the Floquet frames (one per pair; a Floquet pulse on B shifts A by `M1-S<A>:floquet.phase_from.M1-S<B>`, no self term) and the storage frames (one per storage; detuning `S<k>:idling_freq`; a swap in frame S<j> shifts S<k> by `S<k>:idling_phase.S<j>`, the diagonal too). A coupling may be a Sweep: the Stark amplification scans the candidate matrix entry as a coupling.
+
+Hardware repeats. `repeat(n, *body, hw=True)` compiles to a tProc loop inside the shot (`open_loop` / `close_loop`). Each frame phase in the body must advance by the same amount in every pass; pulse k then plays at phase0 + k x advance, a qick sweep on that loop. The program does not grow with the depth (a 640-pulse Floquet train compiles to the same size as an 80-pulse one). `schedule()` unrolls such loops, so the equivalence tests compare them pulse by pulse with the ports' unrolled trains. A body holds plays, constant delays and virtual Z only; a frame whose advance per pass is swept may not be played in the body (it may be after it: the Stark amplification's B pairs).
+
+| Function | Port it replaces (autocal step) | Estimator | Value |
+|---|---|---|---|
+| `storage_spectroscopy` | `rf_flux_spectroscopy_f0g1` with `stor_spec_pre` (`storage.<row>.spec`) | `fitting.spectroscopy.fit_lorentzian` | `freq` (the weak line: seeds the chevron window) |
+| `storage_chevron` (frequency x length, one program) | `sideband_general` through SweepRunner (`storage.<row>.chevron`) | `fitting.chevron.fit_chevron` (STORAGE_FIT) + `check_chevron` (AUTOCAL_STORAGE) | `freq` = f0, `pi_length` |
+| `storage_length_rabi` | `sideband_general` (`storage.<row>.len_rabi`) | `fitting.rabi.fit_length_rabi` + `check_rabi` (SWAP_AUTOCAL) | `pi_length` -> `M1-S<k>:swap.pi` |
+| `storage_error_amplification` (frequency, gain; `fine=`) | `error_amplification`, pulse type storage (`storage.<row>.ea_*`) | `fitting.storage.fit_swap_ea` + `check_swap_ea` (SWAP_EA_AUTOCAL) on the product scaled to e | `best` (the checked value), `recentre` |
+| `floquet_error_amplification` (frequency, gain) | `error_amplification`, pulse type floquet (`floquet.<row>.ea_*`) | `fit_error_amplification` + `fitting.storage.check_floquet_ea` (FLOQUET_EA_AUTOCAL) | `best`, `recentre` |
+| `stark_amplification` (phase as a hardware sweep) | `SidebandStarkAmplification` (`floquet.phase_*`) | `fit_error_amplification(periodic=True)` on the product scaled to g + `check_stark_phase` (STARK_AUTOCAL coarse/fine) | `phase_from` -> `M1-S<A>:floquet.phase_from.M1-S<B>` |
+| `storage_t1` | none in autocal (`t1_cavity_mode` has a storage path) | `fitting.decay.fit_t1` | `T1` |
+| `active_reset_full`, `man_dump` (composites) | `MMProgramV2.active_reset` with man and storage reset | - | - |
+
+The estimators are stream I's (`docs/labdev/fitting-contract.md`, storage), wrapped for a Scan in `mmlab/storage.py`. The 1D and 2D storage signals are the principal axis of the IQ trace, signed to follow I (the photon-in-M1 level high), so the start-high checks hold for any readout phase.
+
+Deviations from the ports (each checked exactly in `tests/labdev/test_storage_equivalence.py`; the full active reset with the M1 dump at the chi-dressed offsets and the storage dumps is equal pulse by pulse):
+
+- Hardware sweeps where the port ran one program per point: the spectroscopy frequency, the chevron (frequency and plateau), the length Rabi plateau, the Stark amplification phase (one program per B pulse count). x is the played value (qick rounds a swept frequency's step: the last spectroscopy point is up to 80 Hz from nominal).
+- Flux spectroscopy: the probe is the labelled length. The port's default (`flux_v1_length_clock`) played it 7.7 % longer (v1 tProc cycles on a v2 generator).
+- The f0-g1 pulse of the 'man' gate uses its ladder sigma (`M1:ladder.f0-g1.pi.sigma`; v1: `"":manipulate.ramp_sigma`; 0.005 us in both on every stored set).
+- Floquet pulses go on the flux line of the swap rule (below 1800 MHz flux_low; v1's error-amplification gate used 1000 MHz, the qsim programs 1800). Both roles are generator 1 on bf5, so the programs are the same.
+- `swap.ramp_sigma` (new, optional) wins over `"":storage.ramp_sigma` when set; no stored set has it.
+
+Tests: `tests/labdev/test_storage_equivalence.py` (8 cases against the ports), `tests/labdev/test_storage_golden.py` (`tests/data/storage_golden.json`), `tests/labdev/test_storage_sim.py` (known truth on `mmlab.core.sim.StorageModel`: beam splitters through M1 with a gain-shifted resonance and the Stark phase of other rows; the phase matrix entry of the model is its Stark phase minus the walk of the storage's drive frame during the other pulse; no-signal cases; the job entry), `tests/test_core_sim_storage.py` (the model against physics worked by hand), `tests/labdev/test_storage_core.py` (hardware repeat = unrolled train; preload_flattop), `tests/test_core_timeline.py` (couplings and hardware repeats against hand-worked phases).
+
+### Storage on the device (bf5, 2026-12-18)
+
+Port (the v1 Experiment through `mmlab.jobs:run`, re-fitted with the estimators above) against timeline (`mmlab.storage:run`), back to back, M1-S4. Two passes per bias. Each cell: run codes port / timeline, then the values, port / timeline. The errors are the fit errors. The pass-to-pass scatter is larger than the fit error for the peak fits (a few points per peak), so compare the offsets with the scatter.
+
+0.40 mA, branch `rebuild-storage-0.40mA` (from `rebuild-native-0.40mA`, keys migrated by c46br). The port ran on `rebuild-0.40mA` with the native readout as `device_overrides` (phase 149.7857, threshold -2.85884, Ig -7.69214, Ie 1.30245). These passes ran the code before stream I's estimators (58ad9ef); the port data were re-fitted with the same estimators as the timeline.
+
+| Experiment | Pass 1 | Pass 2 |
+|---|---|---|
+| spectroscopy, freq (MHz) | c67re / ccf6d: 878.8616(46) / 878.8795(69) | cfew7 / cc7sc: 878.8584(40) / 878.8690(57) |
+| chevron, f0 (MHz) | cf7kz / c2s7c: 878.8116(15) / 878.8100(21) | c27py / c6dbj: 878.8141(18) / 878.8078(21) |
+| length Rabi, swap.pi (us) | c2q85 / cxnz9: 1.6736(67) (not ok: starts 30 deg from an extremum) / 1.6853(90) | cbmy2 / c228s: 1.6791(59) / 1.6680(96) |
+| error amplification, freq (MHz) | c8nwb / cvb35: 878.81243(17) / 878.81273(13) | cepy2 / c7vxh: 878.81249(18) / 878.81317(7) |
+| error amplification, gain | cbts5 / cv2q4: 0.29563(17) / 0.29568(12) | cf6g9 / cez4n: 0.29557(20) / 0.29546(15) |
+
+0.15 mA, branch `rebuild-storage-0.15mA` (from `flux-0.15mA`, keys migrated by c4tr2). Before the pairs: readout node ccs7z and the qubit graph ct2n6 on the branch (both ok; one echo scan was too short, the longer one was ok), and the timeline length Rabi cpn4b: swap.pi 1.1445(79) us (stored 1.1505). Both sides ran 7ce4f19 (stream I's estimators) on the same branch. Stored values: floquet.freq 868.35027 MHz, floquet.gain 0.11976, pi_frac 40, phase_from.M1-S5 1.349 deg.
+
+| Experiment | Pass 1 | Pass 2 |
+|---|---|---|
+| Floquet error amplification, freq (MHz) | cgke8 / cj6cm: 868.35043(8) / 868.34982(9) | cz8pf / ctaz4: 868.35030(10) / 868.34984(12) |
+| Floquet error amplification, gain | ckeq5 / c789z: 0.12077(4) / 0.12065(6) | c92pg / ctyd7: 0.12072(3) / 0.12060(4) |
+| Stark amplification S4 <- S5, phase_from (deg, coarse) | c3yy2 / cwtd3: 1.398(24) / 1.438(20) | c7txg / c25rh: 1.420(25) / 1.453(18) |
+
+What the passes show:
+
+- All values agree within the scan resolution. The 0.40 mA error amplification and chevron agree within 1 to 3 fit errors; the spectroscopy (the weak line, a seed for the chevron window) differs by 10 to 18 kHz on a line some 100 kHz wide.
+- At 0.15 mA the three Floquet pairs have a small offset of the same sign in both passes: frequency -0.5 kHz (the scan step is 2 kHz, the product peak about 10 kHz wide), gain -0.0001 (0.1 %), phase +0.04 deg (the peak is about 3 deg wide). The x axes are equal to the Hz, and the programs are equal pulse by pulse in `tests/labdev/test_storage_equivalence.py`. The remaining difference is the order of the points: the timeline sweeps them inside one program, the port runs one program per point. The offsets are below what the autocal checks resolve; I did not chase them further.
+- A coupler bias change (0.40 to 0.15 mA, yoko write) takes 5.1 s.
+
+### Ports kept
+
+No storage port is deleted yet. Each still has a caller that is outside this stream:
+
+- `experiments/single_qubit/rf_flux_spectroscopy_f0g1.py`, `experiments/single_qubit/sideband_general.py`, `experiments/single_qubit/error_amplification.py`, `experiments/qsim/sideband_stark.py`: the autocal storage and Floquet phases call them by class name (`experiments/autocal/_storage.py`, `experiments/autocal/_floquet.py`). The storage nodes (stream J) replace these calls; delete the ports after that.
+- `sideband_general` is also the cavity port of `mmlab/jobs.py` (docs and `tests/labdev/test_port_cavity.py`), and `rf_flux_spectroscopy_f0g1` the flux spectroscopy of `mmlab/sequential.py`.
+- `error_amplification` is also the reference of the qubit and M1 equivalence tests (`tests/labdev/test_sequencer_equivalence.py`, `test_m1_equivalence.py`, `test_port_coherence.py`) and the base of `error_amplification_2d.py`.
+- `sideband_stark` is the base of `experiments/qsim/sideband_stark_shift_cal.py` and of other qsim programs.
+- guan's and jonginn's notebooks (`measurement_notebooks/guan/`, `measurement_notebooks/jonginn/`) import all four.
+
+Not ported: the acceptance walk and its readout calibration (multiparity sequential readout). They need an IR extension: a branch on a stored earlier readout with an else path. That goes with the storage nodes or a follow-up.
