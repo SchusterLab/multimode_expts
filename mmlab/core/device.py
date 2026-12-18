@@ -1,5 +1,6 @@
 """The typed device model: native labdev values (mmlab/core/keys.py) and the v2 wiring, as frozen objects with pulse
-factories. Phase 1 types the qubit target `q`; the other targets are kept as validated values (`dev.get`).
+factories. Typed: the qubit `q` (phase 1) and the manipulate modes `M1`, `M2` (phase 2); the other targets are kept as
+validated values (`dev.get`).
 
     dev = Device.from_ctx(ctx)                    # in a labdev job (or Device.from_values(values, wiring))
     dev.q.ge.pi()                                 # Pulse(line="qubit", freq=f_ge, gain=pi_gain, gauss 4 sigma, ...)
@@ -7,6 +8,15 @@ factories. Phase 1 types the qubit target `q`; the other targets are kept as val
     dev.q.ef.pi(gain=Sweep(0, 0.5, 51))           # any field may be overridden, any numeric one by a Sweep
     dev.q.readout.pulse(), dev.q.readout.threshold
     dev.q.active_reset.pi_ge, .settle
+    dev.M1.ladder("e1-f1").pi()                   # a rung of the M1 photon ladder (qubit line, chi-dressed frequency)
+    dev.M1.sideband(0).pi()                       # f0-g1 on the sideband line (flat_top)
+    dev.M1.displace(0.5, phase=90)                # a displacement: |alpha| -> gain through M1:gain_to_alpha
+    dev.prep_fock("M1", 2), dev.parity("M1")      # composites: Timelines (mmlab/core/timeline.py)
+
+The M1 frames are data here: the qubit frequency with n photons in M1 is the ladder rung g<n>-e<n> (or, where the rung
+is not calibrated, f_ge + n chi_ge: `dev.qubit_freq("ge", n=n)`), and M1's own n -> n+1 frequency is freq + n kerr
+(`dev.M1.freq_at(n)`). A pulse always plays at the frequency of the frame it is built for, so the compiler needs no
+frame coupling for M1; the timeline's frames (detuning per frame) work as for the qubit.
 
 Every factory records the keys it read in `Pulse.reads` ("q:qubit.f_ge", ...); an overridden field is not read, so it
 is not recorded. `line` is a wiring role (mm_hw: qubit, readout, sideband, manipulate_in, storage_in, flux_low,
@@ -18,6 +28,7 @@ Pure: no labdev, no qick, no v1 code.
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -26,13 +37,20 @@ from typing import Any
 from . import keys as K
 from .pulse import CONST, Envelope, Pulse, Sweep, Value
 from .readout import Readout
+from .timeline import Timeline, delay, play
 
 GAUSS_SIGMAS = 4.0            # a gauss pulse is 4 sigma long (the port's `_named_arb(..., 4, ...)`)
+TABLE_GAP = 0.01              # us before and after each pulse of a gate table (v1 custom_pulse)
+MODE_LINE = "manipulate_in"   # the wiring role that drives the manipulate modes
 SETUP_ROOTS = tuple(sorted({k.pattern.split(".")[0] for k in K.SETUP} | set(K.LEGACY_ROOTS)))
 
 
 class Missing(KeyError):
     """A factory needs a key the configuration does not hold."""
+
+
+class NotCalibrated(Missing):
+    """The key is there, but its value says 'not calibrated' (a ladder frequency of 0)."""
 
 
 def _flatten(node, prefix: str = ""):
@@ -174,6 +192,12 @@ class Transition:
         """The calibrated pi/2 pulse at `phase` (deg); the same overrides as pi()."""
         return self._pulse("hpi", phase=phase, **over)
 
+    def slow_pi(self, **over) -> Pulse:
+        """The slow (photon-number selective) pi pulse of this transition (q:qubit.slow_pi_*; ge only)."""
+        if "slow_pi" not in self.pulses:
+            raise Missing(f"{self.target}.{self.name} has no slow pi pulse")
+        return self._pulse("slow_pi", **over)
+
 
 @dataclass(frozen=True)
 class ActiveReset:
@@ -211,8 +235,8 @@ class Qubit:
 
     @property
     def ge(self) -> Transition:
-        return Transition(self.target, "ge", "qubit", "qubit.f_ge", MappingProxyType({"pi": "pi", "hpi": "hpi"}),
-                          self.values)
+        return Transition(self.target, "ge", "qubit", "qubit.f_ge",
+                          MappingProxyType({"pi": "pi", "hpi": "hpi", "slow_pi": "slow_pi"}), self.values)
 
     @property
     def ef(self) -> Transition:
@@ -238,6 +262,154 @@ class Qubit:
         pi_ge, pi_ef = self.ge.pi(), self.ef.pi()
         reads = tuple(dict.fromkeys([*ro.reads, *r.reads, *pi_ge.reads, *pi_ef.reads]))
         return ActiveReset(ro, threshold, pi_ge, pi_ef, settle, margin, wait, reads)
+
+
+# ---- the manipulate modes ------------------------------------------------------------------------------------------
+_LADDER_RE = re.compile(r"([gef])(\d+)-([gef])(\d+)\Z")
+LEGS = {("g", "e"): "ge", ("e", "f"): "ef", ("f", "g"): "sb"}
+
+
+def ladder_name(name: str) -> tuple[str, int]:
+    """'g1-e1' -> ('ge', 1); 'e0-f0' -> ('ef', 0); 'f2-g3' -> ('sb', 2). ValueError for anything else."""
+    m = _LADDER_RE.match(name)
+    leg = LEGS.get((m.group(1), m.group(3))) if m else None
+    if leg is None or int(m.group(4)) != int(m.group(2)) + (leg == "sb"):
+        raise ValueError(f"{name!r} is not a ladder transition (g<n>-e<n>, e<n>-f<n>, f<n>-g<n+1>)")
+    return leg, int(m.group(2))
+
+
+@dataclass(frozen=True)
+class LadderTransition:
+    """One rung of a mode's photon ladder: g<n>-e<n> and e<n>-f<n> drive the qubit with n photons in the mode (on the
+    qubit line, at the chi-dressed frequency), f<n>-g<n+1> is the sideband that moves the qubit's f into a photon (on
+    the sideband line). Keys `<mode>:ladder.<name>.<pi|hpi>.<freq|gain|length|sigma|shape>`."""
+    target: str
+    name: str
+    values: Mapping[str, Any] = field(repr=False)
+
+    @property
+    def leg(self) -> str:
+        return ladder_name(self.name)[0]
+
+    @property
+    def n(self) -> int:
+        return ladder_name(self.name)[1]
+
+    @property
+    def line(self) -> str:
+        return "sideband" if self.leg == "sb" else "qubit"
+
+    @property
+    def freq(self) -> float:
+        return self._freq(_Reader(self.target, self.values), "pi")
+
+    def _freq(self, r: _Reader, which: str) -> float:
+        f = r.get(f"ladder.{self.name}.{which}.freq")
+        if f == 0:
+            raise NotCalibrated(f"{self.target}:ladder.{self.name}.{which}.freq is 0 (not calibrated)")
+        return f
+
+    def _pulse(self, which: str, phase: Value = 0.0, **over) -> Pulse:
+        bad = set(over) - set(_PULSE_FIELDS)
+        if bad:
+            raise TypeError(f"{self.target}.ladder({self.name!r}).{which}(): unknown override(s) {sorted(bad)}; "
+                            f"fields: {_PULSE_FIELDS}")
+        r = _Reader(self.target, self.values)
+        stem = f"ladder.{self.name}.{which}"
+        shape = over["shape"] if "shape" in over else r.get(f"{stem}.shape", "gauss")
+        freq = over["freq"] if "freq" in over else self._freq(r, which)
+        gain = over["gain"] if "gain" in over else r.get(f"{stem}.gain")
+        if shape == "const":
+            env = CONST
+        else:
+            sigma = over["sigma"] if "sigma" in over else r.get(f"{stem}.sigma")
+            if isinstance(sigma, Sweep):
+                raise TypeError("sigma is a waveform property: it cannot be a hardware sweep (use ctx.sweep)")
+            env = Envelope(shape, sigma=float(sigma))
+        if "length" in over:
+            length = over["length"]
+        elif shape == "gauss":
+            length = GAUSS_SIGMAS * env.sigma
+        else:
+            length = r.get(f"{stem}.length")
+        return Pulse(line=self.line, freq=freq, gain=gain, length=length, envelope=env, phase=phase,
+                     name=over.get("name", f"{self.target}.{self.name}.{which}"), reads=tuple(dict.fromkeys(r.reads)))
+
+    def pi(self, **over) -> Pulse:
+        """The calibrated pi pulse of this rung; overrides as Transition.pi()."""
+        return self._pulse("pi", **over)
+
+    def hpi(self, phase: Value = 0.0, **over) -> Pulse:
+        """The calibrated pi/2 pulse at `phase` (deg). Only g0-e0 is calibrated on bf5 (autocal HPI_RUNGS); a 0
+        frequency raises NotCalibrated."""
+        return self._pulse("hpi", phase=phase, **over)
+
+
+@dataclass(frozen=True)
+class Mode:
+    """A manipulate mode (M1, M2): its frequency, the dispersive and Kerr shifts, parity timing, displacement scale,
+    and the photon ladder."""
+    target: str
+    values: Mapping[str, Any] = field(repr=False)
+
+    def _get(self, key, required=True):
+        return _Reader(self.target, self.values).get(key, required=required)
+
+    freq = property(lambda self: self._get("freq"), doc="MHz, empty mode, qubit in g")
+    chi_ge = property(lambda self: self._get("chi_ge"), doc="MHz per photon, qubit g-e")
+    chi_ef = property(lambda self: self._get("chi_ef"), doc="MHz per photon, qubit e-f")
+    kerr = property(lambda self: self._get("kerr"), doc="MHz per photon, the mode's own n -> n+1 frequency")
+    revival_time = property(lambda self: self._get("revival_time"), doc="us, the parity wait")
+    revival_time_fast = property(lambda self: self._get("revival_time_fast"), doc="us, the fast parity wait")
+    revival_stark_shift = property(lambda self: self._get("revival_stark_shift"), doc="MHz, fast parity Stark shift")
+    gain_to_alpha = property(lambda self: self._get("gain_to_alpha"), doc="|alpha| per unit gain")
+    alpha_scale = property(lambda self: self._get("alpha_scale"), doc="parity contrast")
+    displace_sigma = property(lambda self: self._get("displace_sigma"), doc="us")
+
+    def freq_at(self, n: int) -> float:
+        """The mode's n -> n+1 frequency with the qubit in g: freq + n kerr (the Kerr frame)."""
+        return self.freq + int(n) * self.kerr
+
+    def ladder(self, name: str) -> LadderTransition:
+        ladder_name(name)
+        return LadderTransition(self.target, name, self.values)
+
+    def rung(self, leg: str, n: int) -> LadderTransition:
+        """leg 'ge', 'ef' or 'sb' with n photons in the mode."""
+        names = {"ge": f"g{n}-e{n}", "ef": f"e{n}-f{n}", "sb": f"f{n}-g{n + 1}"}
+        if leg not in names:
+            raise ValueError(f"leg must be 'ge', 'ef' or 'sb', got {leg!r}")
+        return self.ladder(names[leg])
+
+    def sideband(self, n: int = 0) -> LadderTransition:
+        """f<n>-g<n+1>: the qubit's f moves into a photon of the mode (sideband line)."""
+        return self.ladder(f"f{int(n)}-g{int(n) + 1}")
+
+    def displace(self, alpha: Value, phase: Value = 0.0, **over) -> Pulse:
+        """A displacement of the mode by |alpha| (a Sweep of alpha gives a gain sweep) at `phase` (deg): a Gaussian of
+        displace_sigma, 4 sigma long, at the mode frequency, gain = alpha / gain_to_alpha (refused above full scale).
+        Overrides: freq, gain (then alpha is not used), length, sigma, name."""
+        bad = set(over) - {"freq", "gain", "length", "sigma", "name"}
+        if bad:
+            raise TypeError(f"{self.target}.displace(): unknown override(s) {sorted(bad)}")
+        r = _Reader(self.target, self.values)
+        freq = over["freq"] if "freq" in over else r.get("freq")
+        if "gain" in over:
+            gain = over["gain"]
+        else:
+            g2a = r.get("gain_to_alpha")
+            if not g2a:
+                raise NotCalibrated(f"{self.target}:gain_to_alpha is 0")
+            gain = (Sweep(alpha.start / g2a, alpha.stop / g2a, alpha.n, alpha.name) if isinstance(alpha, Sweep)
+                    else float(alpha) / g2a)
+        top = max(abs(gain.start), abs(gain.stop)) if isinstance(gain, Sweep) else abs(gain)
+        if top > 1.0:
+            raise ValueError(f"{self.target}.displace: gain {top:.4g} is above full scale (alpha {alpha} at "
+                             f"gain_to_alpha {r.values.get('gain_to_alpha')})")
+        sigma = over["sigma"] if "sigma" in over else r.get("displace_sigma")
+        length = over.get("length", GAUSS_SIGMAS * float(sigma))
+        return Pulse(line=MODE_LINE, freq=freq, gain=gain, length=length, envelope=Envelope("gauss", sigma=float(sigma)),
+                     phase=phase, name=over.get("name", f"{self.target}.displace"), reads=tuple(dict.fromkeys(r.reads)))
 
 
 # ---- the device ----------------------------------------------------------------------------------------------------
@@ -268,6 +440,58 @@ class Device:
     @property
     def q(self) -> Qubit:
         return Qubit("q", self.values.get("q", MappingProxyType({})))
+
+    def mode(self, name: str) -> Mode:
+        if K.kind(name) != "mode":
+            raise KeyError(f"{name!r} is not a manipulate mode (M1, M2)")
+        return Mode(name, self.values.get(name, MappingProxyType({})))
+
+    @property
+    def M1(self) -> Mode:
+        return self.mode("M1")
+
+    @property
+    def M2(self) -> Mode:
+        return self.mode("M2")
+
+    # ---- the M1 frames as data -------------------------------------------------------------------------------------
+    def qubit_freq(self, leg: str = "ge", n: int = 0, mode: str = "M1") -> float:
+        """The qubit's g-e (leg 'ge') or e-f ('ef') frequency with n photons in `mode`: the calibrated ladder rung,
+        else (rung missing or 0) the bare qubit frequency + n chi of the mode."""
+        if leg not in ("ge", "ef"):
+            raise ValueError(f"leg must be 'ge' or 'ef', got {leg!r}")
+        m = self.mode(mode)
+        try:
+            return m.rung(leg, n).freq
+        except Missing:
+            f0 = self.q.f_ge if leg == "ge" else self.q.f_ef
+            return f0 + int(n) * (m.chi_ge if leg == "ge" else m.chi_ef)
+
+    # ---- composites ------------------------------------------------------------------------------------------------
+    def prep_fock(self, mode: str = "M1", n: int = 1, gap: float = TABLE_GAP) -> Timeline:
+        """|n> in the mode from |g, 0>: for each photon k < n, the pi pulses g<k>-e<k>, e<k>-f<k>, f<k>-g<k+1> (v1
+        MM_base.prep_man_photon), each with `gap` before and after (v1 custom_pulse). The qubit ends in g."""
+        m = self.mode(mode)
+        ops = []
+        for k in range(int(n)):
+            for leg in ("ge", "ef", "sb"):
+                ops += [delay(gap), play(m.rung(leg, k).pi()), delay(gap)]
+        return Timeline(*ops, name=f"prep_fock_{mode}_{int(n)}")
+
+    def parity(self, mode: str = "M1", second_phase: float = 0.0, fast: bool = False) -> Timeline:
+        """The parity map of the mode onto the qubit: pi/2, wait, pi/2 at `second_phase` (deg). The wait is
+        <mode>:revival_time, from the end of the first pi/2 to the start of the second (q:qubit.hpi pulses). fast: the
+        M1 ladder g0-e0 pi/2 pulses and revival_time_fast, the second pi/2 advanced by 360 * revival_stark_shift *
+        wait. With second_phase 0 an even photon number ends in e; with 180 in g (v1 play_parity_pulse's default)."""
+        m = self.mode(mode)
+        if fast:
+            hp = m.rung("ge", 0)
+            wait = m.revival_time_fast
+            phase2 = (second_phase + 360.0 * m.revival_stark_shift * wait) % 360
+        else:
+            hp, wait, phase2 = self.q.ge, m.revival_time, second_phase % 360
+        keys = (f"{mode}:revival_time_fast", f"{mode}:revival_stark_shift") if fast else (f"{mode}:revival_time",)
+        return Timeline(play(hp.hpi()), delay(wait), play(hp.hpi(phase=phase2)), name=f"parity_{mode}", keys=keys)
 
     def get(self, target: str, key: str, default=None):
         return self.values.get(target, {}).get(key, default)

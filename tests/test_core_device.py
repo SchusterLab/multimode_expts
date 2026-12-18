@@ -229,3 +229,159 @@ def test_real_branch_pins():
     assert d.get("", "coupler.current") == 0.0004 and d.get("M1-S4", "swap.gain") == 9686 / 32766
     assert d.wiring.line("qubit").gen == 2
 
+
+
+# ---- the manipulate mode M1 (phase 2) ------------------------------------------------------------------------------
+M1 = {"freq": 4981.6, "chi_ge": -0.3175, "chi_ef": -0.2759, "kerr": -0.00354, "displace_sigma": 0.05,
+      "gain_to_alpha": 40.0, "alpha_scale": 0.95, "revival_time": 1.506, "revival_time_fast": 1.738,
+      "revival_stark_shift": 4.45,
+      "ladder.g0-e0.pi.freq": 3563.03, "ladder.g0-e0.pi.gain": 0.21, "ladder.g0-e0.pi.sigma": 0.035,
+      "ladder.g0-e0.pi.length": 0.0, "ladder.g0-e0.pi.shape": "gauss",
+      "ladder.g0-e0.hpi.freq": 3563.03, "ladder.g0-e0.hpi.gain": 0.18, "ladder.g0-e0.hpi.sigma": 0.02,
+      "ladder.g0-e0.hpi.length": 0.0, "ladder.g0-e0.hpi.shape": "gauss",
+      "ladder.e0-f0.pi.freq": 3419.61, "ladder.e0-f0.pi.gain": 0.17, "ladder.e0-f0.pi.sigma": 0.035,
+      "ladder.e0-f0.pi.shape": "gauss", "ladder.e0-f0.hpi.freq": 0, "ladder.e0-f0.hpi.gain": 0.06,
+      "ladder.e0-f0.hpi.sigma": 0.035, "ladder.e0-f0.hpi.shape": "gauss",
+      "ladder.f0-g1.pi.freq": 1997.32, "ladder.f0-g1.pi.gain": 0.244, "ladder.f0-g1.pi.sigma": 0.005,
+      "ladder.f0-g1.pi.length": 0.537, "ladder.f0-g1.pi.shape": "flat_top",
+      "ladder.g1-e1.pi.freq": 3562.73, "ladder.g1-e1.pi.gain": 0.209, "ladder.g1-e1.pi.sigma": 0.035,
+      "ladder.g1-e1.pi.shape": "gauss",
+      "ladder.e1-f1.pi.freq": 3419.36, "ladder.e1-f1.pi.gain": 0.1716, "ladder.e1-f1.pi.sigma": 0.035,
+      "ladder.e1-f1.pi.shape": "gauss",
+      "ladder.f1-g2.pi.freq": 1996.78, "ladder.f1-g2.pi.gain": 0.244, "ladder.f1-g2.pi.sigma": 0.005,
+      "ladder.f1-g2.pi.length": 0.373, "ladder.f1-g2.pi.shape": "flat_top"}
+
+
+@pytest.fixture
+def mdev():
+    return Device.from_values({**values(), "M1": dict(M1)}, MM_HW, strict=True)
+
+
+def test_ladder_names():
+    from mmlab.core.device import ladder_name
+    assert [ladder_name(n) for n in ("g0-e0", "e3-f3", "f1-g2", "g10-e10")] == \
+        [("ge", 0), ("ef", 3), ("sb", 1), ("ge", 10)]
+    for bad in ("g0-e1", "f1-g1", "e0-g0", "g0e0", "x1-y2", "f0-g2"):
+        with pytest.raises(ValueError):
+            ladder_name(bad)
+    K.check("M1", "ladder.f3-g4.pi.freq", 1997.3)
+    with pytest.raises(KeyError):
+        K.spec("M1", "ladder.x1-y2.pi.freq")
+    with pytest.raises(ValueError):
+        K.check("M1", "ladder.g0-e0.pi.freq", -1.0)
+
+
+def test_rungs_are_qubit_pulses_at_their_dressed_frequency(mdev):
+    p = mdev.M1.ladder("g1-e1").pi()
+    assert (p.line, p.freq, p.gain, p.envelope, p.length) == ("qubit", 3562.73, 0.209, Envelope("gauss", 0.035), 0.14)
+    assert p.reads == ("M1:ladder.g1-e1.pi.shape", "M1:ladder.g1-e1.pi.freq", "M1:ladder.g1-e1.pi.gain",
+                       "M1:ladder.g1-e1.pi.sigma")
+    assert mdev.M1.rung("ef", 1).pi().freq == 3419.36 and mdev.M1.rung("ef", 1).line == "qubit"
+    h = mdev.M1.ladder("g0-e0").hpi(phase=90)
+    assert (h.gain, h.envelope.sigma, h.phase, h.length) == (0.18, 0.02, 90, pytest.approx(0.08))
+    assert mdev.M1.ladder("g1-e1").pi(gain=Sweep(0, 0.4, 41)).gain == Sweep(0, 0.4, 41)
+    assert "M1:ladder.g1-e1.pi.gain" not in mdev.M1.ladder("g1-e1").pi(gain=0.3).reads
+
+
+def test_sideband_is_a_flat_top_on_the_sideband_line(mdev):
+    p = mdev.M1.sideband(0).pi()
+    assert (p.line, p.freq, p.gain, p.envelope, p.length) == ("sideband", 1997.32, 0.244, Envelope("flat_top", 0.005),
+                                                              0.537)
+    assert mdev.M1.sideband(1).pi().length == 0.373 and mdev.M1.sideband(1).name == "f1-g2"
+    assert mdev.M1.rung("sb", 1) == mdev.M1.sideband(1)
+
+
+def test_uncalibrated_and_missing_rungs(mdev):
+    from mmlab.core.device import NotCalibrated
+    with pytest.raises(NotCalibrated):
+        mdev.M1.ladder("e0-f0").hpi()
+    with pytest.raises(Missing):
+        mdev.M1.ladder("g2-e2").pi()
+    with pytest.raises(Missing):
+        mdev.M1.sideband(0).hpi()
+    with pytest.raises(ValueError):
+        mdev.M1.ladder("g0-e1")
+    with pytest.raises(TypeError):
+        mdev.M1.ladder("g0-e0").pi(ampl=0.1)
+
+
+def test_displacement_takes_alpha(mdev):
+    d = mdev.M1.displace(0.5, phase=90)
+    assert (d.line, d.freq, d.gain, d.envelope, d.length, d.phase) == \
+        ("manipulate_in", 4981.6, 0.5 / 40.0, Envelope("gauss", 0.05), pytest.approx(0.2), 90)
+    assert d.reads == ("M1:freq", "M1:gain_to_alpha", "M1:displace_sigma")
+    s = mdev.M1.displace(Sweep(0.0, 2.0, 21, "alpha")).gain
+    assert s == Sweep(0.0, 2.0 / 40.0, 21, "alpha")
+    assert mdev.M1.displace(-1.0).gain == -1.0 / 40.0
+    with pytest.raises(ValueError, match="full scale"):
+        mdev.M1.displace(41.0)
+    assert mdev.M1.displace(1.0, gain=0.3, sigma=0.1).gain == 0.3
+    assert "M1:gain_to_alpha" not in mdev.M1.displace(1.0, gain=0.3).reads
+
+
+def test_m1_frames_as_data(mdev):
+    assert mdev.M1.freq_at(0) == 4981.6 and mdev.M1.freq_at(3) == pytest.approx(4981.6 - 3 * 0.00354)
+    assert mdev.qubit_freq("ge", 1) == 3562.73                    # the calibrated rung
+    assert mdev.qubit_freq("ge", 2) == pytest.approx(3563.0 + 2 * -0.3175)   # not calibrated: f_ge + n chi
+    assert mdev.qubit_freq("ef", 3) == pytest.approx(3419.5 + 3 * -0.2759)
+    with pytest.raises(KeyError):
+        mdev.mode("S4")
+
+
+def test_prep_fock(mdev):
+    from mmlab.core.timeline import Delay, Play
+    tl = mdev.prep_fock("M1", 2)
+    plays = [o.pulse for o in tl.ops if isinstance(o, Play)]
+    assert [p.name for p in plays] == ["M1.g0-e0.pi", "M1.e0-f0.pi", "M1.f0-g1.pi", "M1.g1-e1.pi", "M1.e1-f1.pi",
+                                       "M1.f1-g2.pi"]
+    assert [p.line for p in plays] == ["qubit", "qubit", "sideband"] * 2
+    assert all(isinstance(o, Delay) and o.t == 0.01 for o in tl.ops[::3] + tl.ops[2::3])
+    assert len(tl.ops) == 18 and len(mdev.prep_fock("M1", 0).ops) == 0
+    assert "M1:ladder.f1-g2.pi.length" in tl.reads()
+
+
+def test_parity(mdev):
+    from mmlab.core.timeline import Delay, Play, Timeline
+    tl = mdev.parity("M1")
+    a, w, b = tl.ops
+    assert isinstance(a, Play) and isinstance(w, Delay) and isinstance(b, Play)
+    assert (a.pulse, w.t, b.pulse.phase) == (mdev.q.ge.hpi(), 1.506, 0.0)
+    assert mdev.parity("M1", second_phase=180).ops[2].pulse == mdev.q.ge.hpi(phase=180)
+    assert "M1:revival_time" in tl.reads() and "q:qubit.hpi_gain" in tl.reads()
+    f = mdev.parity("M1", second_phase=180, fast=True)
+    assert f.ops[0].pulse == mdev.M1.ladder("g0-e0").hpi() and f.ops[1].t == 1.738
+    assert f.ops[2].pulse.phase == pytest.approx((180 + 360 * 4.45 * 1.738) % 360)
+    assert {"M1:revival_time_fast", "M1:revival_stark_shift"} <= set(f.reads())
+    nested = Timeline(tl, name="outer", keys=("M1:kerr",))
+    assert nested.keys == ("M1:revival_time", "M1:kerr")
+    assert Timeline.from_json(nested.to_json()).keys == nested.keys
+
+
+def test_slow_pi(dev):
+    d = Device.from_values(values(**{"qubit.slow_pi_gain": 0.00046, "qubit.slow_pi_sigma": 0.1,
+                                     "qubit.slow_pi_flat": 8.06, "qubit.slow_pi_shape": "flat_top"}), MM_HW)
+    p = d.q.ge.slow_pi()
+    assert (p.freq, p.gain, p.envelope, p.length) == (3563.0, 0.00046, Envelope("flat_top", 0.1), 8.06)
+    with pytest.raises(Missing):
+        d.q.ef.slow_pi()
+
+
+def test_real_branch_m1_pins():
+    from mmlab import legacy
+    fx = json.loads((DATA / "bf5-flux-0.40mA.json").read_text())
+    mm = {}
+    for k, v in fx["values"][""].items():
+        if k.startswith("mm."):
+            *p, last = k[3:].split(".")
+            n = mm
+            for x in p:
+                n = n.setdefault(x, {})
+            n[last] = v
+    d = Device.from_values(legacy.values_from_mm(mm), fx["mm_hw"], strict=True)
+    assert d.M1.ladder("e1-f1").pi().freq == 3419.3607049251427
+    sb = d.M1.sideband(0).pi()
+    assert (sb.freq, sb.gain, sb.length, sb.envelope.sigma) == (1997.3177966801109, 8000 / 32766, 0.5373341836363348,
+                                                                0.005)
+    assert d.M1.freq == 4981.602672896113 and d.M1.revival_time == 1.5060905362953152
+    assert d.M1.displace(1.0).gain == pytest.approx(1 / 40.13769317310058)
+    assert len([o for o in d.prep_fock("M1", 3).ops if hasattr(o, "pulse")]) == 9
