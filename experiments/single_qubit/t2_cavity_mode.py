@@ -38,7 +38,7 @@ from slab import AttrDict, Experiment
 from experiments.MM_base import MM_base, MMAveragerProgram, MMRAveragerProgram, warn_step_subcycle
 from experiments.trust import TrustRule
 from fitting.fit_display_classes import RamseyFitting
-from fitting.quality import result_scalars
+from fitting.contract import result_scalars
 from fitting.ramsey import fit_fringe, fit_phase_fringe, fringe
 from fitting.decaysin_analysis import h5_safe_data
 
@@ -509,7 +509,7 @@ class CavityModeRamseyExperiment(TrustRule, Experiment):
             data.update(result_scalars(self.trust_result, 'ramsey_'))
             return data
         analysis = RamseyFitting(data, config=self._fitting_cfg())
-        analysis.analyze(fitparams=fitparams)
+        analysis.analyze(start=fitparams)
         # trust (labdev ok): the rule of fitting.ramsey.fit_ramsey on the I channel
         self.trust_result = analysis.estimates['avgi']
         analysis.data.update(result_scalars(self.trust_result, 'ramsey_'))

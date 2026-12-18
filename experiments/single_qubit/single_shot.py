@@ -3,7 +3,7 @@ from slab import Experiment, AttrDict
 from experiments.MM_base import MMAveragerProgram, MM_base
 from experiments.trust import TrustRule
 from fitting.fit_display_classes import Histogram
-from fitting.quality import result_scalars
+from fitting.contract import result_scalars
 from fitting.single_shot import assess_single_shot
 
 

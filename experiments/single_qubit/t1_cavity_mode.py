@@ -35,9 +35,10 @@ from slab import AttrDict, Experiment
 
 from experiments.MM_base import MM_base, MMAveragerProgram, MMRAveragerProgram, warn_step_subcycle
 from experiments.trust import TrustRule
-from fitting.decay import exp_decay, fit_t1, parity_decay
+from fitting.contract import curve
+from fitting.decay import assess_t1
 from fitting.decaysin_analysis import h5_safe_data
-from fitting.quality import result_scalars
+from fitting.contract import result_scalars
 
 
 class CavityModeT1Program(MMRAveragerProgram):
@@ -166,11 +167,9 @@ class CavityModeT1Experiment(TrustRule, Experiment):
         if not fit:
             return data
         fock, readout = int(self.cfg.expt.get('fock', 1)), self.cfg.expt.get('readout', 'map')
-        # fit and trust rule (labdev ok): fitting.decay.fit_t1 ('exp' for the map readout, 'parity' otherwise)
-        r = fit_t1(data['xpts'], data['avgi'], model='exp' if readout == 'map' else 'parity', fock=fock)
+        # fit and trust rule (labdev ok): fitting.decay.assess_t1 ('exp' for the map readout, 'parity' otherwise)
+        r = assess_t1(data['xpts'], data['avgi'], model='exp' if readout == 'map' else 'parity', fock=fock)
         self.trust_result = r
-        if r['_p'] is not None:
-            data['fit_avgi'], data['fit_err_avgi'] = np.asarray(r['_p'], float), np.asarray(r['_cov'], float)
         data['T1'], data['T1_err'] = float(r['T1']), float(r['T1_err'])
         data.update(result_scalars(r, 't1_'))
         return data
@@ -182,10 +181,9 @@ class CavityModeT1Experiment(TrustRule, Experiment):
         fock, readout, mode = int(self.cfg.expt.get('fock', 1)), self.cfg.expt.get('readout', 'map'), self.cfg.expt.mode
         fig, ax = plt.subplots(figsize=(8, 4))
         ax.plot(t, y, 'o', ms=3, label='data')
-        if fit and 'fit_avgi' in data:
+        if fit and getattr(self, 'trust_result', None) is not None:
             tt = np.linspace(t[0], t[-1], 500)
-            yy = exp_decay(tt, *data['fit_avgi']) if readout == 'map' else parity_decay(tt, *data['fit_avgi'], fock=fock)
-            ax.plot(tt, yy, '-', label=f"T1 = {data['T1']:.1f} +/- {data['T1_err']:.1f} us")
+            ax.plot(tt, curve(self.trust_result, tt), '-', label=f"T1 = {data['T1']:.1f} +/- {data['T1_err']:.1f} us")
         ax.set_title(f'{mode} |{fock}> T1 ({readout} readout)')
         ax.set_xlabel('wait (us)')
         ax.set_ylabel('I (ADC)')

@@ -6,7 +6,8 @@ from qick.helpers import gauss
 from slab import Experiment, AttrDict
 from tqdm import tqdm_notebook as tqdm
 
-import fitting.fitting as fitter
+from fitting.contract import curve, result_scalars
+from fitting.spectroscopy import fit_lorentzian
 
 class PulseProbeEFSpectroscopyProgram(RAveragerProgram):
     def __init__(self, soccfg, cfg):
@@ -182,43 +183,30 @@ class PulseProbeEFSpectroscopyExperiment(Experiment):
         if data is None:
             data=self.data
         if fit:
-            xdata = data['xpts'][1:-1]
-            data['fit_amps'], data['fit_err_amps'] = fitter.fitlor(xdata, signs[0]*data['amps'][1:-1])
-            data['fit_avgi'], data['fit_err_avgi'] = fitter.fitlor(xdata, signs[1]*data['avgi'][1:-1])
-            data['fit_avgq'], data['fit_err_avgq'] = fitter.fitlor(xdata, signs[2]*data['avgq'][1:-1])
+            # fitting.spectroscopy.fit_lorentzian per channel (first and last points left out); self.estimates. The
+            # I-channel numbers go into the data dict as spec_<name>.
+            self.estimates = {ch: fit_lorentzian(data['xpts'], sign * np.asarray(data[ch], float))
+                              for ch, sign in zip(('amps', 'avgi', 'avgq'), signs)}
+            data.update(result_scalars(self.estimates['avgi'], 'spec_'))
         return data
 
     def display(self, data=None, fit=True, signs=[1,1,1], **kwargs):
         if data is None:
-            data=self.data 
-
-        if 'mixer_freq' in self.cfg.hw.soc.dacs.qubit:
-            xpts = self.cfg.hw.soc.dacs.qubit.mixer_freq + data['xpts'][1:-1]
-        else: 
-            xpts = data['xpts'][1:-1]
-
+            data=self.data
+        if fit and getattr(self, 'estimates', None) is None:
+            self.analyze(data, signs=signs)
+        x = np.asarray(data['xpts'], float)[1:-1]
+        xpts = x + self.cfg.hw.soc.dacs.qubit.mixer_freq if 'mixer_freq' in self.cfg.hw.soc.dacs.qubit else x
         plt.figure(figsize=(9, 11))
-        plt.subplot(311, title=f"Qubit {self.cfg.expt.qubit} EF Spectroscopy (Gain {self.cfg.expt.gain})", ylabel="Amplitude [ADC units]")
-        plt.plot(xpts, data["amps"][1:-1],'o-')
-        if fit:
-            plt.plot(xpts, signs[0]*fitter.lorfunc(data["xpts"][1:-1], *data["fit_amps"]))
-            print(f'Found peak in amps at [MHz] {data["fit_amps"][2]}, HWHM {data["fit_amps"][3]}')
-
-        plt.subplot(312, ylabel="I [ADC units]")
-        plt.plot(xpts, data["avgi"][1:-1],'o-')
-        if fit:
-            plt.plot(xpts, signs[1]*fitter.lorfunc(data["xpts"][1:-1], *data["fit_avgi"]))
-            print(f'Found peak in I at [MHz] {data["fit_avgi"][2]}, HWHM {data["fit_avgi"][3]}')
-        plt.subplot(313, xlabel="Pulse Frequency (MHz)", ylabel="Q [ADC units]")
-        plt.plot(xpts, data["avgq"][1:-1],'o-')
-        # plt.axvline(3476, c='k', ls='--')
-        # plt.axvline(3376+50, c='k', ls='--')
-        # plt.axvline(3376, c='k', ls='--')
-        if fit:
-            plt.plot(xpts, signs[2]*fitter.lorfunc(data["xpts"][1:-1], *data["fit_avgq"]))
-            # plt.axvline(3593.2, c='k', ls='--')
-            print(f'Found peak in Q at [MHz] {data["fit_avgq"][2]}, HWHM {data["fit_avgq"][3]}')
-
+        title = f"Qubit {self.cfg.expt.qubit} EF Spectroscopy (Gain {self.cfg.expt.gain})"
+        for k, (ch, label) in enumerate((('amps', 'Amplitude'), ('avgi', 'I'), ('avgq', 'Q'))):
+            plt.subplot(311 + k, title=title if k == 0 else None, ylabel=f"{label} [ADC units]",
+                        xlabel="Pulse Frequency (MHz)" if k == 2 else None)
+            plt.plot(xpts, data[ch][1:-1], 'o-')
+            if fit:
+                r = self.estimates[ch]
+                plt.plot(xpts, signs[k] * curve(r, x))
+                print(f'Found peak in {ch} at [MHz] {r["f0"]} +/- {r["f0_err"]}, HWHM {r["width"]}')
         plt.tight_layout()
         plt.show()
 

@@ -35,7 +35,7 @@ from experiments.cavity_kerr_analysis import CavityKerrRamseyAnalysis
 from fitting.cavity_kerr import gain_sweep_traces
 from experiments.trust import TrustRule
 from fitting.fit_display_classes import RamseyFitting
-from fitting.quality import result_scalars
+from fitting.contract import result_scalars
 from fitting.ramsey import DISPLACEMENT_RAMSEY_TRUST
 
 # Channel name → (channel attribute, channel type attribute)
@@ -307,7 +307,7 @@ class CavityDisplacementRamseyExperiment(TrustRule, Experiment):
             data = self.data
         if fit:
             analysis = RamseyFitting(data, config=self.cfg)
-            analysis.analyze(fitparams=fitparams, estimator_kw=DISPLACEMENT_RAMSEY_TRUST)
+            analysis.analyze(start=fitparams, limits=DISPLACEMENT_RAMSEY_TRUST)
             self.trust_result = analysis.estimates['avgi']
             analysis.data.update(result_scalars(self.trust_result, 'ramsey_'))
             return analysis.data

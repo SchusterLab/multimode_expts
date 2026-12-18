@@ -413,8 +413,11 @@ def more_reps(k):
     return _apply
 
 
-EDGE = ('center at the edge', 'not inside the scan', 'out of band', 'outside the scan', 'window end', 'not resolved by the scan')
-NOISE = ('low signal-to-noise', 'no fit', 'rows disagree', 'length rows fit', 'no product peak', 'fit does not describe the pattern')
+# reason phrases of the checks (experiments/autocal/_checks.py over fitting/'s check functions) that choose a rule
+EDGE = ('center at the edge', 'at the edge of the scan', 'not inside the scan', 'out of band', 'outside the scan',
+        'window end', 'not resolved by the scan')
+NOISE = ('low signal-to-noise', 'no fit', 'fit did not converge', 'fit failed', 'rows disagree', 'length rows fit',
+         'no product peak', 'fit does not describe the pattern')
 
 
 def recovery(run, rec, tries):

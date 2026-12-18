@@ -66,15 +66,16 @@ def test_analyze_uses_the_derived_state():
     # f2-g3 reads e when right (the 2026-10-24 case: the old default 'g' fit the wrong edge).
     expt = _experiment("e", 1985.85, pulse_type=["multiphoton", "f2-g3", "pi", 0])
     expt.analyze()
-    assert expt.data["fit_avgi"][2] == pytest.approx(1985.85, abs=0.012)
+    assert expt.data["ea_center"] == pytest.approx(1985.85, abs=0.012)
+    assert expt.data["fit_avgi"][2] == expt.data["ea_center"]          # the positional copy for the Floquet steps
     expt.analyze(state_fin="g")
-    assert abs(expt.data["fit_avgi"][2] - 1985.85) > 0.05
+    assert abs(expt.data["ea_center"] - 1985.85) > 0.05
 
 
 def test_config_state_fin_wins():
     expt = _experiment("g", 1986.1, pulse_type=["storage", "M1-S4", "pi", 0], state_fin="g")
     expt.analyze()
-    assert expt.data["fit_avgi"][2] == pytest.approx(1986.1, abs=0.012)
+    assert expt.data["ea_center"] == pytest.approx(1986.1, abs=0.012)
 
 
 @pytest.mark.parametrize("expt_periodic, call_periodic, used", [
@@ -84,8 +85,8 @@ def test_config_state_fin_wins():
 ])
 def test_periodic_choice(monkeypatch, expt_periodic, call_periodic, used):
     calls = []
-    real = error_amplification.fitter.fitgaussian
-    monkeypatch.setattr(error_amplification.fitter, "fitgaussian",
+    real = error_amplification.fit_error_amplification
+    monkeypatch.setattr(error_amplification, "fit_error_amplification",
                         lambda *a, periodic, **k: calls.append(periodic) or real(*a, periodic=periodic, **k))
     extra = {} if expt_periodic is None else dict(periodic=expt_periodic)
     expt = _experiment("g", 1986.0, pulse_type=["qubit", "ge", "pi", 0], **extra)
@@ -99,8 +100,8 @@ def test_custom_sweep_pulse_warns_and_skips_the_fit():
     with pytest.warns(UserWarning, match="final state is unknown"):
         data = expt.analyze()
     assert data is expt.data
-    assert "prod_avgi" not in data and "fit_avgi" not in data
+    assert "prod_avgi" not in data and "ea_center" not in data
     expt.display()  # the 2D maps only, no error
     plt.close("all")
     expt.analyze(state_fin="e")
-    assert expt.data["fit_avgi"][2] == pytest.approx(1986.0, abs=0.012)
+    assert expt.data["ea_center"] == pytest.approx(1986.0, abs=0.012)

@@ -367,7 +367,7 @@ class CavityModeStarkExperiment(Experiment):
             data = self.data
         if fit:
             analysis = RamseyFitting(data, config=self._fitting_cfg())
-            analysis.analyze(fitparams=fitparams)
+            analysis.analyze(start=fitparams)
             return analysis.data
         return data
 
