@@ -60,5 +60,26 @@ def cos_fringe(x, offset, amp, phase0_deg):
     return offset + amp * np.cos(np.radians(np.asarray(x, float) - phase0_deg))
 
 
+def rabi_rate(x, f0, rabi):
+    """Generalised Rabi rate sqrt(rabi^2 + (x - f0)^2) (cyclic, MHz) of a drive at frequency x (MHz): the oscillation
+    rate of a chevron row. rabi is the rate on resonance; a pi pulse there lasts 1 / (2 rabi)."""
+    return np.sqrt(rabi ** 2 + (np.asarray(x, float) - f0) ** 2)
+
+
+def vacuum_parity(x, offset, contrast, gain_to_alpha):
+    """Parity of vacuum displaced by alpha = gain_to_alpha * x: offset + contrast exp(-2 |alpha|^2)."""
+    return offset + contrast * np.exp(-2 * (gain_to_alpha * np.asarray(x, float)) ** 2)
+
+
+def exp_decay2(x, offset, amp, T1, amp_ge, T1_ge):
+    """offset + amp exp(-x / T1) + amp_ge exp(-x / T1_ge): the ef T1 (pi_ge pi_ef, wait x, pi_ge). f decays to e with
+    T1, e to g with T1_ge, and the closing pi_ge swaps g and e, so with the levels y_g, y_e, y_f of the three states
+    and P_e = T1_ge / (T1_ge - T1) (exp(-x / T1_ge) - exp(-x / T1)): offset = y_e, amp_ge = (y_g - y_e) T1_ge /
+    (T1_ge - T1) (plus any e population left by the preparation), amp = y_f - y_e - amp_ge. Written with free
+    amplitudes, the model has no singularity at T1 = T1_ge."""
+    x = np.asarray(x, float)
+    return offset + amp * np.exp(-x / T1) + amp_ge * np.exp(-x / T1_ge)
+
+
 MODELS = {f.__name__: f for f in (exp_decay, parity_decay, decaysin, gaussdecaysin, lorentzian, hanger, gaussian,
-                                  cos_fringe)}
+                                  cos_fringe, rabi_rate, vacuum_parity, exp_decay2)}

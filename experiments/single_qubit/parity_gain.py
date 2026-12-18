@@ -17,9 +17,11 @@ from tqdm import tqdm_notebook as tqdm
 
 from copy import deepcopy # single shot dictionary cfg copy
 
-import fitting.fitting as fitter
 from experiments.MM_base import *
 from experiments.MM_dual_rail_base import *
+from experiments.trust import TrustRule
+from fitting.contract import curve, result_scalars
+from fitting.parity import assess_vacuum_width
 from fitting.wigner import WignerAnalysis
 from fitting.fit_display_classes import GeneralFitting
 
@@ -117,7 +119,7 @@ class ParityGainProgram(MMRAveragerProgram):
 
 
 
-class ParityGainExperiment(Experiment):
+class ParityGainExperiment(TrustRule, Experiment):
     """
     ParityGain Experiment
     Experimental Config:
@@ -297,46 +299,36 @@ class ParityGainExperiment(Experiment):
             if scale:
                 data['scale'] = result.x[1] if len(result.x) > 1 else 1.0
 
+        # gain_to_alpha and the alpha scale from the vacuum width (fitting.parity.assess_vacuum_width, offset fixed at
+        # 0; autocal's manipulate.gain_to_alpha), started at the WignerAnalysis value; trust rule
+        x = np.asarray(data['xpts'], float)[:len(data['parity'])]          # with pulse_correction: the 'minus' gains
+        self.trust_result = assess_vacuum_width(x, data['parity'], g2a_start=float(data['gain_to_alpha']))
+        data.update(result_scalars(self.trust_result, 'vacuum_'))
         return data
 
 
     def display(self, data=None, fit=True, **kwargs):
+        """The vacuum parity against the displacement gain, with the vacuum-width fit (analyze() first)."""
         if data is None:
-            data=self.data 
-
-        # plt.figure(figsize=(12, 8))
-        # plt.subplot(111,title="$T_1$", xlabel="Wait Time [us]", ylabel="Amplitude [ADC level]")
-        # plt.plot(data["xpts"][:-1], data["amps"][:-1],'o-')
-        # if fit:
-        #     p = data['fit_amps']
-        #     pCov = data['fit_err_amps']
-        #     captionStr = f'$T_1$ fit [us]: {p[3]:.3} $\pm$ {np.sqrt(pCov[3][3]):.3}'
-        #     plt.plot(data["xpts"][:-1], fitter.expfunc(data["xpts"][:-1], *data["fit_amps"]), label=captionStr)
-        #     plt.legend()
-        #     print(f'Fit T1 amps [us]: {data["fit_amps"][3]}')
-
-        plt.figure(figsize=(10,10))
-        plt.subplot(211, title="$T_1$", ylabel="I [ADC units]")
-        plt.plot(data["xpts"][:-1], data["avgi"][:-1],'o-')
-        if fit:
-            p = data['fit_avgi']
-            pCov = data['fit_err_avgi']
-            captionStr = rf'$T_1$ fit [us]: {p[3]:.3} $\pm$ {np.sqrt(pCov[3][3]):.3}'
-            plt.plot(data["xpts"][:-1], fitter.expfunc(data["xpts"][:-1], *data["fit_avgi"]), label=captionStr)
-            plt.legend()
-            print(f'Fit T1 avgi [us]: {data["fit_avgi"][3]}')
-        plt.subplot(212, xlabel="Wait Time [us]", ylabel="Q [ADC units]")
-        plt.plot(data["xpts"][:-1], data["avgq"][:-1],'o-')
-        if fit:
-            p = data['fit_avgq']
-            pCov = data['fit_err_avgq']
-            captionStr = rf'$T_1$ fit [us]: {p[3]:.3} $\pm$ {np.sqrt(pCov[3][3]):.3}'
-            plt.plot(data["xpts"][:-1], fitter.expfunc(data["xpts"][:-1], *data["fit_avgq"]), label=captionStr)
-            plt.legend()
-            print(f'Fit T1 avgq [us]: {data["fit_avgq"][3]}')
-
+            data = self.data
+        if 'parity' not in data:
+            self.analyze(data)
+        r = getattr(self, 'trust_result', None)
+        y = np.asarray(data['parity'], float)
+        x = np.asarray(data['xpts'], float)[:len(y)]
+        fig, ax = plt.subplots(figsize=(8, 4.5))
+        ax.plot(x, y, 'o', ms=4, label='parity')
+        if fit and r is not None:
+            xx = np.linspace(x.min(), x.max(), 500)
+            ax.plot(xx, curve(r, xx), '-', label=f"gain_to_alpha {r['gain_to_alpha']:.5g} +/- {r['gain_to_alpha_err']:.2g}, "
+                                                 f"contrast {r['contrast']:.3f} ({r['reason'] or 'ok'})")
+        ax.set_xlabel('displacement gain [DAC]')
+        ax.set_ylabel('vacuum parity')
+        ax.legend(fontsize=8)
+        fig.tight_layout()
         plt.show()
-        
+        return fig
+
     def save_data(self, data=None):
         print(f'Saving {self.fname}')
         super().save_data(data=data)

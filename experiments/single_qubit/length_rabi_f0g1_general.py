@@ -9,7 +9,9 @@ from slab import Experiment, dsfit, AttrDict
 import fitting.fitting as fitter
 from experiments.MM_base import *
 from experiments.trust import TrustRule
-from fitting.contract import result_scalars
+from fitting.chevron import assess_chevron
+from fitting.contract import curve, result_scalars
+from fitting.models import rabi_rate
 from fitting.rabi import assess_length_rabi
 
 """
@@ -188,49 +190,25 @@ class LengthRabiGeneralF0g1Experiment(TrustRule, Experiment):
         return data
 
     def analyze(self, data=None, fit=True, fitparams=None, **kwargs):
+        """1D (a length sweep): fitting.rabi.assess_length_rabi on the I channel (pi = the first extremum opposite to
+        the start, with errors; depth against the run's single-shot g and e levels when the config has them):
+        ``self.trust_result``, and ``lenrabi_*`` in the data dict. fitparams: start values {amp, freq, phase_deg,
+        decay, offset} (a positional list in that order is taken too).
+        2D (a frequency x length chevron from SweepRunner: ``freq_sweep`` and a 2D ``avgi``):
+        fitting.chevron.assess_chevron (resonance f0 and on-resonance rate from the generalised Rabi form):
+        ``self.chevron`` (also the trust result) and ``chevron_*`` in the data dict."""
         if data is None:
             data = self.data
-
-        station = kwargs.pop('station', None)
-
-        # Detect 2D sweep data (from SweepRunner)
-        # 2D data has 'freq_sweep' key and avgi is a 2D array
-        is_2d = (
-            'freq_sweep' in data
-            and 'avgi' in data
-            and hasattr(data['avgi'], 'ndim')
-            and data['avgi'].ndim == 2
-        )
-
-        if is_2d:
-            from fitting.fit_display_classes import ChevronFitting
-            # Extract time axis - handle both 1D and 2D xpts
-            time = data['xpts'][0] if data['xpts'].ndim > 1 else data['xpts']
-            analysis = ChevronFitting(
-                frequencies=data['freq_sweep'],
-                time=time,
-                response_matrix=data['avgi'],
-                config=self.cfg,
-                station=station,
-            )
-            analysis.analyze()
-            self._chevron_analysis = analysis
-            self.trust_result = dict(ok=False, reason="2D chevron: no trust rule (a diagnostic map)")
-            return data
-
-        # Original 1D case - delegate to LengthRabiFitting
-        from fitting.fit_display_classes import LengthRabiFitting
-        analysis = LengthRabiFitting(data, fit=fit, fitparams=fitparams, config=self.cfg, station=station)
-        analysis.analyze()
-
-        # Store results in self for access by postprocessor
-        self._length_rabi_analysis = analysis
-
-        # trust (labdev ok) and the pi and pi/2 lengths: fitting.rabi.assess_length_rabi on the I channel (the
-        # contract's decaying-sine fit; pi = the first extremum opposite to the start, pi/2 = pi / 2). fitparams is
-        # LengthRabiFitting's positional start list; the estimator takes it by name.
+        kwargs.pop('station', None)
+        is_2d = ('freq_sweep' in data and 'avgi' in data and hasattr(data['avgi'], 'ndim') and data['avgi'].ndim == 2)
         if not fit:
             self.trust_result = None
+            return data
+        if is_2d:
+            t = data['xpts'][0] if np.ndim(data['xpts']) > 1 else data['xpts']
+            self.chevron = assess_chevron(data['freq_sweep'], t, data['avgi'])
+            self.trust_result = self.chevron
+            data.update(result_scalars(self.chevron, 'chevron_'))
             return data
         # depth check against the run's single-shot g and e readout levels, when the config has them
         ro = self.cfg.device.readout
@@ -239,37 +217,66 @@ class LengthRabiGeneralF0g1Experiment(TrustRule, Experiment):
             levels = (float(np.ravel(ro.Ig)[q]), float(np.ravel(ro.Ie)[q]))
         except (AttributeError, KeyError, IndexError, TypeError, ValueError):
             levels = None
-        start = None if fitparams is None else dict(zip(("amp", "freq", "phase_deg", "decay", "offset"), fitparams))
+        start = (dict(zip(("amp", "freq", "phase_deg", "decay", "offset"), fitparams))
+                 if isinstance(fitparams, (list, tuple, np.ndarray)) else fitparams)
         self.trust_result = assess_length_rabi(data['xpts'], data['avgi'], start=start, levels=levels)
         data.update(result_scalars(self.trust_result, 'lenrabi_'))
-        pi_length = self.trust_result['pi_length']
-        if np.isfinite(pi_length):
-            self._length_rabi_analysis.results['pi_length'] = pi_length
-            self._length_rabi_analysis.results['pi2_length'] = pi_length / 2
         return data
 
-    def display(self, data=None, fit=True, title_str='Length Rabi General F0g1', **kwargs):
+    def display(self, data=None, fit=True, title_str='Length Rabi General F0g1', vlines=None, **kwargs):
         if data is None:
             data = self.data
+        r = getattr(self, 'trust_result', None)
+        if fit and r is None:
+            self.analyze(data)
+            r = self.trust_result
+        if getattr(self, 'chevron', None) is not None and r is self.chevron:
+            return self._display_chevron(data, title_str)
+        t = np.asarray(data['xpts'], float)
+        fig, axs = plt.subplots(2, 1, figsize=(10, 8), sharex=True)
+        for ax, ch in zip(axs, ('avgi', 'avgq')):
+            ax.plot(t * 1e3, data[ch], 'o-', ms=3)
+            ax.set_ylabel(f"{'I' if ch == 'avgi' else 'Q'} [adc level]")
+        if fit and r is not None:
+            tt = np.linspace(t.min(), t.max(), 1000)
+            axs[0].plot(tt * 1e3, curve(r, tt), label=f"pi {r['pi_length']:.4g} +/- {r['pi_length_err']:.2g} us "
+                                                      f"({r['reason'] or 'ok'})")
+            if np.isfinite(r['pi_length']):
+                for v, lab in ((r['pi_length'], 'pi'), (r['pi_length'] / 2, 'pi/2')):
+                    axs[0].axvline(v * 1e3, color='0.2', ls='--', label=lab)
+            axs[0].legend(fontsize=8)
+        for v in vlines or []:
+            axs[0].axvline(v, color='r', ls='--')
+        axs[0].set_title(title_str)
+        axs[1].set_xlabel('Pulse length [ns]')
+        fig.tight_layout()
+        plt.show()
+        return fig
 
-        # 2D case - use ChevronFitting's display_results
-        if hasattr(self, '_chevron_analysis'):
-            # Note: ChevronFitting uses display_results() not display()
-            self._chevron_analysis.display_results(
-                save_fig=kwargs.get('save_fig', False),
-                title=title_str,
-            )
-            return
-
-        # Original 1D case - delegate to LengthRabiFitting
-        if hasattr(self, '_length_rabi_analysis'):
-            self._length_rabi_analysis.display(title_str=title_str, **kwargs)
-        else:
-            # Fallback: create a new analysis object
-            from fitting.fit_display_classes import LengthRabiFitting
-            station = kwargs.pop('station', None)
-            analysis = LengthRabiFitting(data, config=self.cfg, station=station)
-            analysis.display(title_str=title_str, **kwargs)
+    def _display_chevron(self, data, title_str):
+        r = self.chevron
+        t = data['xpts'][0] if np.ndim(data['xpts']) > 1 else data['xpts']
+        f = np.asarray(data['freq_sweep'], float)
+        fig, (a1, a2) = plt.subplots(1, 2, figsize=(13, 5))
+        m = a1.pcolormesh(t, f, data['avgi'], shading='auto', cmap='viridis')
+        fig.colorbar(m, ax=a1, label='I (ADC)')
+        if np.isfinite(r['f0']):
+            a1.axhline(r['f0'], color='w', ls='--', label=f"f0 {r['f0']:.4f} +/- {r['f0_err']:.4f} MHz")
+            a1.legend(fontsize=8)
+        a1.set_xlabel('length (us)'); a1.set_ylabel('frequency (MHz)'); a1.set_title(title_str)
+        rows = r.get('_rows')
+        if rows is not None:
+            a2.plot(rows['freq'], rows['rate'], 'o', mfc='none', label='row rate')
+            a2.plot(rows['freq'][rows['used']], rows['rate'][rows['used']], 'o', label='used')
+        if np.isfinite(r['f0']):
+            ff = np.linspace(f.min(), f.max(), 300)
+            a2.plot(ff, rabi_rate(ff, r['f0'], r['rabi']), '-', label=f"rabi {r['rabi']:.3f} MHz, pi {r['pi_length']:.3f} us")
+        a2.set_xlabel('frequency (MHz)'); a2.set_ylabel('oscillation rate (MHz)')
+        a2.set_title('ok' if r['ok'] else r['reason'], fontsize=9)
+        a2.legend(fontsize=8)
+        fig.tight_layout()
+        plt.show()
+        return fig
 
     def save_data(self, data=None):
         print(f'Saving {self.fname}')

@@ -772,10 +772,10 @@ def chevron_postproc(station, expt):
 
     expt_cfg = expt.data['_config']['expt']
 
-    if hasattr(expt, '_chevron_analysis') and expt._chevron_analysis: 
-        analysis = expt._chevron_analysis
-        print(analysis.results)
-        best_freq = analysis.results.get('best_frequency_contrast')
+    chevron = getattr(expt, 'chevron', None)          # fitting.chevron.assess_chevron (LengthRabiGeneralF0g1Experiment.analyze)
+    if chevron is not None:
+        print({k: chevron[k] for k in ('ok', 'reason', 'f0', 'f0_err', 'rabi', 'pi_length')})
+        best_freq = chevron['f0'] if chevron['ok'] else None
 
         if best_freq: 
             if hasattr(expt_cfg, '_transition_key'): 
@@ -888,11 +888,10 @@ def do_length_rabi_f0g1_proproc(station, default_expt_cfg, **kwargs):
 def length_rabi_f0g1_postproc(station, expt):
     man_mode_no = expt.cfg.expt.man_mode_no
 
-    # Get analysis results from the LengthRabiFitting object stored in expt
-    if hasattr(expt, '_length_rabi_analysis'):
-        analysis = expt._length_rabi_analysis
-        pi_length = analysis.results['pi_length']
-        pi2_length = analysis.results['pi2_length']
+    # the named result of LengthRabiGeneralF0g1Experiment.analyze (fitting.rabi.assess_length_rabi)
+    if getattr(expt, 'trust_result', None) is not None:
+        pi_length = expt.trust_result['pi_length']
+        pi2_length = pi_length / 2
         gain = expt.cfg.expt.gain
         freq = expt.cfg.expt.freq
 

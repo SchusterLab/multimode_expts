@@ -12,7 +12,8 @@ from fitting.models import exp_decay, hanger as hanger_s21, lorentzian, parity_d
 from fitting.quality import noise_sigma, snr
 from fitting.rabi import assess_amplitude_rabi, assess_length_rabi
 from fitting.rabi import pi_hpi_from_phase
-from fitting.ramsey import DISPLACEMENT_RAMSEY_TRUST, fit_phase_fringe, fringe
+from fitting.models import cos_fringe as fringe
+from fitting.ramsey import DISPLACEMENT_RAMSEY_TRUST, assess_phase_fringe
 from fitting.ramsey import assess_ramsey
 from fitting.single_shot import assess_single_shot, best_threshold
 from fitting.spectroscopy import assess_lorentzian, assess_resonator
@@ -409,10 +410,10 @@ def phase_fringe(n=12, amp=2.0, phase0=72.0, noise=0.2, span=360.0, seed=21):
 def test_phase_fringe_known_truth_and_pull():
     pulls = []
     for seed in range(20):
-        r = fit_phase_fringe(*phase_fringe(seed=seed))
+        r = assess_phase_fringe(*phase_fringe(seed=seed))
         assert r["ok"], r["reason"]
-        pulls.append(((r["fringe_phase_deg"] - 72.0 + 180) % 360 - 180) / r["fringe_phase_err_deg"])
-    assert abs(r["fringe_amp"] - 2.0) < 4 * r["fringe_amp_err"]
+        pulls.append(((r["phase0_deg"] - 72.0 + 180) % 360 - 180) / r["phase0_deg_err"])
+    assert abs(r["amp"] - 2.0) < 4 * r["amp_err"]
     assert 0.5 < np.std(pulls) < 2.0
 
 
@@ -422,7 +423,7 @@ def test_phase_fringe_known_truth_and_pull():
     (dict(n=5), "phases, need"),
 ])
 def test_phase_fringe_failures(kw, reason):
-    r = fit_phase_fringe(*phase_fringe(**kw))
+    r = assess_phase_fringe(*phase_fringe(**kw))
     assert not r["ok"] and reason in r["reason"], r["reason"]
 
 
