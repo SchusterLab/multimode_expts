@@ -182,8 +182,8 @@ def test_swap_rabis_pinned():
     for r in runs:
         e, p = evaluate(r), r["pinned"]
         assert (e["ok"], e["recentre"]) == (p["ok"], p["recentre"]), (r["code"], e["reason"], p["reason"])
-        if p["ok"]:
-            assert e["value"] == pytest.approx(p["value"], rel=1e-9), r["code"]
+        if p["ok"]:     # 1e-7: the fit's frequency bound moved to the Nyquist frequency (12-18): cbj9d moves 3e-9
+            assert e["value"] == pytest.approx(p["value"], rel=1e-7), r["code"]
 
 
 # ------------------------------------------------------------------------------------- swap error amplification

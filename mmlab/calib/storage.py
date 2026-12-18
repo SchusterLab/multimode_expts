@@ -105,6 +105,8 @@ def fit_chevron_node(ig: float, ie: float, t_scale: float = 1.0):
     train of N pulses: N)."""
     def fit(d: Data) -> dict:
         z = pe(d, ig, ie)
+        if list(d.x)[0] == "length":                     # an outer loop over the length: z[length, freq]
+            z = z.T
         t = t_scale * np.asarray(d.x["length"], float)
         raw = dict(fit_chevron(d.x["freq"], t, z, **STORAGE_FIT))
         nxt = next_window_center(raw)

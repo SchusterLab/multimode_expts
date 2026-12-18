@@ -21,7 +21,7 @@ import time
 from mmlab.core.node import Graph, LabdevBackend, Runner
 
 ENTRY = "mmlab.calib:run"
-PHASES = ("readout", "qubit", "ladder", "manipulate", "storage")
+PHASES = ("readout", "qubit", "ladder", "manipulate", "storage", "floquet", "acceptance")
 STORS = (4, 5, 6, 7)
 
 
@@ -34,11 +34,13 @@ def stor_list(v) -> tuple[int, ...]:
     return tuple(int(x) for x in v if str(x).strip())
 
 
-def phases(res_spec: bool = False, top: int = 2, stors=STORS, kerr: bool = False) -> dict:
-    """{phase: [nodes]} of every phase, in ladder order. stors: the storage modes of the storage phase."""
-    from . import m1, qubit, storage
-    return {**qubit.phases(res_spec=res_spec), **m1.phases(top=top, kerr=kerr),
-            **storage.phases(stors=stor_list(stors))}
+def phases(res_spec: bool = False, top: int = 2, stors=STORS, kerr: bool = False, walk_n: int = 3) -> dict:
+    """{phase: [nodes]} of every phase, in ladder order. stors: the storage modes of the storage, Floquet and
+    acceptance phases; walk_n: the photon number of the acceptance walk."""
+    from . import acceptance, floquet, m1, qubit, storage
+    st = stor_list(stors)
+    return {**qubit.phases(res_spec=res_spec), **m1.phases(top=top, kerr=kerr), **storage.phases(stors=st),
+            **floquet.phases(stors=st), **acceptance.phases(stors=st, n=int(walk_n))}
 
 
 def graphs(**kw) -> dict:
@@ -70,14 +72,15 @@ def _bool(v) -> bool:
 def run(ctx, phase: str = "qubit", only: str = "", start_at: str = "", stop_at: str = "", rerun: str = "",
         params: str | dict = "", coupler_A: float | str | None = None, avoid_yoko: bool | str = False,
         res_spec: bool | str = False, top: int | str = 2, stors: str | list | int = STORS, kerr: bool | str = False,
-        max_tries: int | str = 3, sim=None) -> dict:
+        walk_n: int | str = 3, max_tries: int | str = 3, sim=None) -> dict:
     """A labdev job: the nodes of one phase. only: node names; rerun: node names or keys `target:key` whose nodes
     and everything below them run again (over all phases; the nodes of this phase); start_at / stop_at: node names;
     params: JSON {node: {param: value}}; top: the ladder's top photon number; stors: the storage modes (storage,
-    floquet, acceptance; default 4,5,6,7); kerr: the manipulate phase ends with the Kerr node.
+    floquet, acceptance; default 4,5,6,7); kerr: the manipulate phase ends with the Kerr node; walk_n: the photon
+    number of the acceptance walk (default 3).
     Returns {ok, stopped, error, nodes: [...], written} (ok=false with `error` when a node stopped the phase)."""
     from mmlab.qubit import set_coupler
-    kw = dict(res_spec=_bool(res_spec), top=int(top), stors=stor_list(stors), kerr=_bool(kerr))
+    kw = dict(res_spec=_bool(res_spec), top=int(top), stors=stor_list(stors), kerr=_bool(kerr), walk_n=int(walk_n))
     gs = graphs(**kw)
     if phase not in gs:
         raise KeyError(f"no phase {phase!r}; there are {list(gs)}")
