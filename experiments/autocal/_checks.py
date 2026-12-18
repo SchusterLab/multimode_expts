@@ -121,6 +121,35 @@ def rabi(x, y, p, pi_value, min_snr=4.0, margin=0.03):
     return bool(ok), _plain(info)
 
 
+def swap_rabi(x, y, p, pi_value, min_snr=4.0, min_pts_per_period=6):
+    """Storage swap length Rabi: rabi() plus two checks a swap must pass (12-13, 0.40 mA M1-S6 cc75h: a fast
+    full-contrast oscillation, undersampled by the 0.05 us step and starting low, was fitted as pi 0.123 us and written).
+    The curve starts at the photon-in-M1 level (the first points above the mean), and one period holds at least
+    min_pts_per_period scan points."""
+    ok, info = rabi(x, y, p, pi_value, min_snr=min_snr)
+    if info.get('reason') == 'no fit':
+        return ok, info
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    step = float(np.median(np.diff(x)))
+    period = 2 * float(pi_value)
+    start_high = float(np.mean(y[:3])) > float(np.mean(y))
+    info.update(period=period, pts_per_period=period / step, start_high=start_high)
+    if ok and not start_high:
+        ok, info['reason'] = False, 'curve does not start at the photon-in-M1 level (not a swap from M1)'
+    elif ok and period / step < min_pts_per_period:
+        ok, info['reason'] = False, f'oscillation too fast for the scan step ({period / step:.1f} points per period)'
+    return bool(ok), _plain(info)
+
+
+def ea_baseline(prod, max_median=0.5):
+    """An error-amplification frequency scan that holds a swap resonance has a narrow product peak over a low
+    baseline (off resonance the rows lose the photon). Rows bright everywhere mean the swap does nothing in the
+    window: an even pulse number then also returns the photon (12-13, 0.40 mA M1-S5 cf5hb: product median 0.7, a fit
+    with R^2 0.14 passed through the symmetry fallback and was written). Returns (ok, median)."""
+    med = float(np.median(np.asarray(prod, float)))
+    return med < max_median, med
+
+
 def decay(t, y, p, min_snr=4.0, span_frac=(0.05, 3.0)):
     """T1: p = [y0, yscale, x0, decay] (fitting.expfunc); the decay time must be resolved by the scan."""
     t = np.asarray(t, float)

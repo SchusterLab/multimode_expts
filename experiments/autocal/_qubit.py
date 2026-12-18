@@ -171,11 +171,14 @@ def _t1_eval(key, ch):
     return _eval
 
 
-def phases():
+def phases(res_spec=False):
+    """res_spec: also the resonator spectroscopy (12-10, guan: not routine; the readout is shared, so it is for a
+    diagnosis or a deliberate readout change that every user then takes)."""
     q = lambda s: s.hardware_cfg.device.qubit
     src = 'single_qubit_autocalibrate_v2'
-    readout = Phase('readout', [
-        Step('readout.res_spec', 'ResonatorSpectroscopyExperiment', RESSPEC, _resspec_kw, _resspec_eval, source=f'{src} cells 14-15'),
+    readout = Phase('readout', ([
+        Step('readout.res_spec', 'ResonatorSpectroscopyExperiment', RESSPEC, _resspec_kw, _resspec_eval, source=f'{src} cells 14-15')]
+        if res_spec else []) + [
         Step('readout.single_shot', 'HistogramExperiment', SINGLESHOT, lambda s: dict(check_f=False, relax_delay=2500, reps=5000, **SS_RESET),
              _ss_eval, source=f'{src} cells 18-20'),
     ])

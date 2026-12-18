@@ -106,6 +106,16 @@ def _cav_ramsey_eval(station, expt, kw):
 
 
 G2A_START, G2A_STEP, G2A_PTS = 0, 112, 41           # gains 0..4480 (|alpha| <~ 1.2): the vacuum parity falls to ~5e-2
+# 12-10: displacements are set in alpha, and the gains follow the current gain_to_alpha. The fixed gains above were set
+# for 10-20 (gain_to_alpha 2.56e-4); at 9.5e-4 (12-10) gain 1500 gave alpha 1.43 and the cavity Ramsey failed.
+G2A_REF = 2.557663540761793e-4                     # gain_to_alpha of the fixed gains (10-20)
+CAV_RAMSEY_ALPHA = 1500 * G2A_REF                  # 0.38
+G2A_MAX_ALPHA = G2A_STEP * (G2A_PTS - 1) * G2A_REF  # 1.15: the end of the gain-to-alpha scan
+
+
+def disp_gain(station, alpha):
+    """Displacement gain for |alpha| with the current gain_to_alpha of M1."""
+    return int(round(alpha / float(man(station).gain_to_alpha[MAN - 1])))
 
 
 def vacuum_width_fit(x, y, g0, free_offset=False):
@@ -156,7 +166,7 @@ def phases():
              seconds=lambda cfg, kw: (cfg.stop - cfg.start) / cfg.step * cfg.reps * (cfg.relax_delay + 30) * 1e-6),
         Step('manipulate.cavity_ramsey', 'single_qubit.t2_cavity.CavityRamseyExperiment', CAV_RAMSEY,
              lambda s: dict(ramsey_freq=3., step=0.01, expts=100, reps=500, prep_e_first=False,
-                            user_defined_pulse=[True, man(s).f_ge[MAN - 1], 1500, man(s).displace_sigma[MAN - 1], 0, 4]),
+                            user_defined_pulse=[True, man(s).f_ge[MAN - 1], disp_gain(s, CAV_RAMSEY_ALPHA), man(s).displace_sigma[MAN - 1], 0, 4]),
              _cav_ramsey_eval, preprocessor=cav_ramsey_pre, source=f'{src} cells 99-101'),
         # the parity correction of the Wigner and of the gain-to-alpha scan uses confusion_matrix_with_active_reset; the
         # readout / qubit single shots run without active reset (readout being recalibrated) and never update it (10-19:
@@ -168,7 +178,8 @@ def phases():
              # 10-20 (seb ok, option B'): 41 points on 0..4480 instead of 100 on 0..14850 (60 % of them at zero parity),
              # 2000 reps, least-squares width fit with the offset fixed (~0.6 % stat. + ~0.4 % offset bias, ~7 min). rounds > 1
              # fails in ParityGainExperiment with active reset (10-20: 'cannot reshape array of size 82000 into (4,41,500,4)')
-             lambda s: dict(pulse_correction=True, reps=2000, rounds=1, start=G2A_START, step=G2A_STEP, expts=G2A_PTS,
+             lambda s: dict(pulse_correction=True, reps=2000, rounds=1, start=G2A_START,
+                            step=max(1, int(round(disp_gain(s, G2A_MAX_ALPHA) / (G2A_PTS - 1)))), expts=G2A_PTS,
                             parity_fast=False, **AR),
              _parity_gain_eval, preprocessor=parity_gain_pre, source=f'{src} cells 104-108 (grid and fit: autocal 10-20)',
              seconds=lambda cfg, kw: cfg.expts * cfg.reps * cfg.rounds * 2 * (cfg.relax_delay + 30) * 1e-6),

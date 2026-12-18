@@ -5,7 +5,33 @@ this repo. Human contributors: see `README.md` for install/run, and `docs/` for
 long-form design specs. This file is for the things we otherwise re-explain at
 the start of every session.
 
-## Start here: current state and paper trail
+## The labdev line (tProc v2) — read this before the rest
+
+Branch `labdev` moves bf5 device work to labdev (tProc v2). guan and jonginn own this repo; Dave's
+agents did the first port. Where this section and the rest of this file disagree, this section
+wins. The rest describes the v1 path (job server, worker on `main`, `MultimodeStation`,
+`mm-infra`, Obsidian vault): it still exists on `main`, but it does not apply to work on `labdev`.
+Work on the labdev line goes on branches `labdev-<owner>/<step>` cut from `labdev`, merged by PR.
+
+- **State:** `docs/status/autocal.md` (labdev autocal, current). Design and port notes:
+  `docs/labdev/`. Ignore `docs/STATUS.md` and
+  `docs/running_experiments.md` for device work here (v1).
+- **Device jobs:** through labdev only: `labdev submit bf5 mmlab.autocal:autocal --config <branch> ...`
+  (or `mmlab.jobs:run`). The engine runs the **pushed** commit of the submitting checkout:
+  commit and push before every submit. One job at a time (one FIFO queue per setup, shared with others).
+  Never load firmware. Never message Dave without guan's OK.
+- **Config:** one labdev config branch per coupler bias (`flux-0.15mA`, `flux-0.40mA`, ...).
+  No branch is canonical. Do not write config `main` without the owner's OK (Dave's agent used it). Pass the matching
+  `coupler_A` on every job.
+- **Records:** the labdev notebook `bf5`, not the vault and not `docs/log` (skill
+  `labdev-notebook` in `qubit-measurement/skills/`). Keep measured numbers and model numbers
+  apart, name runs by their code, write corrections as new entries. `docs/log/` and the status
+  file hold only code facts and the job plan.
+- **Python for labdev:** `C:\Users\cnhaj\.venvs\labdev-mm` (qick 0.2.450, labdev deps), with
+  `PYTHONPATH=<this checkout>;<qubit-measurement>`, run as `python -P -W ignore -m labdev.cli ...`.
+  The repo's uv env (qick v1) is for the v1 code and its tests.
+
+## Start here: current state and paper trail (v1 path)
 
 - **Read `docs/STATUS.md` first.** It lists the themes and the cross-theme items.
   For branches and worktrees, use `git worktree list` and `git branch -vv`. Then read the status file of your theme under `docs/status/`: where
@@ -120,7 +146,7 @@ checkout). Every checkout and worktree uses them directly, so a worktree needs n
   and remove a link with `cmd /c rmdir <link>` (no `/s`) or `Remove-Item <file link>` first. Git
   Bash `find` does not enter junctions, so "0 files" there does not mean empty.
 
-## Running on the real device
+## Running on the real device (v1 path; on this branch see the labdev section at the top)
 
 We are starting to explore the possibility of agentic execution of real experiments on the device. 
 Before you submit any job to the real device, read `docs/running_experiments.md` (how the code
