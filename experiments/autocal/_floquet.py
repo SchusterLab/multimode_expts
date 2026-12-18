@@ -26,11 +26,14 @@ phase was expected, but the undivided fitted value calibrates correctly; this mo
 """
 import numpy as np
 
-from fitting.error_amplification import fit_error_amplification
 from experiments.autocal import _checks as chk
 from experiments.autocal._core import Change, Outcome, Phase, Step, default_pre
 from experiments.autocal._util import as_float, plot_fit
-from experiments.qsim.notebook_helpers.defaults import ACTIVE_RESET_DEFAULTS, FLOQUET_DEFAULTS
+from experiments.qsim.notebook_helpers.defaults import (
+    ACTIVE_RESET_DEFAULTS,
+    FLOQUET_DEFAULTS,
+)
+from fitting.error_amplification import fit_error_amplification
 
 SYNC_CYCLES = 2                 # scramble_sync_cycles of CFG-FL-20261208-00250 (jonginn 12-08)
 STARK_PROGRAM = 'qsim.sideband_stark.SidebandStarkAmplificationProgram'

@@ -6,8 +6,10 @@ import numpy as np
 from slab import AttrDict, Experiment
 from tqdm import tqdm_notebook as tqdm
 
-from fitting.contract import curve, result_scalars
-from fitting.error_amplification import ea_product, fit_error_amplification
+from experiments.trust import TrustRule
+from fitting.contract import curve, judge, result_scalars
+from fitting.error_amplification import TRUST as EA_TRUST
+from fitting.error_amplification import check_error_amplification, ea_product, fit_error_amplification
 from experiments.MM_base import MMRAveragerProgram, MMAveragerProgram, MM_base
 
 
@@ -315,7 +317,7 @@ def expected_final_state(expt_cfg):
     return None
 
 
-class ErrorAmplificationExperiment(Experiment):
+class ErrorAmplificationExperiment(TrustRule, Experiment):
     """
     Experiment to test the error amplification by changing
     the gain or frequency of a pulse.
@@ -425,9 +427,11 @@ class ErrorAmplificationExperiment(Experiment):
         if fit:
             r = fit_error_amplification(data['x_pts'], data['prod_avgi'], periodic=periodic, drop_spike=drop_spike)
             self.estimate = r
+            # trust rule: the product peak inside the scan (10 % margin), height >= 0.3, snr >= 4, R^2 >= 0.9
+            self.trust_result = judge(dict(r), check_error_amplification(r, **EA_TRUST)[0]) if r['ok'] else r
             data.update(result_scalars(r, 'ea_'))
             data['prod_avgi_fit'] = curve(r, data['x_pts'])
-            # the old positional layout [offset, height, centre, sigma] for the Floquet autocal readers
+            # the old positional layout [offset, height, centre, sigma] for the notebooks that index it
             data['fit_avgi'] = np.array([r['offset'], r['height'], r['center'], r['sigma']])
             data['fit_prod_avgi_err'] = np.array([r['offset_err'], r['height_err'], r['center_err'], r['sigma_err']])
         return data

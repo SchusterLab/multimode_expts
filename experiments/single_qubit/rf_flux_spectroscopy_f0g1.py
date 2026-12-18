@@ -7,8 +7,11 @@ from qick import *
 from qick.helpers import gauss
 from slab import Experiment, dsfit, AttrDict
 
-import fitting.fitting as fitter
 from experiments.MM_base import *
+from experiments.trust import TrustRule
+from fitting.contract import result_scalars
+from fitting.display import show_fit
+from fitting.spectroscopy import assess_lorentzian, fit_lorentzian
 
 """
 
@@ -205,7 +208,7 @@ class FluxSpectroscopyF0g1Program(MMAveragerProgram):
 
 # ====================================================== #
 
-class FluxSpectroscopyF0g1Experiment(Experiment):
+class FluxSpectroscopyF0g1Experiment(TrustRule, Experiment):
     """
     RF Spectroscopy Experiment
     Experimental Config
@@ -276,35 +279,46 @@ class FluxSpectroscopyF0g1Experiment(Experiment):
 
         return data
 
-    def analyze(self, data=None, fit=True, signs=[1,1,1], **kwargs):
+    def analyze(self, data=None, fit=True, signs=(1, 1, 1), **kwargs):
+        """The M1-Sx sideband line: fitting.spectroscopy.assess_lorentzian on all points of the I channel (autocal's
+        storage spectroscopy fits all points too): ``self.trust_result`` and ``line_*`` in the data dict. The
+        positional ``fit_<ch>`` / ``fit_err_<ch>`` ([offset, height, f0, width] of signs[k] * channel, the layout of
+        the old ``Spectroscopy`` class) stay for the notebooks that index them."""
         if data is None:
-            data=self.data
-
-        # Delegate to the newer implementation in fit_display_classes
-        from fitting.fit_display_classes import Spectroscopy
-        spec_analysis = Spectroscopy(data, signs=signs, config=self.cfg, station=None)
-        spec_analysis.analyze(fit=fit)
-
-        # Store analysis object for display() to use
-        self._spec_analysis = spec_analysis
-
+            data = self.data
+        if not fit:
+            self.trust_result = None
+            return data
+        self.trust_result = assess_lorentzian(data['xpts'], data['avgi'], drop_ends=False)
+        data.update(result_scalars(self.trust_result, 'line_'))
+        names = ('offset', 'height', 'f0', 'width')
+        for sign, ch in zip(signs, ('amps', 'avgi', 'avgq')):
+            if ch not in data:
+                continue
+            r = fit_lorentzian(data['xpts'], sign * np.asarray(data[ch], float), drop_ends=False)
+            data[f'fit_{ch}'] = np.array([r[n] for n in names])
+            data[f'fit_err_{ch}'] = np.diag([r[f'{n}_err'] ** 2 for n in names])
         return data
 
-    def display(self, data=None, fit=True, signs=[1,1,1], title='Storage Spectroscopy', **kwargs):
+    def display(self, data=None, fit=True, signs=(1, 1, 1), title='Storage Spectroscopy', **kwargs):
+        """I with the Lorentzian of the trust rule and its f0; amps and Q below."""
         if data is None:
-            data=self.data
-
-        # Delegate to the newer implementation in fit_display_classes
-        # Use the analysis object created in analyze() if available
-        if hasattr(self, '_spec_analysis'):
-            vlines = kwargs.get('vlines', None)
-            self._spec_analysis.display(title=title, vlines=vlines, fit=fit)
-        else:
-            # Fallback: create a new analysis object
-            from fitting.fit_display_classes import Spectroscopy
-            spec_analysis = Spectroscopy(data, signs=signs, config=self.cfg, station=None)
-            vlines = kwargs.get('vlines', None)
-            spec_analysis.display(title=title, vlines=vlines, fit=fit)
+            data = self.data
+        r = getattr(self, 'trust_result', None)
+        if fit and r is None:
+            self.analyze(data)
+            r = self.trust_result
+        fig, axs = plt.subplots(3, 1, figsize=(9, 11), sharex=True)
+        show_fit(data['xpts'], data['avgi'], r if fit else {}, value='f0' if fit else None, ax=axs[0],
+                 ylabel='I [ADC units]', title=title, vlines=kwargs.get('vlines') or ())
+        for ax, ch, lab in ((axs[1], 'amps', 'Amplitude [ADC units]'), (axs[2], 'avgq', 'Q [ADC units]')):
+            if ch in data:
+                ax.plot(data['xpts'], data[ch], 'o-', ms=3)
+            ax.set_ylabel(lab)
+        axs[2].set_xlabel('Pulse Frequency (MHz)')
+        fig.tight_layout()
+        plt.show()
+        return fig
 
     def save_data(self, data=None):
         print(f'Saving {self.fname}')

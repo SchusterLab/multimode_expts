@@ -15,7 +15,13 @@ import numpy as np
 import pytest
 
 from experiments.autocal import _checks as chk
-from fitting.chevron import AUTOCAL_STORAGE, STORAGE_FIT, check_chevron, fit_chevron, next_window_center
+from fitting.chevron import (
+    AUTOCAL_STORAGE,
+    STORAGE_FIT,
+    check_chevron,
+    fit_chevron,
+    next_window_center,
+)
 from fitting.error_amplification import fit_error_amplification
 from fitting.models import decaysin, gaussian
 from fitting.quality import EDGE, NOISE, UNRESOLVED, code_of
@@ -30,7 +36,12 @@ from fitting.storage import (
     sharp_peak,
     stark_recentre,
 )
-from fitting.walk import check_readout_confusion, check_walk, fit_readout_confusion, fit_walk
+from fitting.walk import (
+    check_readout_confusion,
+    check_walk,
+    fit_readout_confusion,
+    fit_walk,
+)
 from theory.qsim.agp_ensemble import ensemble_populations
 from tools.storage_replay import evaluate
 
@@ -404,3 +415,123 @@ def test_estimators_never_raise(bad):
     assert check_stark_phase(fit_error_amplification(x, bad), x)
     c, i = sharp_peak(bad)
     assert i is None or not c > 0
+
+
+# ------------------------------------------------------------------- the Experiments read the named results
+def bare(cls, expt, data, device=None):
+    """An Experiment as from_h5file makes it (cfg and data only)."""
+    from slab import AttrDict
+    x = cls.__new__(cls)
+    x.cfg = AttrDict(dict(expt=expt, device=device or dict(readout=dict(phase=[0.0], threshold=[0.0]))))
+    x.data = data
+    return x
+
+
+@pytest.fixture
+def agg():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    yield
+    plt.close("all")
+
+
+def test_sideband_general_1d_and_2d(agg, monkeypatch):
+    """SidebandGeneralExperiment: the 1D swap length Rabi (assess_length_rabi, with the positional copy the notebooks
+    index) and the 2D storage chevron (fit_chevron, STORAGE_FIT, TRUST_STORAGE) are the trust results; display()
+    draws them from the named results. The stored chevron c33z4.2 (0.40 mA M1-S4) is trusted at its f0."""
+    import matplotlib.pyplot as plt
+
+    from experiments.single_qubit.sideband_general import SidebandGeneralExperiment
+    monkeypatch.setattr(plt, "show", lambda *a, **k: None)
+    x = 0.02 + 0.05 * np.arange(60)
+    y = decaysin(x, 2.8, 1 / 2.2, 90.0, 50.0, -2.5, x[0]) + RNG(4).normal(0, 0.1, x.size)
+    e = bare(SidebandGeneralExperiment, dict(qubits=[0], flux_drive=["low", 879.0, 9000, 0]),
+             dict(xpts=x, avgi=y, avgq=0.1 * y, amps=np.abs(y)))
+    e.analyze()
+    assert e.trusted() and e.trust_result["pi_length"] == pytest.approx(1.1, rel=0.03)
+    assert e.data["lenrabi_pi_length"] == pytest.approx(e.trust_result["pi_length"])
+    assert np.shape(e.data["fit_avgi"]) == (6,) and e.data["fit_avgi"][1] == pytest.approx(1 / 2.2, rel=0.03)
+    assert e.display() is not None
+    a = arrays("c33z4.2")
+    c = bare(SidebandGeneralExperiment, dict(qubits=[0]), dict(freq_sweep=a["freq_sweep"],
+                                                               xpts=np.tile(a["xpts"], (11, 1)), avgi=a["avgi"]))
+    c.analyze()
+    assert c.trusted() and c.chevron["f0"] == pytest.approx(878.811, abs=0.002) and c.data["chevron_ok"] == 1.0
+    assert c.display() is not None
+    assert not hasattr(c, "chevron_analysis")
+
+
+def test_flux_spectroscopy_named_line(agg, monkeypatch):
+    """FluxSpectroscopyF0g1Experiment: assess_lorentzian on all points of I is the trust result; the positional
+    fit_<ch> keeps the old Spectroscopy layout [offset, height, f0, width]."""
+    import matplotlib.pyplot as plt
+
+    from experiments.single_qubit.rf_flux_spectroscopy_f0g1 import (
+        FluxSpectroscopyF0g1Experiment,
+    )
+    monkeypatch.setattr(plt, "show", lambda *a, **k: None)
+    a = arrays("c33z4")                              # 0.40 mA M1-S4 spectroscopy, line at 879.03 MHz
+    e = bare(FluxSpectroscopyF0g1Experiment, dict(), dict(xpts=a["xpts"], avgi=a["avgi"], avgq=0 * a["avgi"] + 0.1,
+                                                          amps=np.abs(a["avgi"])))
+    e.analyze()
+    assert e.trusted(), e.trust_reason()
+    assert e.trust_result["f0"] == pytest.approx(BY_CODE["c33z4"]["stored"]["weak_line"], abs=1e-6)
+    assert e.data["fit_avgi"][2] == pytest.approx(e.trust_result["f0"]) and np.shape(e.data["fit_err_avgi"]) == (4, 4)
+    assert e.display() is not None
+
+
+def test_stark_amplification_named_peak():
+    """SidebandStarkAmplificationExperiment: the periodic product fit, judged by check_stark_phase (STARK_TRUST),
+    from the stored rows of czs2k (0.15 mA phase matrix S4 <- S5, fine pass): trusted at the stored phase."""
+    from experiments.qsim.sideband_stark import SidebandStarkAmplificationExperiment
+    r = BY_CODE["czs2k"]
+    a = arrays("czs2k")
+    ig, ie = r["levels"]
+    e = bare(SidebandStarkAmplificationExperiment, dict(), dict(xpts=a["xpts"], avgi=a["avgi"]),
+             device=dict(readout=dict(Ig=[ig], Ie=[ie])))
+    e.analyze()
+    assert e.trusted(), e.trust_reason()
+    assert e.estimate["center"] == pytest.approx(r["stored"]["fit"], abs=1e-4)
+    assert e.data["fit_avgi"][2] == pytest.approx(e.estimate["center"])
+
+
+def test_error_amplification_trust_rule():
+    from experiments.single_qubit.error_amplification import (
+        ErrorAmplificationExperiment,
+    )
+    x = np.linspace(868.5, 868.8, 75)
+    prod = gaussian(x, 0.02, 1.0, 868.66, 0.012) + 0.02 * RNG(1).standard_normal(x.size)
+    rows = np.tile(np.clip(prod, 0.01, None) ** (1 / 7), (7, 1)) * 8.9 - 6.3     # P_e rows whose product is prod
+    e = bare(ErrorAmplificationExperiment, dict(pulse_type=["storage", "M1-S4", "pi", 0]), dict(x_pts=x, avgi=rows),
+             device=dict(readout=dict(Ig=[-6.3], Ie=[2.6])))
+    e.analyze()
+    assert e.trusted() and e.estimate["center"] == pytest.approx(868.66, abs=0.002)
+    flat = bare(ErrorAmplificationExperiment, dict(pulse_type=["storage", "M1-S4", "pi", 0]),
+                dict(x_pts=x, avgi=-1.0 + 0.5 * RNG(2).standard_normal((7, 75))),
+                device=dict(readout=dict(Ig=[-6.3], Ie=[2.6])))
+    flat.analyze()
+    assert not flat.trusted()
+
+
+def test_sideband_t1_and_cavity_t2(agg, monkeypatch):
+    import matplotlib.pyplot as plt
+
+    from experiments.qsim.qsim_cavity_t2 import QsimCavityT2Experiment
+    from experiments.single_qubit.sideband_t1_general import SidebandT1GeneralExperiment
+    from fitting.models import exp_decay
+    monkeypatch.setattr(plt, "show", lambda *a, **k: None)
+    t = np.linspace(0, 3000, 61)
+    y = exp_decay(t, -2.0, 6.0, 900.0) + 0.1 * RNG(3).standard_normal(t.size)
+    e = bare(SidebandT1GeneralExperiment, dict(), dict(xpts=t, avgi=y, avgq=0.2 * y, amps=np.abs(y)))
+    e.analyze()
+    assert e.trusted() and e.trust_result["T1"] == pytest.approx(900, rel=0.1)
+    assert e.data["fit_avgi"][3] == pytest.approx(e.trust_result["T1"]) and e.data["fit_avgi"][2] == 0
+    assert e.display() is not None
+    tt = 0.02 + 0.5 * np.arange(101)
+    yy = decaysin(tt, 3.0, 0.21, 90.0, 300.0, -2.0, tt[0]) + 0.1 * RNG(5).standard_normal(tt.size)
+    c = bare(QsimCavityT2Experiment, dict(ramsey_freq=0.2, init_stor=4), dict(xpts=tt, avgi=yy, avgq=0.3 * yy))
+    c.analyze()
+    assert c.trusted(), c.trust_reason()
+    assert c.trust_result["freq"] == pytest.approx(0.21, abs=0.002)
+    assert c.display() is not None

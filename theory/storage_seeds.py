@@ -92,10 +92,11 @@ def fit_shift(points) -> tuple[float, float]:
     return float(f0), float(a)
 
 
-def swap_freq_at_gain(points, gain: float) -> float:
-    """The swap frequency at ``gain`` from the shift model through (gain, freq) points."""
+def swap_freq_at_gain(points, gain):
+    """The swap frequency at ``gain`` (a number or an array) from the shift model through (gain, freq) points."""
     f0, a = fit_shift(points)
-    return f0 + a * float(gain) ** 2
+    out = f0 + a * np.asarray(gain, float) ** 2
+    return float(out) if out.ndim == 0 else out
 
 
 def pi_at_gain(pi_ref: float, gain_ref: float, gain: float) -> float:

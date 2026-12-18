@@ -36,12 +36,12 @@ sequential readout (12-01: about +0.5 photon at t = 0 on every storage); they ar
 """
 import numpy as np
 
-from fitting.walk import CONFUSION_AUTOCAL, fit_readout_confusion, fit_walk, window_us
 from experiments.autocal import _checks as chk
 from experiments.autocal._core import Outcome, Phase, Step
 from experiments.autocal._floquet import SYNC_CYCLES, floquet_settings
 from experiments.floquet_timing import station_floquet_hardware
 from experiments.qsim.notebook_helpers.defaults import ACTIVE_RESET_DEFAULTS
+from fitting.walk import CONFUSION_AUTOCAL, fit_readout_confusion, fit_walk, window_us
 from theory.qsim.agp_ensemble import ensemble_populations
 
 CAL_EXPT = 'qsim.multiparity_confusion_matrix_sequential.MultiParityConfusionMatrixSequentialExperiment'

@@ -185,11 +185,11 @@ def check_chevron(fit: dict, *, min_rows=5, edge_steps=0.5, max_rate_rms_rel=0.4
         (fit["rate_rms_rel"] < max_rate_rms_rel,
          f"rates do not follow the generalised Rabi form (rms {fit['rate_rms_rel']:.2f} of Omega)", Q.SHAPE),
         (min(below, above) >= min_rows_each_side,
-         f"the rate minimum is not bracketed: {below} used rows below f0, {above} above (need {min_rows_each_side} "
-         "each side; center at the edge)", Q.EDGE),
+         (f"the rate minimum is not bracketed: {below} used rows below f0, {above} above (need {min_rows_each_side} "
+          "each side; center at the edge)"), Q.EDGE),
         (max_step_rabi is None or not sr > max_step_rabi,
-         f"frequency step {step:.3g} MHz is {sr:.2f} on-resonance rates (max {max_step_rabi}): rows too coarse for "
-         "this swap rate", Q.UNRESOLVED),
+         (f"frequency step {step:.3g} MHz is {sr:.2f} on-resonance rates (max {max_step_rabi}): rows too coarse for "
+          "this swap rate"), Q.UNRESOLVED),
     ])
 
 

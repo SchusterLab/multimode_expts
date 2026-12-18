@@ -1137,7 +1137,8 @@ station.snapshot_hardware_config()
 # %%
 from pathlib import Path
 import fitting.fitting as fitter
-from fitting.fit_display_classes import LengthRabiFitting, RamseyFitting
+from fitting.fit_display_classes import RamseyFitting
+from fitting.rabi import fit_length_rabi
 from experiments.qsim.slow_pi_ge_calibration import (
     SlowPiGeLengthRabiProgram,
     SlowPiGeRamseyProgram,
@@ -1186,22 +1187,12 @@ def slow_pi_ge_length_preproc(
 
 
 def slow_pi_ge_length_postproc(station, expt):
-    analysis = LengthRabiFitting(
-        data=expt.data,
-        config=expt.cfg,
-        station=station,
-    )
-    analysis.analyze()
-
     i_range = np.ptp(np.asarray(expt.data['avgi'], dtype=float))
     q_range = np.ptp(np.asarray(expt.data['avgq'], dtype=float))
     fit_channel = 'avgi' if i_range >= q_range else 'avgq'
-    fit = np.asarray(
-        expt.data[f'fit_{fit_channel}'], dtype=float
-    ).copy()
-
-    pi_length, hpi_length = analysis._calculate_pi_lengths(fit)
-    period = 1. / abs(fit[1])
+    fit = fit_length_rabi(expt.data['xpts'], expt.data[fit_channel])
+    pi_length, hpi_length = fit['pi_length'], fit['hpi_length']
+    period = 1. / abs(fit['freq'])
     first_length = float(np.min(expt.data['xpts']))
     while hpi_length < first_length:
         pi_length += period
@@ -2005,18 +1996,19 @@ def parity_delay_preproc(station, default_expt_cfg, **kwargs):
     return expt_cfg
 
 def parity_delay_postproc(station, expt):
-    from fitting.fit_display_classes import LengthRabiFitting
-    # Analyze the data
-    length_rabi_analysis = LengthRabiFitting(expt.data, config = expt.cfg)
-    length_rabi_analysis.analyze(fitparams = [100, 1, 0, None, None, None])
-    length_rabi_analysis.display(title_str='Length Rabi General F0g1')
+    from fitting.display import show_fit
+    from fitting.rabi import fit_length_rabi
+    # Analyze the data: the named length Rabi fit (pi_length, freq, ...; docs/labdev/fitting-contract.md)
+    length_rabi_fit = fit_length_rabi(expt.data['xpts'], expt.data['avgi'], start=dict(amp=100, freq=1, phase_deg=0))
+    show_fit(expt.data['xpts'], expt.data['avgi'], length_rabi_fit, value='pi_length', xlabel='length (us)',
+             title='Length Rabi General F0g1')
     expt_cfg = expt.cfg.expt
     man_mode_no = expt_cfg.man_mode_no
     shift_sign = expt_cfg.shift_sign
 
 
     if expt_cfg.param_to_calib == 'length':
-        delay = length_rabi_analysis.results['pi_length']
+        delay = length_rabi_fit['pi_length']
         print(f'Fitted revival time: {delay} us')
         parameter = 'revival_time_fast' if expt_cfg.parity_fast else 'revival_time'
         manipulate = station.hardware_cfg.device.manipulate
@@ -2027,7 +2019,7 @@ def parity_delay_postproc(station, expt):
         station.snapshot_hardware_config(update_main=False)
 
     elif expt_cfg.param_to_calib == 'ac_stark_shift': 
-        freq = length_rabi_analysis.data['fit_avgi'][1]
+        freq = length_rabi_fit['freq']
         print(f'Fitted ac Stark shift: {freq} MHz')
         old_freq = station.hardware_cfg.device.manipulate.revival_stark_shift[man_mode_no - 1]
         station.hardware_cfg.device.manipulate.revival_stark_shift[man_mode_no - 1] += shift_sign * freq

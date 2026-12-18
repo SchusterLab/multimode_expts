@@ -35,6 +35,9 @@ from fitting.contract import Estimate, checks, failed, finite_xy, fit_model, fro
 from fitting.quality import inside
 
 
+TRUST = dict(min_amp=0.3, min_snr=4.0, min_r2=0.9, margin=0.1)     # the trust rule of ErrorAmplificationExperiment
+
+
 class EAFit(Estimate, total=False):
     center: float
     center_err: float

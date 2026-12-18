@@ -25,8 +25,9 @@ verdict and the value to write, since the frequency step can fall back to anothe
 - frequency, coarse: no swap pattern when the product median >= 0.5; when the product fit fails or is more than 3
   steps from the mirror centre, the mirror centre is used if it lies in the middle 44 % of the window and the pattern
   is symmetric (``min_mirror_corr`` 0.75; finding 17: the fallback passed a fit of R^2 0.16, S6 cgb5v, and passed
-  rows of pure noise, whose mirror centre also lies somewhere in the middle; the mirror quality of the stored
-  fallbacks is 0.79-0.98, of noise rows about 0.3-0.5); else a sharp product peak (contrast > 0.5) moves the window,
+  rows of pure noise, whose mirror centre also lies somewhere in the middle; the mirror quality of the stored scans
+  that passed by the fallback with a dark baseline is 0.79-0.98, of the stored noise scans 0.40-0.50 and of synthetic
+  noise rows 0.1-0.4); else a sharp product peak (contrast > 0.5) moves the window,
   else the resonance is not in the window;
 - frequency, fine: the product fit and the mirror centre agree within 3 steps;
 - gain: with ``baseline`` (the coarse gain scan, 12-14 M1-S7 c7e3c: a plateau over half the window passed with
@@ -48,7 +49,11 @@ import numpy as np
 
 from fitting import quality as Q
 from fitting.contract import failed
-from fitting.error_amplification import EAFit, check_error_amplification, fit_error_amplification
+from fitting.error_amplification import (
+    EAFit,
+    check_error_amplification,
+    fit_error_amplification,
+)
 
 SWAP_EA_AUTOCAL = dict(min_r2=0.6, max_median=0.5, agree_steps=3.0, mirror_window=0.22, min_mirror_corr=0.75,
                        min_sharp=0.5, max_inside=0.7)

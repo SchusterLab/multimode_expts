@@ -6,8 +6,11 @@ from qick import *
 from qick.helpers import gauss
 from slab import Experiment, dsfit, AttrDict
 
-import fitting.fitting as fitter
 from experiments.MM_base import *
+from experiments.trust import TrustRule
+from fitting.contract import result_scalars
+from fitting.decay import assess_t1, fit_t1
+from fitting.display import show_fit
 
 """
 Measures Rabi oscillations by sweeping over the duration of the qubit drive pulse. This is a preliminary measurement to prove that we see Rabi oscillations. This measurement is followed up by the Amplitude Rabi experiment.
@@ -239,7 +242,7 @@ class SidebandT1GeneralProgram(MMAveragerProgram):
         )
 
 
-class SidebandT1GeneralExperiment(Experiment):
+class SidebandT1GeneralExperiment(TrustRule, Experiment):
     """
     Length Rabi Experiment
     Experimental Config
@@ -311,53 +314,44 @@ class SidebandT1GeneralExperiment(Experiment):
 
         return data
 
-    def analyze(self, data=None, **kwargs):
+    def analyze(self, data=None, fit=True, **kwargs):
+        """T1 of the mode the pre and post pulses address (a storage mode with M1-Sx swaps): fitting.decay
+        .assess_t1 on the I channel (one T1 model, offset + amp exp(-t / T1); the last point left out, as before):
+        ``self.trust_result`` and ``t1_*`` in the data dict. The positional ``fit_<ch>`` / ``fit_err_<ch>``
+        ([offset, amp, 0, T1], the layout of the old ``fitexp``) stay for the notebooks that index them."""
         if data is None:
-            data=self.data
-            
-        # fitparams=[y-offset, amp, x-offset, decay rate]
-        # Remove the last point from fit in case weird edge measurements
-        data['fit_amps'], data['fit_err_amps'] = fitter.fitexp(data['xpts'][:-1], data['amps'][:-1], fitparams=None)
-        data['fit_avgi'], data['fit_err_avgi'] = fitter.fitexp(data['xpts'][:-1], data['avgi'][:-1], fitparams=None)
-        data['fit_avgq'], data['fit_err_avgq'] = fitter.fitexp(data['xpts'][:-1], data['avgq'][:-1], fitparams=None)
+            data = self.data
+        if not fit:
+            self.trust_result = None
+            return data
+        self.trust_result = assess_t1(data['xpts'], data['avgi'], drop_last=True)
+        data.update(result_scalars(self.trust_result, 't1_'))
+        for ch in ('amps', 'avgi', 'avgq'):
+            if ch not in data:
+                continue
+            r = self.trust_result if ch == 'avgi' else fit_t1(data['xpts'], data[ch], drop_last=True)
+            data[f'fit_{ch}'] = np.array([r['offset'], r['amp'], 0.0, r['T1']])
+            data[f'fit_err_{ch}'] = np.diag([r['offset_err'] ** 2, r['amp_err'] ** 2, 0.0, r['T1_err'] ** 2])
         return data
 
     def display(self, data=None, fit=True, **kwargs):
+        """I and Q with the T1 fits."""
         if data is None:
-            data=self.data 
-        
-        # plt.figure(figsize=(12, 8))
-        # plt.subplot(111,title="$T_1$", xlabel="Wait Time [us]", ylabel="Amplitude [ADC level]")
-        # plt.plot(data["xpts"][:-1], data["amps"][:-1],'o-')
-        # if fit:
-        #     p = data['fit_amps']
-        #     pCov = data['fit_err_amps']
-        #     captionStr = f'$T_1$ fit [us]: {p[3]:.3} $\pm$ {np.sqrt(pCov[3][3]):.3}'
-        #     plt.plot(data["xpts"][:-1], fitter.expfunc(data["xpts"][:-1], *data["fit_amps"]), label=captionStr)
-        #     plt.legend()
-        #     print(f'Fit T1 amps [us]: {data["fit_amps"][3]}')
-
-        plt.figure(figsize=(10,10))
-        plt.subplot(211, title="$T_1$", ylabel="I [ADC units]")
-        plt.plot(data["xpts"][:-1], data["avgi"][:-1],'o-')
-        if fit:
-            p = data['fit_avgi']
-            pCov = data['fit_err_avgi']
-            captionStr = rf'$T_1$ fit [us]: {p[3]:.3} $\pm$ {np.sqrt(pCov[3][3]):.3}'
-            plt.plot(data["xpts"][:-1], fitter.expfunc(data["xpts"][:-1], *data["fit_avgi"]), label=captionStr)
-            plt.legend()
-            print(f'Fit T1 avgi [us]: {data["fit_avgi"][3]}')
-        plt.subplot(212, xlabel="Wait Time [us]", ylabel="Q [ADC units]")
-        plt.plot(data["xpts"][:-1], data["avgq"][:-1],'o-')
-        if fit:
-            p = data['fit_avgq']
-            pCov = data['fit_err_avgq']
-            captionStr = rf'$T_1$ fit [us]: {p[3]:.3} $\pm$ {np.sqrt(pCov[3][3]):.3}'
-            plt.plot(data["xpts"][:-1], fitter.expfunc(data["xpts"][:-1], *data["fit_avgq"]), label=captionStr)
-            plt.legend()
-            print(f'Fit T1 avgq [us]: {data["fit_avgq"][3]}')
-
+            data = self.data
+        r = getattr(self, 'trust_result', None)
+        if fit and r is None:
+            self.analyze(data)
+            r = self.trust_result
+        fig, axs = plt.subplots(2, 1, figsize=(10, 10), sharex=True)
+        rq = fit_t1(data['xpts'], data['avgq'], drop_last=True) if fit else {}
+        for ax, ch, res, lab in ((axs[0], 'avgi', r if fit else {}, 'I [ADC units]'),
+                                 (axs[1], 'avgq', rq, 'Q [ADC units]')):
+            show_fit(data['xpts'], data[ch], res or {}, value='T1' if res else None, ax=ax, ylabel=lab,
+                     title='$T_1$' if ch == 'avgi' else '')
+        axs[1].set_xlabel('Wait Time [us]')
+        fig.tight_layout()
         plt.show()
+        return fig
 
     def save_data(self, data=None):
         print(f'Saving {self.fname}')

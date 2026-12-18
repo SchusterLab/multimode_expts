@@ -40,14 +40,21 @@ swap keeps the pi length fixed and calibrates gain and frequency.
 """
 import numpy as np
 
+from experiments.autocal import _checks as chk
+from experiments.autocal._core import Change, Outcome, Phase, Step, default_pre
+from experiments.autocal._util import (
+    ds_item,
+    ea_rows_panel,
+    plot_fit,
+    plot_image,
+    prep_photon,
+    pulses,
+)
 from fitting.chevron import STORAGE_FIT, fit_chevron
 from fitting.rabi import fit_length_rabi
 from fitting.spectroscopy import fit_lorentzian
 from fitting.storage import fit_swap_ea, mirror_center, sharp_peak
 from theory.storage_seeds import swap_seed_from_spec
-from experiments.autocal import _checks as chk
-from experiments.autocal._core import Change, Outcome, Phase, Step, default_pre
-from experiments.autocal._util import ds_item, ea_rows_panel, plot_fit, plot_image, prep_photon, pulses
 
 AVOID_YOKO = False
 MAN = 1
