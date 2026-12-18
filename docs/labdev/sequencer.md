@@ -49,7 +49,9 @@ Rules the compiler holds in one place:
 | `active_reset` (composite on `branch`) | `MMProgramV2.active_reset` (qubit part) | - |
 | `error_amplification` (pi, hpi; gain or frequency) | `error_amplification.py` | `error_amplification.ea_product` + `fit_error_amplification` |
 
-The 1D estimators get the trace projected on its principal axis in the IQ plane, so a fit does not depend on the readout phase (the ef T1 moves along Q).
+The 1D estimators get the trace projected on its principal axis in the IQ plane (`mmlab.qubit.signal(data, read)`), so a fit does not depend on the readout phase (the ef T1 moves along Q).
+
+Each experiment except resonator spectroscopy takes `relax=` (us, the wait after the readout). The default is `q:readout.relax_delay`. Example: autocal ran ge spectroscopy and the fine Ramsey at 250 us and ef spectroscopy at 500 us, while the native branch has 2500 us. The scan's `meta["relax"]` records the wait that was used. Resonator spectroscopy keeps its own `relax=50.0`.
 
 ## Ports: deleted or kept
 
