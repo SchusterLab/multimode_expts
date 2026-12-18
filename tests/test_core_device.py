@@ -309,13 +309,14 @@ def test_displacement_takes_alpha(mdev):
     d = mdev.M1.displace(0.5, phase=90)
     assert (d.line, d.freq, d.gain, d.envelope, d.length, d.phase) == \
         ("manipulate_in", 4981.6, 0.5 / 40.0, Envelope("gauss", 0.05), pytest.approx(0.2), 90)
-    assert d.reads == ("M1:freq", "M1:gain_to_alpha", "M1:displace_sigma")
+    assert d.reads == ("M1:freq", "M1:displace_sigma", "M1:gain_to_alpha")
     s = mdev.M1.displace(Sweep(0.0, 2.0, 21, "alpha")).gain
     assert s == Sweep(0.0, 2.0 / 40.0, 21, "alpha")
     assert mdev.M1.displace(-1.0).gain == -1.0 / 40.0
     with pytest.raises(ValueError, match="full scale"):
         mdev.M1.displace(41.0)
     assert mdev.M1.displace(1.0, gain=0.3, sigma=0.1).gain == 0.3
+    assert mdev.M1.displace(1.0, sigma=0.1).gain == pytest.approx(1.0 / 40.0 * 0.05 / 0.1)   # the same area
     assert "M1:gain_to_alpha" not in mdev.M1.displace(1.0, gain=0.3).reads
 
 

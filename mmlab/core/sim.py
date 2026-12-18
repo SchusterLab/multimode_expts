@@ -41,7 +41,8 @@ Pure: numpy and scipy.linalg.expm only.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import erf, sqrt
+from functools import lru_cache
+from math import comb, erf, sqrt
 
 import numpy as np
 
@@ -280,6 +281,25 @@ class CavityModel(Model):
         return {"q": q, "M1": m}
 
 
+@lru_cache(maxsize=4096)
+def _loss_kraus(M: int, g: float) -> tuple:
+    """Kraus operators of photon loss with probability g per photon: E_k |n> = sqrt(C(n, k) g^k (1-g)^(n-k)) |n-k>."""
+    out = []
+    for k in range(M):
+        e = np.zeros((M, M))
+        for x in range(k, M):
+            e[x - k, x] = np.sqrt(comb(x, k) * g ** k * (1 - g) ** (x - k))
+        if np.any(e):
+            out.append(e)
+    return tuple(out)
+
+
+@lru_cache(maxsize=4096)
+def _loss_super(M: int, g: float) -> np.ndarray:
+    """The photon-loss channel on one (n, n') block as a matrix on its flattened entries: sum_k E_k (x) E_k."""
+    return sum(np.kron(e, e) for e in _loss_kraus(M, g))
+
+
 def _expm(h: np.ndarray, t: float) -> np.ndarray:
     """exp(-i 2 pi h t) for a Hermitian h (MHz) and t (us)."""
     w, v = np.linalg.eigh(h)
@@ -341,18 +361,10 @@ class CavityShots:
             r[:, i, :, j, :] *= d
             r[:, j, :, i, :] *= d
         # photon loss
-        if m.T1_m and np.isfinite(m.T1_m):
-            g = 1 - np.exp(-t / m.T1_m)
-            new = np.zeros_like(r)
-            n = np.arange(M)
-            from math import comb
-            for k in range(M):
-                c = np.array([np.sqrt(comb(int(x), k) * g ** k * (1 - g) ** (x - k)) if x >= k else 0.0 for x in n])
-                e = np.zeros((M, M))
-                for x in range(k, M):
-                    e[x - k, x] = c[x]
-                new += np.einsum("ab,sqbpc,dc->sqapd", e, r, e)
-            r = new
+        if m.T1_m and np.isfinite(m.T1_m) and t / m.T1_m > 1e-9:
+            sup = _loss_super(M, round(float(1 - np.exp(-t / m.T1_m)), 15))
+            x = r.transpose(0, 1, 3, 2, 4).reshape(-1, M * M) @ sup.T        # (S, q, p, n, n') blocks
+            r = x.reshape(S, LEVELS, LEVELS, M, M).transpose(0, 1, 3, 2, 4)
         self.rho = r.reshape(S, LEVELS * M, LEVELS * M)
 
     def pulse(self, p, index, axes, idx=None):

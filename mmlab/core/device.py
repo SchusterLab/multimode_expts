@@ -388,25 +388,28 @@ class Mode:
     def displace(self, alpha: Value, phase: Value = 0.0, **over) -> Pulse:
         """A displacement of the mode by |alpha| (a Sweep of alpha gives a gain sweep) at `phase` (deg): a Gaussian of
         displace_sigma, 4 sigma long, at the mode frequency, gain = alpha / gain_to_alpha (refused above full scale).
-        Overrides: freq, gain (then alpha is not used), length, sigma, name."""
+        Overrides: freq, gain (then alpha is not used), length, sigma (the gain then follows the area: x
+        displace_sigma / sigma), name."""
         bad = set(over) - {"freq", "gain", "length", "sigma", "name"}
         if bad:
             raise TypeError(f"{self.target}.displace(): unknown override(s) {sorted(bad)}")
         r = _Reader(self.target, self.values)
         freq = over["freq"] if "freq" in over else r.get("freq")
+        sigma = over["sigma"] if "sigma" in over else r.get("displace_sigma")
         if "gain" in over:
             gain = over["gain"]
         else:
             g2a = r.get("gain_to_alpha")
             if not g2a:
                 raise NotCalibrated(f"{self.target}:gain_to_alpha is 0")
+            if "sigma" in over:            # alpha ~ gain x area, and a 4-sigma Gaussian's area ~ sigma
+                g2a = g2a * float(sigma) / r.get("displace_sigma")
             gain = (Sweep(alpha.start / g2a, alpha.stop / g2a, alpha.n, alpha.name) if isinstance(alpha, Sweep)
                     else float(alpha) / g2a)
         top = max(abs(gain.start), abs(gain.stop)) if isinstance(gain, Sweep) else abs(gain)
         if top > 1.0:
             raise ValueError(f"{self.target}.displace: gain {top:.4g} is above full scale (alpha {alpha} at "
                              f"gain_to_alpha {r.values.get('gain_to_alpha')})")
-        sigma = over["sigma"] if "sigma" in over else r.get("displace_sigma")
         length = over.get("length", GAUSS_SIGMAS * float(sigma))
         return Pulse(line=MODE_LINE, freq=freq, gain=gain, length=length, envelope=Envelope("gauss", sigma=float(sigma)),
                      phase=phase, name=over.get("name", f"{self.target}.displace"), reads=tuple(dict.fromkeys(r.reads)))
@@ -478,18 +481,21 @@ class Device:
                 ops += [delay(gap), play(m.rung(leg, k).pi()), delay(gap)]
         return Timeline(*ops, name=f"prep_fock_{mode}_{int(n)}")
 
-    def parity(self, mode: str = "M1", second_phase: float = 0.0, fast: bool = False) -> Timeline:
+    def parity(self, mode: str = "M1", second_phase: Value = 0.0, fast: bool = False) -> Timeline:
         """The parity map of the mode onto the qubit: pi/2, wait, pi/2 at `second_phase` (deg). The wait is
         <mode>:revival_time, from the end of the first pi/2 to the start of the second (q:qubit.hpi pulses). fast: the
         M1 ladder g0-e0 pi/2 pulses and revival_time_fast, the second pi/2 advanced by 360 * revival_stark_shift *
         wait. With second_phase 0 an even photon number ends in e; with 180 in g (v1 play_parity_pulse's default)."""
         m = self.mode(mode)
         if fast:
-            hp = m.rung("ge", 0)
-            wait = m.revival_time_fast
-            phase2 = (second_phase + 360.0 * m.revival_stark_shift * wait) % 360
+            hp, wait = m.rung("ge", 0), m.revival_time_fast
+            off = 360.0 * m.revival_stark_shift * wait
         else:
-            hp, wait, phase2 = self.q.ge, m.revival_time, second_phase % 360
+            hp, wait, off = self.q.ge, m.revival_time, 0.0
+        if isinstance(second_phase, Sweep):      # e.g. both parity signs in one program: Sweep(180, 0, 2, "sign")
+            phase2 = Sweep(second_phase.start + off, second_phase.stop + off, second_phase.n, second_phase.name)
+        else:
+            phase2 = (second_phase + off) % 360
         keys = (f"{mode}:revival_time_fast", f"{mode}:revival_stark_shift") if fast else (f"{mode}:revival_time",)
         return Timeline(play(hp.hpi()), delay(wait), play(hp.hpi(phase=phase2)), name=f"parity_{mode}", keys=keys)
 
