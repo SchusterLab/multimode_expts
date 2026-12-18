@@ -16,6 +16,10 @@ cells 6-7):
    with those matrices, against the closed central-boson model (``theory.qsim.agp_ensemble.ensemble_populations``;
    couplings and cycle time of the compiled program, physical Kerr -|K| as ``experiments.floquet_timing``).
 
+The numbers and the rules are ``fitting.walk`` (``fit_readout_confusion`` / ``check_readout_confusion``, ``fit_walk``
+/ ``check_walk``, limits ``CONFUSION_AUTOCAL`` and ``WALK_AUTOCAL``); the adapters are ``_checks.readout_confusion``
+and ``_checks.walk``.
+
 Pass rule, inside the window t <= 1 / (g sqrt(N_stor)) (about the first two M1 revivals; later the model without
 loss, dephasing and disorder no longer applies):
 - the photons leave M1: min <n_M1> < (n + min model) / 2, i.e. at least half of the model's first dip (12-11: with
@@ -32,10 +36,12 @@ sequential readout (12-01: about +0.5 photon at t = 0 on every storage); they ar
 """
 import numpy as np
 
+from experiments.autocal import _checks as chk
 from experiments.autocal._core import Outcome, Phase, Step
 from experiments.autocal._floquet import SYNC_CYCLES, floquet_settings
 from experiments.floquet_timing import station_floquet_hardware
 from experiments.qsim.notebook_helpers.defaults import ACTIVE_RESET_DEFAULTS
+from fitting.walk import CONFUSION_AUTOCAL, fit_readout_confusion, fit_walk, window_us
 from theory.qsim.agp_ensemble import ensemble_populations
 
 CAL_EXPT = 'qsim.multiparity_confusion_matrix_sequential.MultiParityConfusionMatrixSequentialExperiment'
@@ -47,42 +53,12 @@ WALK = dict(expts=1, reps=1000, rounds=1, qubits=[0], f0g1_cavity=1, normalize=F
             ro_stor=0, readout='multiparity', parity_fast=False, cond_sec_phase=-90, phase_second_pulse=180,
             update_phases=True, prepulse=False, swept_params=['floquet_cycle'], prep_herald='none',
             multiparity_confusion_matrix=None, avoid_yoko=False)
-LIMITS = dict(min_diag=0.5, max_cond=5.0, m1_rms=0.15, spread=0.10)
-
-
-def window_us(couplings_MHz, n_stor):
-    """1 / (g sqrt(N_stor)): the star's bright-mode frequency is g sqrt(N_stor); about two M1 revivals."""
-    return 1.0 / (float(np.mean(couplings_MHz)) * np.sqrt(n_stor))
 
 
 def walk_cycles(station, stors, sync_cycles):
     hw = station_floquet_hardware(station, list(stors), int(sync_cycles))
     n = int(np.ceil(2 * window_us(hw.couplings_MHz, len(stors)) / hw.floquet_cycle_us))
     return list(range(0, n + 1))
-
-
-def walk_metrics(time_us, n_mean, model, n, couplings_MHz):
-    """-> dict of the pass-rule numbers. n_mean, model: (time, modes) with M1 first, then the storages."""
-    t = np.asarray(time_us, float); m = np.asarray(n_mean, float); p = np.asarray(model, float)
-    w = t <= window_us(couplings_MHz, m.shape[1] - 1)
-    return dict(window_us=window_us(couplings_MHz, m.shape[1] - 1), window_points=int(w.sum()),
-                m1_min=float(np.min(m[w, 0])), model_m1_min=float(np.min(p[w, 0])),
-                m1_rms=float(np.sqrt(np.mean((m[w, 0] - p[w, 0]) ** 2)) / n),
-                spread=float(np.sqrt(np.mean(np.var(m[w, 1:], axis=1)))),
-                stor_mean_rms=float(np.sqrt(np.mean((m[w, 1:].mean(1) - p[w, 1:].mean(1)) ** 2)) / n),
-                total_mean=float(np.mean(m[w].sum(1))))
-
-
-def walk_verdict(metrics, n, limits=LIMITS):
-    """(ok, reason or None) of the pass rule."""
-    limit = (n + metrics['model_m1_min']) / 2
-    if metrics['m1_min'] >= limit:
-        return False, f"the photons do not leave M1 (min <n_M1> {metrics['m1_min']:.2f} >= {limit:.2f})"
-    if metrics['m1_rms'] > limits['m1_rms']:
-        return False, f"M1 does not follow the model (rms/n {metrics['m1_rms']:.3f} > {limits['m1_rms']})"
-    if metrics['spread'] > limits['spread']:
-        return False, f"the storages do not move together (spread {metrics['spread']:.3f} > {limits['spread']})"
-    return True, None
 
 
 def _cal_eval(ctx, modes):
@@ -93,17 +69,10 @@ def _cal_eval(ctx, modes):
         mats = np.asarray(d['multiparity_confusion_matrices'], float)       # (prepared, measured, step)
         if mats.shape != (4, 4, len(modes)) or not np.all(np.isfinite(mats)):
             return Outcome(ok=False, info=dict(reason=f'no calibration matrices (shape {mats.shape})'))
-        diag = [float(np.min(np.diag(mats[:, :, s]))) for s in range(len(modes))]
-        cond = [float(np.linalg.cond(mats[:, :, s])) for s in range(len(modes))]
-        info = dict(ro_stors=list(modes), min_diagonal=diag, condition=cond,
-                    diagonals=[np.diag(mats[:, :, s]).round(3).tolist() for s in range(len(modes))])
-        ok = min(diag) >= LIMITS['min_diag'] and max(cond) < LIMITS['max_cond']
+        ok, info = chk.readout_confusion(fit_readout_confusion(mats), ro_stors=modes)
         if ok:
             ctx['calibration'] = dict(matrices=mats.tolist(), ro_stors=list(modes),
                                       fname=str(getattr(expt, 'fname', '') or ''))
-        else:
-            info['reason'] = (f"readout step {int(np.argmin(diag))} diagonal {min(diag):.2f} < {LIMITS['min_diag']}"
-                              if min(diag) < LIMITS['min_diag'] else f'condition number {max(cond):.1f} >= {LIMITS["max_cond"]}')
         return Outcome(ok=ok, info=info, plot=_matrix_plot(mats, modes))
     return _eval
 
@@ -113,7 +82,7 @@ def _matrix_plot(mats, modes):
         diag = np.array([np.diag(mats[:, :, s]) for s in range(len(modes))])       # (step, number)
         for k in range(4):
             ax.plot(range(len(modes)), diag[:, k], 'o-', label=f'P({k}|{k})')
-        ax.axhline(LIMITS['min_diag'], color='k', ls=':', lw=1)
+        ax.axhline(CONFUSION_AUTOCAL['min_diag'], color='k', ls=':', lw=1)
         ax.set_xticks(range(len(modes)), ['M1' if m == 0 else f'S{m}' for m in modes])
         ax.set_xlabel('readout step'); ax.set_ylabel('diagonal of C'); ax.set_ylim(0, 1.05); ax.legend(fontsize=8)
     return _plot
@@ -145,13 +114,10 @@ def _walk_eval(stors, n, sync_cycles):
         meas = np.asarray(d['n_mean_corrected'], float)
         model = ensemble_populations(n, [[0.0] * len(stors)], g, float(hw.physical_kerr_MHz), list(stors),
                                      [[n] + [0] * len(stors)], modes, t)[0]
-        met = walk_metrics(t, meas, model, n, g)
-        ok, reason = walk_verdict(met, n)
-        info = dict(met, n=n, stors=list(stors), coupling_kHz=float(1e3 * np.mean(g)), cycle_us=cycle_us,
-                    kerr_MHz=float(hw.physical_kerr_MHz), limits=dict(LIMITS))
-        if reason:
-            info['reason'] = reason
-        return Outcome(ok=ok, info=info, plot=_walk_plot(t, meas, model, modes, met['window_us']))
+        ok, info = chk.walk(fit_walk(t, meas, model, n, g))
+        info.update(n=n, stors=list(stors), coupling_kHz=float(1e3 * np.mean(g)), cycle_us=cycle_us,
+                    kerr_MHz=float(hw.physical_kerr_MHz))
+        return Outcome(ok=ok, info=info, plot=_walk_plot(t, meas, model, modes, info['window_us']))
     return _eval
 
 

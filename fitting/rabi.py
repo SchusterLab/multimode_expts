@@ -24,6 +24,9 @@ swap depth 2|amp| / |Ie - Ig|.
   checked pi/2 / pi in (0.3, 0.7) instead, ``hpi_ratio``; that accepts a start mid-swing, phase 0 gives 0.67, and
   rejects only phases from -39 to 0 degrees; the bf5 runs of 12-11 start 2 to 5 degrees from the minimum);
   pi < ``max_pi`` (amplitude Rabi: 32000, the DAC range);
+  with ``start_high`` the curve starts above its mean (the first three points; ``start_high`` in the length Rabi
+  result): a storage swap from M1 starts with the photon in M1, which the post pulses map to the bright level (12-13,
+  0.40 mA M1-S6 cc75h: a fast, undersampled oscillation that started low was fitted at pi 0.123 us and written);
   depth >= ``min_depth`` (0.6) when the fit has a depth. A full swap moves the qubit between g and e, so its depth
   is the readout contrast, about 0.7 to 1.0 of the g-e span; a detuned swap gives a clean oscillation of only part
   of that depth. On the bf5 runs of 12-11 to 12-13: the ladder swaps (f0-g1, f1-g2, f2-g3) and the storage swaps
@@ -31,7 +34,8 @@ swap depth 2|amp| / |Ie - Ig|.
   0.48 and 0.45, and an earlier M1-S1 swap (cbj9d) 0.35. 0.6 sits in that gap. Without levels (a run with no
   readout calibration) this test is skipped.
 ``AMPLITUDE_TRUST`` / ``LENGTH_TRUST`` are the limits of the Experiments' trust rules, ``AUTOCAL`` the limits of
-autocal's Rabi steps. ``assess_amplitude_rabi`` / ``assess_length_rabi`` = fit + check with the trust limits.
+autocal's Rabi steps, ``SWAP_AUTOCAL`` the limits of autocal's storage swap length Rabi (autocal's ``swap_rabi``:
+the pi length inside the scan, snr >= 4, the curve starts high, >= 6 points per period). ``assess_amplitude_rabi`` / ``assess_length_rabi`` = fit + check with the trust limits.
 
 Never raises (ok False and a reason instead); no labdev import.
 """
@@ -47,6 +51,7 @@ from fitting.quality import inside
 AMPLITUDE_TRUST = dict(min_snr=4.0, margin=0.03, max_start_dev_deg=30.0, max_pi=32000.0)
 LENGTH_TRUST = dict(min_snr=4.0, margin=0.03, max_start_dev_deg=30.0, min_pts_per_period=6.0, min_depth=0.6)
 AUTOCAL = dict(min_snr=4.0, margin=0.03, max_start_dev_deg=None, hpi_ratio=(0.3, 0.7), max_pi=32000.0)
+SWAP_AUTOCAL = dict(min_snr=4.0, margin=0.03, max_start_dev_deg=None, start_high=True, min_pts_per_period=6.0)
 
 
 class _Oscillation(Estimate, total=False):
@@ -80,6 +85,7 @@ class LengthRabiFit(_Oscillation, total=False):
     hpi_length: float
     hpi_length_err: float
     depth: float
+    start_high: bool
 
 
 def pi_hpi_from_phase(freq, phase_deg):
@@ -144,11 +150,12 @@ def fit_length_rabi(t, y, *, start: dict | None = None, drop_last=True, levels=N
     out = _rabi(LengthRabiFit, rule, "pi_length", x, yy, start, drop_last)
     span = abs(float(levels[1]) - float(levels[0])) if levels is not None else np.nan
     out["depth"] = 2.0 * abs(out["amp"]) / span if span > 0 else np.nan
+    out["start_high"] = bool(np.mean(yy[:3]) > np.mean(yy))
     return out
 
 
 def check_rabi(fit: dict, *, min_snr=4.0, margin=0.03, max_start_dev_deg=30.0, hpi_ratio=None, max_pi=None,
-               min_pts_per_period=None, min_depth=None) -> str:
+               min_pts_per_period=None, min_depth=None, start_high=None) -> str:
     """The check of a Rabi fit (module doc): '' or the reason of the first failed test. A None limit is not
     tested."""
     gain = "pi_gain" in fit
@@ -161,6 +168,8 @@ def check_rabi(fit: dict, *, min_snr=4.0, margin=0.03, max_start_dev_deg=30.0, h
     return checks([
         (inside(pi, lo, hi, margin), f"{where} (margin {margin:.0%})", Q.EDGE),
         (s >= min_snr, f"low signal-to-noise: {s:.1f} < {min_snr}", Q.NOISE),
+        (not start_high or fit.get("start_high", True),
+         "curve does not start at the photon-in-M1 level (not a swap from M1)", Q.SHAPE),
         (min_pts_per_period is None or ppp >= min_pts_per_period,
          f"oscillation too fast for the scan step: {ppp:.1f} points per period < {min_pts_per_period}", Q.UNRESOLVED),
         (max_start_dev_deg is None or start_dev <= max_start_dev_deg,

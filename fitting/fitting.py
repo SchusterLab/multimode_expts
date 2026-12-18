@@ -160,7 +160,7 @@ def fitdecaysin(xdata, ydata, fitparams=None, use_x0=True):
     (0, 90, 180, 270 offsets) if the primary fit fails or gives poor results.
     If use_x0 model fails entirely, falls back to the simpler 5-param model.
     """
-    from fitting.fit_utils import guess_decaysin_params
+    from fitting.oscillation import guess_decaysin_params
 
     xdata = np.asarray(xdata, dtype=float)
     ydata = np.asarray(ydata, dtype=float)
@@ -174,8 +174,8 @@ def fitdecaysin(xdata, ydata, fitparams=None, use_x0=True):
     # --- Auto-guess any None params using improved estimator ---
     has_nones = any(p is None for p in fitparams)
     if has_nones:
-        amp_g, freq_g, phase_g, decay_g, offset_g = guess_decaysin_params(
-            xdata, ydata)
+        g = guess_decaysin_params(xdata, ydata)
+        amp_g, freq_g, phase_g, decay_g, offset_g = (g[k] for k in ("amp", "freq", "phase_deg", "decay", "offset"))
         if fitparams[0] is None: fitparams[0] = amp_g
         if fitparams[1] is None: fitparams[1] = freq_g
         if fitparams[2] is None: fitparams[2] = phase_g
@@ -283,7 +283,7 @@ def fitgaussdecaysin(xdata, ydata, fitparams=None, use_x0=True):
     order is identical (yscale, freq, phase_deg, decay, y0, x0) so it is
     drop-in compatible with the exp-envelope fit for downstream code.
     """
-    from fitting.fit_utils import guess_decaysin_params
+    from fitting.oscillation import guess_decaysin_params
 
     xdata = np.asarray(xdata, dtype=float)
     ydata = np.asarray(ydata, dtype=float)
@@ -296,8 +296,8 @@ def fitgaussdecaysin(xdata, ydata, fitparams=None, use_x0=True):
 
     has_nones = any(p is None for p in fitparams)
     if has_nones:
-        amp_g, freq_g, phase_g, decay_g, offset_g = guess_decaysin_params(
-            xdata, ydata)
+        g = guess_decaysin_params(xdata, ydata)
+        amp_g, freq_g, phase_g, decay_g, offset_g = (g[k] for k in ("amp", "freq", "phase_deg", "decay", "offset"))
         if fitparams[0] is None: fitparams[0] = amp_g
         if fitparams[1] is None: fitparams[1] = freq_g
         if fitparams[2] is None: fitparams[2] = phase_g

@@ -672,10 +672,12 @@ print('jobs:', multiphoton_swap_chevron_runner.last_job_ids)
 
 # %% tags=["hardware-skip"]
 multiphoton_swap_chevron.analyze(station=station)
-multiphoton_swap_chevron_analysis = multiphoton_swap_chevron.chevron_analysis
-multiphoton_swap_chevron_analysis.display_results(title=multiphoton_swap_chevron.fname)
-chevron_frequency_candidate_MHz = float(multiphoton_swap_chevron_analysis.results['best_frequency_contrast'])
-chevron_pi_candidate_us = abs(np.pi / multiphoton_swap_chevron_analysis.results['best_fit_params_period']['omega'])
+# the named chevron fit (fitting.chevron.fit_chevron): f0 and pi of the generalised Rabi fit of the row rates
+multiphoton_swap_chevron_fit = multiphoton_swap_chevron.chevron
+multiphoton_swap_chevron.display(title_str=multiphoton_swap_chevron.fname)
+print('chevron fit:', 'ok' if multiphoton_swap_chevron_fit['ok'] else multiphoton_swap_chevron_fit['reason'])
+chevron_frequency_candidate_MHz = float(multiphoton_swap_chevron_fit['f0'])
+chevron_pi_candidate_us = float(multiphoton_swap_chevron_fit['pi_length'])
 print('Chevron candidate:', chevron_frequency_candidate_MHz, 'MHz,', chevron_pi_candidate_us, 'us')
 print('Inspect the plot before running the accept cell.')
 

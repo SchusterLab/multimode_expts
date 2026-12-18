@@ -7,7 +7,7 @@ import lmfit
 import numpy as np
 from matplotlib import pyplot as plt
 
-from fitting.fit_utils import guess_freq
+from fitting.oscillation import guess_freq
 from slab import AttrDict
 
 

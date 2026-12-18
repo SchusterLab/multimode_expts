@@ -23,8 +23,11 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from fitting.chevron import assess_chevron  # noqa: E402
-from fitting.contract import curve  # noqa: E402
+from fitting.chevron import STORAGE_FIT, TRUST_STORAGE, assess_chevron, check_chevron, fit_chevron  # noqa: E402
+from fitting.contract import curve, judge  # noqa: E402
+from fitting.error_amplification import TRUST as EA_TRUST  # noqa: E402
+from fitting.error_amplification import check_error_amplification, ea_product, fit_error_amplification  # noqa: E402
+from fitting.storage import STARK_TRUST, check_stark_phase  # noqa: E402
 from fitting.decay import assess_t1  # noqa: E402
 from fitting.parity import assess_parity_revival, assess_vacuum_width  # noqa: E402
 from fitting.rabi import assess_amplitude_rabi, assess_length_rabi  # noqa: E402
@@ -56,6 +59,16 @@ def readout_levels(readout):
         return float(np.ravel(readout["Ig"])[0]), float(np.ravel(readout["Ie"])[0])
     except (KeyError, TypeError, IndexError, ValueError):
         return None
+
+
+def ea_final_state(expt):
+    """The readout state of a right pulse (ErrorAmplificationExperiment's expected_final_state, standard pulses)."""
+    kind, transition = (list(expt.get("pulse_type") or ["", ""]) + ["", ""])[:2]
+    if kind == "qubit":
+        return "g"
+    if kind == "multiphoton":
+        return "e" if str(transition)[:1] == "f" else "g"
+    return "e"
 
 
 def estimate(experiment, arrays, expt, levels=None):
@@ -95,6 +108,27 @@ def estimate(experiment, arrays, expt, levels=None):
         return assess_lorentzian(a["xpts"], a["avgi"], drop_ends=False)
     if experiment == "ParityGain":
         return assess_vacuum_width(a["xpts"][:len(a["parity"])], a["parity"], g2a_start=expt.get("gain_to_alpha"))
+    if experiment == "SidebandGeneral":
+        if np.ndim(a["avgi"]) == 2 and "freq_sweep" in a:          # the storage chevron
+            t = a["xpts"][0] if np.ndim(a["xpts"]) > 1 else a["xpts"]
+            r = fit_chevron(a["freq_sweep"], t, a["avgi"], **STORAGE_FIT)
+            return judge(r, check_chevron(r, **TRUST_STORAGE)) if r["ok"] else r
+        return assess_length_rabi(a["xpts"], a["avgi"], levels=levels)
+    if experiment == "FluxSpectroscopyF0g1":
+        return assess_lorentzian(a["xpts"], a["avgi"], drop_ends=False)
+    if experiment == "SidebandT1General":
+        return assess_t1(a["xpts"], a["avgi"], drop_last=True)
+    if experiment == "QsimCavityT2":
+        return assess_ramsey(a["xpts"], a["avgi"], expt["ramsey_freq"])
+    if experiment in ("ErrorAmplification", "SidebandStarkAmplification") and levels is not None:
+        stark = experiment == "SidebandStarkAmplification"
+        x = a["xpts"] if stark else a["x_pts"]
+        state = "g" if stark else (expt.get("state_fin") or ea_final_state(expt))
+        r = fit_error_amplification(x, ea_product(a["avgi"], levels, state), periodic=stark or bool(expt.get("periodic")))
+        if not r["ok"]:
+            return r
+        why = check_stark_phase(r, x, **STARK_TRUST) if stark else check_error_amplification(r, **EA_TRUST)[0]
+        return judge(dict(r), why)
     return None
 
 

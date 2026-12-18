@@ -7,7 +7,7 @@ import fitting.fitting as fitter
 from experiments.dataset import StorageManSwapDataset
 from experiments.qsim.qsim_base import QsimExperiment, QsimProgram
 from experiments.qsim.utils import post_select_raverager_data
-from fitting.fit_utils import guess_freq
+from fitting.oscillation import guess_freq
 
 
 class SidebandAmpRabiProgram(QsimProgram):
