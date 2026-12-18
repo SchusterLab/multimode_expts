@@ -15,9 +15,10 @@ Per mode S<k>, in this order:
                          STORAGE_FIT, AUTOCAL_STORAGE): f0 is the Floquet frequency, the on-resonance rate against the
                          target 1 / (2 pi_frac L_eff) corrects the gain (rate linear in gain), and the frequency moves
                          with the gain by the shift model when a weak line is known. The rows must start at the
-                         photon-in-M1 level and reach the dark level; if not (bf5 0.40 mA ch66y: P(e) 0.6-0.7 off
-                         resonance, never below 0.85 nor dark), the phase stops with READOUT (a preparation or readout
-                         problem: no wider scan helps). Finding 14 and the proposal of docs/log/2026-12-18_storage-fits.md.
+                         photon-in-M1 level, else the phase stops with READOUT (a preparation or readout problem: no
+                         wider scan helps); the resonance row needs a swap contrast >= 0.15, else NOISE (more reps).
+                         The swap need not reach the dark level (bf5 0.40 mA M1-S4 12-18: contrast 0.23-0.25 on a
+                         clean chevron). Finding 14 and the proposal of docs/log/2026-12-18_storage-fits.md.
   M1-S<k>.fl_ea_freq_coarse, fl_ea_gain_coarse, fl_ea_freq_fine, fl_ea_gain_fine
                          error amplification of the pi/N pulse (old floquet.<row>.ea_*: frequency 0.1 / 0.05 MHz in 50
                          points, N = 0..7; gain 25 % / 15 % in 60 points, N = 0..8; 100 reps, relax 200 us, active
@@ -52,7 +53,7 @@ from .qubit import DAC, EF_PI, GE_PI, READOUT, RESET, _curve, _judged, _u
 from .storage import STORS, fit_chevron_node, pe, row, swap_keys
 
 LINE_MAX_GAIN = 1000 * DAC * 1.001       # a weak line up to this gain seeds the Floquet frequency (finding 14)
-LOCATE_LEVELS = dict(min_start=0.6, max_dark=0.35)
+LOCATE_LEVELS = dict(min_start=0.6, min_contrast=0.15)
 M1_PHOTON = _u(GE_PI, EF_PI, pk("f0-g1"))
 DUMP = ["M1-D2:swap.freq", "M1-D2:swap.gain", "M1-D2:swap.pi", "M1-D2:swap.ramp_sigma", ":storage.ramp_sigma",
         "M1:chi_ge", "M1:chi_ef"]
@@ -104,23 +105,26 @@ def floquet_chevron(dev, stor, freq: Sweep, length: Sweep, gain: float | None = 
 
 
 # ---- estimators -----------------------------------------------------------------------------------------------------
-def fit_locate_node(ig: float, ie: float, pi_frac: int, min_start=0.6, max_dark=0.35):
-    """The storage chevron estimator on the drive time pi_frac x plateau, after the level test: the median start
-    level of the rows (shortest plateau) at least `min_start` and the darkest point at most `max_dark` (P(e)),
-    else READOUT."""
+def fit_locate_node(ig: float, ie: float, pi_frac: int, min_start=0.6, min_contrast=0.15):
+    """The storage chevron estimator on the drive time pi_frac x plateau, after the start test: the median start
+    level of the rows (shortest plateau) at least `min_start` (P(e)), else READOUT (the photon is not in M1). A good
+    chevron fit then passes when its resonance row has a contrast of at least `min_contrast` (P(e)), else NOISE
+    (more reps). The Floquet swap need not reach the dark level: bf5 0.40 mA M1-S4 12-18 (crv6g, c5ktr) gave a clean
+    chevron (10 rows, rates 2 % from the generalised Rabi form, f0 878.846(3) MHz, rate 0.190 against the target
+    0.189) with a contrast of only 0.23-0.25 (P(e) 0.8 -> 0.5; the plain swap of the same mode: 0.78), and the old
+    test "darkest P(e) <= 0.35" stopped it as READOUT. The chevron's own checks (rows that oscillate, the rate form,
+    the start level at f0) keep a fit to noise out."""
     inner = fit_chevron_node(ig, ie, t_scale=float(pi_frac))
 
     def fit(d: Data) -> dict:
         r = inner(d)
-        why = ""
         if not r.get("pe_start", np.nan) >= min_start:
-            why = (f"the rows start at P(e) {r.get('pe_start', np.nan):.2f} < {min_start}: the photon is not in M1 "
-                   "before the Floquet pulses (preparation or readout)")
-        elif not r.get("pe_min", np.nan) <= max_dark:
-            why = (f"the rows never reach the dark level (lowest P(e) {r.get('pe_min', np.nan):.2f} > {max_dark}): "
-                   "no swap into the storage seen (preparation, readout, or a gain far off)")
-        if why:
-            r.update(ok=False, reason=why, reason_code=Reason.READOUT.value)
+            r.update(ok=False, reason=(f"the rows start at P(e) {r.get('pe_start', np.nan):.2f} < {min_start}: the "
+                                       "photon is not in M1 before the Floquet pulses (preparation or readout)"),
+                     reason_code=Reason.READOUT.value)
+        elif r.get("ok") and not r.get("contrast_at_f0", np.nan) >= min_contrast:
+            r.update(ok=False, reason=(f"swap contrast at f0 {r.get('contrast_at_f0', np.nan):.2f} < {min_contrast} "
+                                       "(P(e))"), reason_code=Reason.NOISE.value)
         return r
     return fit
 

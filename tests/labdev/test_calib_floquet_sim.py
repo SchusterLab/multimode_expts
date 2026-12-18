@@ -92,15 +92,15 @@ def test_phase_matrix_ends_with_the_model_entries(run):
         assert sa[f"floquet.phase_from.M1-S{b}"] == pytest.approx(true, abs=0.5)
 
 
-def test_locate_stops_with_readout_when_no_photon_reaches_m1():
-    """The f0-g1 pulse is far off (the photon never enters M1): the rows never reach the dark level; the phase stops
-    at the locate node with READOUT (no rule: a person looks), and nothing is written."""
+def test_locate_stops_when_no_photon_reaches_m1():
+    """The f0-g1 pulse is far off (the photon never enters M1): no row oscillates. The phase stops at the locate node
+    (NO_FIT after one more_reps; until 12-18 the dark-level test gave READOUT at once), and nothing is written."""
     v = config()
     v["M1"]["ladder.f0-g1.pi.freq"] += 20.0
     ctx = Ctx(v)
     r = go(ctx, stors=(4,))
     assert not r["ok"] and r["stopped"] == "M1-S4.fl_locate", r.get("error")
     last = next(n for n in r["nodes"] if n["node"] == "M1-S4.fl_locate")["attempts"]
-    assert len(last) == 1 and last[0]["reason"] == "readout"
+    assert len(last) <= 2 and last[-1]["reason"] in ("readout", "no_fit"), [x["reason"] for x in last]
     assert ctx.v["M1-S4"]["floquet.gain"] != v["M1-S4"]["floquet.gain"]          # the seed wrote
     assert not any(k.startswith("floquet.") and t == "M1-S4" for t, k, _ in ctx.params[2:])
