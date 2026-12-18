@@ -2,10 +2,11 @@
 
 The notebooks write every fitted value into the config without a check. These functions decide whether a fit is
 good enough to apply. The fit is a result dict of the fitting contract (``fitting/contract.py``: ``fit_lorentzian``,
-``fit_ramsey``, ``fit_amplitude_rabi``, ``fit_length_rabi``, ``fit_t1``, ``fit_error_amplification``); the test is
-the check function of its theme (``check_line``, ``check_ramsey``, ``check_rabi``, ``check_t1``,
-``check_error_amplification``) with autocal's limits (the ``AUTOCAL`` constants next to them), the same tests the
-trust rules of the Experiments use with their own limits. Each function here returns ``(ok, info)``: ``info`` is a
+``fit_ramsey``, ``fit_amplitude_rabi``, ``fit_length_rabi``, ``fit_t1``, ``fit_error_amplification``, and for M1
+``fit_chevron``, ``fit_n1_map``, ``fit_parity_revival``, ``fit_vacuum_width``); the test is the check function of its
+theme (``check_line``, ``check_ramsey``, ``check_rabi``, ``check_t1``, ``check_error_amplification``,
+``check_chevron``, ``check_n1_map``, ``check_vacuum_width``) with autocal's limits (the ``AUTOCAL`` constants next to
+them), the same tests the trust rules of the Experiments use with their own limits. Each function here returns ``(ok, info)``: ``info`` is a
 plain dict (JSON-safe) with the numbers the decision used (the keys autocal's run records always had), so the run
 record shows why a step passed or failed. A fit that failed gives ok False with the fit's reason.
 
@@ -15,12 +16,16 @@ must be one the scan can resolve. The limits pass the clean scans of the noteboo
 """
 import numpy as np
 
+from fitting import chevron as _chev
 from fitting import decay as _decay
 from fitting import error_amplification as _ea
+from fitting import parity as _parity
 from fitting import rabi as _rabi
 from fitting import ramsey as _ramsey
 from fitting import spectroscopy as _spec
-from fitting.error_amplification import ea_baseline  # noqa: F401 - part of this module's API
+from fitting.error_amplification import (
+    ea_baseline,  # noqa: F401 - part of this module's API
+)
 
 NAN = float('nan')
 
@@ -103,6 +108,41 @@ def gaussian(fit, **limits):
     if reason:
         info['edge_only'] = edge_only
     return verdict(fit, info, reason)
+
+
+def chevron(fit, **limits):
+    """Sideband chevron (``fit_chevron``): ``chevron.AUTOCAL_LADDER`` limits (at least 3 rows oscillate, f0 inside
+    with half a step free, the rates follow the generalised Rabi form), overridden by ``limits``."""
+    info = dict(f0=fit.get('f0', NAN), f0_err=fit.get('f0_err', NAN), rabi=fit.get('rabi', NAN),
+                pi=fit.get('pi_length', NAN), rows_fitted=fit.get('rows_fitted', 0), rows_used=fit.get('rows_used', 0),
+                rate_rms_rel=fit.get('rate_rms_rel', NAN), best_contrast=fit.get('best_contrast_freq', NAN),
+                lo=fit.get('lo', NAN), hi=fit.get('hi', NAN))
+    lim = {**_chev.AUTOCAL_LADDER, **limits}
+    return verdict(fit, info, _chev.check_chevron(fit, **lim) if fit.get('ok') else '')
+
+
+def n1_map(fit, old, max_jump=0.3, **limits):
+    """N = 1 map of a sideband (``fit_n1_map``): ``error_amplification.N1_AUTOCAL`` limits (at least 3 rows with a
+    peak, spread < 50 kHz), then the optimum within max_jump (MHz) of the old (error-amplification) value."""
+    c = fit.get('center', NAN)
+    cs = fit.get('_centres')
+    info = dict(centres=[float(v) for v in np.asarray(cs if cs is not None else [], float) if np.isfinite(v)],
+                median=c, spread=fit.get('spread', NAN), old=float(old), change=c - float(old))
+    reason = _ea.check_n1_map(fit, **{**_ea.N1_AUTOCAL, **limits}) if fit.get('ok') else ''
+    if fit.get('ok') and not reason and not abs(c - float(old)) < max_jump:
+        reason = f'N = 1 optimum {1e3 * (c - float(old)):+.0f} kHz from the error amplification'
+    return verdict(fit, info, reason)
+
+
+def vacuum_width(fit, **limits):
+    """Vacuum parity width (``fit_vacuum_width``): ``parity.VACUUM_AUTOCAL`` limits (gain_to_alpha error < 1.5 %,
+    contrast in (0.85, 1.05), |offset of the free fit| < 0.05)."""
+    g = fit.get('gain_to_alpha', NAN)
+    info = dict(gain_to_alpha=g, rel_err=fit.get('gain_to_alpha_err', NAN) / g if g else NAN,
+                alpha_scale=fit.get('contrast', NAN), rms=fit.get('rms', NAN),
+                offset_free_fit=fit.get('offset_free', NAN), g2a_offset_free=fit.get('gain_to_alpha_offset_free', NAN))
+    return verdict(fit, info, _parity.check_vacuum_width(fit, **{**_parity.VACUUM_AUTOCAL, **limits})
+                   if fit.get('ok') else '')
 
 
 def jump(new, old, max_abs=None, max_rel=None):

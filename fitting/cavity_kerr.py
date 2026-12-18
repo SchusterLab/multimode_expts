@@ -36,8 +36,11 @@ and the bound excludes the mirror solution D' = 2 rf - D. A trace with the drive
 Do not fit the rigid form exp(-b (1 + cos(2 pi f t + phi))) per trace and take the slope of f against |alpha|^2:
 the n = 0 <-> 1 beat has no Kerr shift, and that slope is about half of K (``tests/test_cavity_kerr.py``).
 
-Result: ``fit_kerr_ramsey`` returns a flat dict and never raises. Errors are 1 sigma, from the covariance times the
-reduced chi^2 (so they come from the scatter of the residuals; the per-trace noise estimate only weights the traces).
+Result: ``fit_kerr_ramsey`` returns a flat dict on the fitting contract (``fitting/contract.py``: ok, reason, rule,
+named values with ``_err``, snr, chi2_red, n_points; keys ``KerrFit``) and never raises. Errors are 1 sigma, from the
+covariance times the reduced chi^2 (so they come from the scatter of the residuals; the per-trace noise estimate only
+weights the traces). ``check_kerr_ramsey`` judges the fit (chi2, snr, bounds, a rival minimum, K resolved) with the
+limits ``TRUST``; ``assess_kerr_ramsey`` = fit + check, the call of the Experiments.
 
 Helpers for the Experiment classes: ``gain_sweep_traces`` (rows of a gain sweep -> traces), ``result_scalars`` (the
 h5-safe numbers of a result, for the data dict), ``summary_text`` and ``plot_kerr_ramsey`` (matplotlib only).
@@ -48,10 +51,56 @@ from collections import Counter
 
 import numpy as np
 
+from fitting import quality as Q
+from fitting.contract import Estimate, checks, judge
 from theory.cavity_kerr import kerr_ramsey_p0, kerr_ramsey_p0_dephased
 
 _NAN = float("nan")
 STATES = ("g", "e")
+RULE = "Kerr Ramsey"
+# the check of the global fit (the trust rule of the Kerr gain sweeps): see check_kerr_ramsey
+TRUST = dict(min_snr=3.0, max_chi2_red=5.0, max_kerr_phase_err_rad=1.0, max_delta_chi2=9.0)
+
+
+class KerrFit(Estimate, total=False):
+    kerr_khz: float
+    kerr_khz_err: float
+    alpha_scale: float
+    alpha_scale_err: float
+    detuning_khz: float
+    detuning_khz_err: float
+    tau_us: float
+    tau_us_err: float
+    decay_rate_per_us: float
+    decay_rate_per_us_err: float
+    phi0_rad: float
+    phi0_rad_err: float
+    f_mode_mhz: float
+    drive_ref_mhz: float
+    corr_kerr_scale: float
+    kerr_phase_err_rad: float
+    kerr_e_khz: float
+    kerr_e_khz_err: float
+    detuning_e_khz: float
+    detuning_e_khz_err: float
+    tau_e_us: float
+    tau_e_us_err: float
+    phi0_e_rad: float
+    phi0_e_rad_err: float
+    chi_khz: float
+    chi_khz_err: float
+    chi_prime_khz: float
+    chi_prime_khz_err: float
+    kerr_e_phase_err_rad: float
+    rival_kerr_khz: float
+    rival_kerr_e_khz: float
+    rival_delta_chi2: float
+    kerr_at_bound: bool
+    alpha_scale_at_bound: bool
+    kerr_e_at_bound: bool
+    detuning_e_at_bound: bool
+    n_traces: int
+    n_traces_e: int
 _KEYS = ("kerr_khz", "kerr_khz_err", "alpha_scale", "alpha_scale_err", "detuning_khz", "detuning_khz_err",
          "tau_us", "tau_us_err", "decay_rate_per_us", "decay_rate_per_us_err", "phi0_rad", "phi0_rad_err",
          "f_mode_mhz", "drive_ref_mhz", "chi2_red", "snr", "corr_kerr_scale", "kerr_phase_err_rad",
@@ -69,7 +118,10 @@ def ramsey_trace_model(t, alpha2, detuning, kerr, phi0, decay_rate):
 
 
 def _fail(reason, n_traces=0, **extra):
-    out = dict(ok=False, reason=reason, n_traces=int(n_traces), n_traces_e=0, **{k: _NAN for k in _KEYS})
+    out = dict(ok=False, reason=reason, rule=RULE, model="", n_points=0, n_traces=int(n_traces), n_traces_e=0,
+               rival_kerr_khz=_NAN, rival_kerr_e_khz=_NAN, rival_delta_chi2=_NAN, kerr_at_bound=False,
+               alpha_scale_at_bound=False, kerr_e_at_bound=False, detuning_e_at_bound=False,
+               **{k: _NAN for k in _KEYS})
     out.update(extra)
     return out
 
@@ -131,8 +183,7 @@ def _check(traces, rf, gain_to_alpha):
 
 
 def fit_kerr_ramsey(traces, rf, gain_to_alpha, *, kerr_range_khz=(-150.0, 150.0), kerr_bounds_khz=(-300.0, 300.0),
-                    alpha_scale_bounds=(0.2, 3.0), min_snr=3.0, max_chi2_red=5.0, max_kerr_phase_err_rad=1.0,
-                    n_polish=4, max_delta_chi2=9.0, phase_per_drive=True, weights="noise"):
+                    alpha_scale_bounds=(0.2, 3.0), n_polish=4, phase_per_drive=True, weights="noise") -> KerrFit:
     """Global least-squares fit of K, the alpha scale s, D, phi0 and tau to all traces of one gain sweep.
 
     traces: list of (t_us, y, gain, drive_freq_MHz) or (t_us, y, gain, drive_freq_MHz, qubit_state) with qubit_state
@@ -159,25 +210,71 @@ def fit_kerr_ramsey(traces, rf, gain_to_alpha, *, kerr_range_khz=(-150.0, 150.0)
     1/tau, (K_e, D_e, phi0_e, 1/tau_e,) dphi..., c_0, A_0, c_1, ...], MHz and us), _minima (K in kHz and chi2_red of
     each refined start), _rf_mhz.
 
-    ok needs: finite errors of K, s and D (and K_e, D_e); chi2_red <= max_chi2_red (the per-trace noise comes from
-    second differences, so chi2_red ~ 1 when the model fits); snr >= min_snr; K, s (and K_e, D_e) inside their bounds;
-    and K resolved: the Kerr phase that one standard error of K gives over the window, 2 pi K_err t_max max(1, max
-    |alpha|^2), at most ``max_kerr_phase_err_rad`` (the same test for K_e on the e traces). That last test does not
-    ask K to differ from 0 (a small K, well measured, is ok); it fails when the photon numbers or the window are too
-    small to see K, and it keeps the error bar in the range where the fit is linear in K. Last, no other refined
-    minimum more than 3 K_err (or 3 K_e_err) away may fit within delta chi2 < ``max_delta_chi2`` (in units of the
-    noise): otherwise K is ambiguous.
+    Also (for ``check_kerr_ramsey``): kerr_at_bound, alpha_scale_at_bound, kerr_e_at_bound, detuning_e_at_bound
+    (a value at its fit bound) and rival_kerr_khz, rival_kerr_e_khz, rival_delta_chi2 (the refined minimum that fits
+    best among those more than 3 K_err (or 3 K_e_err) away from the best one, delta chi2 in units of the noise; NaN
+    when there is none).
+
+    ok (the fit): finite errors of K, s and D (and K_e, D_e), and least squares converged. The verdict on the fit is
+    ``check_kerr_ramsey``; ``assess_kerr_ramsey`` is both.
     """
     try:
-        return _fit(traces, rf, gain_to_alpha, kerr_range_khz, kerr_bounds_khz, alpha_scale_bounds, min_snr,
-                    max_chi2_red, max_kerr_phase_err_rad, n_polish, max_delta_chi2, phase_per_drive, weights)
+        return _fit(traces, rf, gain_to_alpha, kerr_range_khz, kerr_bounds_khz, alpha_scale_bounds, n_polish,
+                    phase_per_drive, weights)
     except Exception as e:      # noqa: BLE001 - an estimator reports, it does not raise
         n = len(traces) if hasattr(traces, "__len__") else 0
         return _fail(f"{type(e).__name__}: {e}", n)
 
 
-def _fit(traces, rf, gain_to_alpha, kerr_range_khz, kerr_bounds_khz, alpha_scale_bounds, min_snr, max_chi2_red,
-         max_kerr_phase_err_rad, n_polish, max_delta_chi2, phase_per_drive, weights):
+def check_kerr_ramsey(fit: dict, *, min_snr=3.0, max_chi2_red=5.0, max_kerr_phase_err_rad=1.0,
+                      max_delta_chi2=9.0) -> str:
+    """The check of a ``fit_kerr_ramsey`` result: '' or the reason of the first failed test.
+
+    chi2_red <= ``max_chi2_red`` (the per-trace noise comes from second differences, so chi2_red ~ 1 when the model
+    fits); snr >= ``min_snr``; K, s (and K_e, D_e) inside their bounds; no rival minimum (more than 3 K_err away)
+    within delta chi2 < ``max_delta_chi2``: otherwise K is ambiguous; and K resolved: the Kerr phase that one standard
+    error of K gives over the window, 2 pi K_err t_max max(1, max |alpha|^2), at most ``max_kerr_phase_err_rad`` (the
+    same test for K_e on the e traces). That last test does not ask K to differ from 0 (a small K, well measured, is
+    ok); it fails when the photon numbers or the window are too small to see K, and it keeps the error bar in the
+    range where the fit is linear in K."""
+    kb, sb, deb = fit.get("_kerr_bounds_khz"), fit.get("_alpha_scale_bounds"), fit.get("_de_bounds_mhz")
+    has_e = fit.get("n_traces_e", 0) > 0
+    rd = fit["rival_delta_chi2"]
+    rival = (f"K ambiguous: a second minimum at K = {fit['rival_kerr_khz']:.3g} kHz"
+             + (f", K_e = {fit['rival_kerr_e_khz']:.3g} kHz" if has_e else "")
+             + f" fits within delta chi2 = {rd:.3g} (< {max_delta_chi2})")
+    return checks([
+        (fit["chi2_red"] <= max_chi2_red,
+         f"reduced chi2 {fit['chi2_red']:.3g} > {max_chi2_red}: the model does not describe the data", Q.SHAPE),
+        (fit["snr"] >= min_snr, f"no clear fringe: median SNR {fit['snr']:.3g} < {min_snr}", Q.NOISE),
+        (not fit["kerr_at_bound"], f"K at the fit bound {kb} kHz", Q.LIMIT),
+        (not fit["alpha_scale_at_bound"], f"alpha scale at the fit bound {sb}", Q.LIMIT),
+        (not fit["kerr_e_at_bound"], f"K_e at the fit bound {kb} kHz", Q.LIMIT),
+        (not fit["detuning_e_at_bound"],
+         f"D_e at its bound {deb} MHz: the e fringe is at zero frequency or at the Nyquist frequency of the wait step",
+         Q.LIMIT),
+        (not rd < max_delta_chi2, rival, Q.SHAPE),
+        (fit["kerr_phase_err_rad"] <= max_kerr_phase_err_rad,
+         f"K not resolved: one standard error of K gives a Kerr phase of {fit['kerr_phase_err_rad']:.3g} rad over the "
+         f"window (> {max_kerr_phase_err_rad}); the photon numbers or the window are too small", Q.UNRESOLVED),
+        (not has_e or fit["kerr_e_phase_err_rad"] <= max_kerr_phase_err_rad,
+         f"K_e not resolved: one standard error of K_e gives a Kerr phase of {fit['kerr_e_phase_err_rad']:.3g} rad "
+         f"over the window (> {max_kerr_phase_err_rad})", Q.UNRESOLVED),
+    ])
+
+
+_FIT_KW = ("kerr_range_khz", "kerr_bounds_khz", "alpha_scale_bounds", "n_polish", "phase_per_drive", "weights")
+
+
+def assess_kerr_ramsey(traces, rf, gain_to_alpha, **kw) -> KerrFit:
+    """fit_kerr_ramsey and check_kerr_ramsey with ``TRUST``: the keyword arguments of either go to it."""
+    r = fit_kerr_ramsey(traces, rf, gain_to_alpha, **{k: v for k, v in kw.items() if k in _FIT_KW})
+    limits = {**TRUST, **{k: v for k, v in kw.items() if k not in _FIT_KW}}
+    return judge(r, check_kerr_ramsey(r, **limits)) if r["ok"] else r
+
+
+def _fit(traces, rf, gain_to_alpha, kerr_range_khz, kerr_bounds_khz, alpha_scale_bounds, n_polish, phase_per_drive,
+         weights):
     from scipy.optimize import least_squares
 
     data, why = _check(traces, rf, gain_to_alpha)
@@ -340,14 +437,13 @@ def _fit(traces, rf, gain_to_alpha, kerr_range_khz, kerr_bounds_khz, alpha_scale
     def differs(r):
         return abs(r.x[1] - K) > 3 * eK or (has_e and abs(r.x[5] - x[5]) > 3 * err[5])
 
-    rival = next((r for r in found[1:] if differs(r) and 2 * (r.cost - best.cost) / chi2_red < max_delta_chi2),
-                 None)
+    rival = next((r for r in found[1:] if differs(r)), None)       # found is sorted by cost: the best of the others
 
     d_tr, ph_tr = np.full(N, D), np.full(N, ph)
     if has_e:
         d_tr[is_e], ph_tr[is_e] = x[6], x[7]
     out = dict(
-        ok=True, n_traces=N, n_traces_e=int(is_e.sum()),
+        ok=True, reason="", rule=RULE, model="", n_points=int(n_pts), n_traces=N, n_traces_e=int(is_e.sum()),
         kerr_khz=float(K * 1e3), kerr_khz_err=float(eK * 1e3),
         alpha_scale=float(s), alpha_scale_err=float(es),
         detuning_khz=float(D * 1e3), detuning_khz_err=float(eD * 1e3),
@@ -364,6 +460,11 @@ def _fit(traces, rf, gain_to_alpha, kerr_range_khz, kerr_bounds_khz, alpha_scale
                         snr=np.array(snr_i)),
         _curves=[yy for _, yy in fits], _cov=cov, _params=x.copy(), _rf_mhz=rf,
         _minima=[(float(r.x[1] * 1e3), float(2 * r.cost / dof)) for r in found],
+        rival_kerr_khz=float(rival.x[1] * 1e3) if rival is not None else _NAN,
+        rival_kerr_e_khz=float(rival.x[5] * 1e3) if rival is not None and has_e else _NAN,
+        rival_delta_chi2=float(2 * (rival.cost - best.cost) / chi2_red) if rival is not None else _NAN,
+        kerr_at_bound=False, alpha_scale_at_bound=False, kerr_e_at_bound=False, detuning_e_at_bound=False,
+        _kerr_bounds_khz=tuple(kerr_bounds_khz), _alpha_scale_bounds=tuple(alpha_scale_bounds),
     )
     if has_e:
         Ke, De, phe, game = x[5:9]
@@ -383,6 +484,11 @@ def _fit(traces, rf, gain_to_alpha, kerr_range_khz, kerr_bounds_khz, alpha_scale
             kerr_e_phase_err_rad=phase_err_e,
         )
     edge = 1e-6
+    out.update(kerr_at_bound=bool(min(K - k_lo, k_hi - K) < edge), alpha_scale_at_bound=bool(min(s - s_lo, s_hi - s) < edge))
+    if has_e:
+        out.update(kerr_e_at_bound=bool(min(Ke - k_lo, k_hi - Ke) < edge),
+                   detuning_e_at_bound=bool(min(De - de_lo, de_hi - De) < edge),
+                   _de_bounds_mhz=(float(de_lo), float(de_hi)))
     why = None
     if not np.all(np.isfinite([es, eK, eD])):
         why = "errors of K, s or D are not finite (degenerate fit)"
@@ -390,29 +496,6 @@ def _fit(traces, rf, gain_to_alpha, kerr_range_khz, kerr_bounds_khz, alpha_scale
         why = "errors of K_e or D_e are not finite (degenerate fit)"
     elif best.status == 0:
         why = "least squares stopped at its evaluation limit (not converged)"
-    elif chi2_red > max_chi2_red:
-        why = f"reduced chi2 {chi2_red:.3g} > {max_chi2_red}: the model does not describe the data"
-    elif not snr >= min_snr:
-        why = f"no clear fringe: median SNR {snr:.3g} < {min_snr}"
-    elif min(K - k_lo, k_hi - K) < edge:
-        why = f"K at the fit bound {kerr_bounds_khz} kHz"
-    elif min(s - s_lo, s_hi - s) < edge:
-        why = f"alpha scale at the fit bound {alpha_scale_bounds}"
-    elif has_e and min(Ke - k_lo, k_hi - Ke) < edge:
-        why = f"K_e at the fit bound {kerr_bounds_khz} kHz"
-    elif has_e and min(De - de_lo, de_hi - De) < edge:
-        why = (f"D_e at its bound ({de_lo:.4g}, {de_hi:.4g}) MHz: the e fringe is at zero frequency or at the "
-               "Nyquist frequency of the wait step")
-    elif rival is not None:
-        why = (f"K ambiguous: a second minimum at K = {rival.x[1] * 1e3:.3g} kHz"
-               + (f", K_e = {rival.x[5] * 1e3:.3g} kHz" if has_e else "")
-               + f" fits within delta chi2 = {2 * (rival.cost - best.cost) / chi2_red:.3g} (< {max_delta_chi2})")
-    elif not phase_err <= max_kerr_phase_err_rad:
-        why = (f"K not resolved: one standard error of K gives a Kerr phase of {phase_err:.3g} rad over the window "
-               f"(> {max_kerr_phase_err_rad}); the photon numbers or the window are too small")
-    elif has_e and not phase_err_e <= max_kerr_phase_err_rad:
-        why = (f"K_e not resolved: one standard error of K_e gives a Kerr phase of {phase_err_e:.3g} rad over the "
-               f"window (> {max_kerr_phase_err_rad})")
     if why:
         out.update(ok=False, reason=why)
     return out
@@ -437,10 +520,10 @@ def gain_sweep_traces(t, ys, gains, drive_mhz, state="g"):
 
 def result_scalars(result):
     """The public numbers of a ``fit_kerr_ramsey`` result, h5-safe, for an Experiment's data dict: every key except
-    the private ones (leading '_') and 'reason' (text), with 'ok' stored as 'kerr_fit_ok'."""
+    the private ones (leading '_') and the text ones (reason, rule, model), with 'ok' stored as 'kerr_fit_ok'."""
     out = {}
     for k, v in result.items():
-        if k.startswith("_") or k == "reason":
+        if k.startswith("_") or isinstance(v, str):
             continue
         out["kerr_fit_ok" if k == "ok" else k] = v
     return out

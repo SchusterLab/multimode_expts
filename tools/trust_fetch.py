@@ -8,6 +8,7 @@ from the repo root:
     $env:PYTHONPATH="$HOME\\Code\\qubit-measurement"
     & $HOME\\.venvs\\labdev-mm\\Scripts\\python.exe -P tools\\trust_fetch.py [cache_dir]
     & $HOME\\.venvs\\labdev-mm\\Scripts\\python.exe -P tools\\trust_fetch.py autocal [cache_dir]   # the autocal runs
+    & $HOME\\.venvs\\labdev-mm\\Scripts\\python.exe -P tools\\trust_fetch.py m1 [cache_dir]        # M1 runs, ef T1 runs
 
 The cache (default ``.trust_cache/``, not in git): one ``<run code>.npz`` per run (its arrays) and ``runs.json`` (per run:
 run code, job code (a job can store several runs), run id, experiment, start time, the expt config, the stored result scalars and the readout/qubit config values
@@ -23,7 +24,8 @@ import numpy as np
 
 EXPERIMENTS = ("Histogram", "AmplitudeRabi", "Ramsey", "CavityModeRamsey", "T1", "CavityModeT1",
                "ResonatorSpectroscopy", "PulseProbeSpectroscopy", "PulseProbeF0g1Spectroscopy",
-               "CavityDisplacementRamsey", "LengthRabiGeneralF0g1")
+               "CavityDisplacementRamsey", "LengthRabiGeneralF0g1", "CavityRamsey", "ParityDelay", "ParityFreq",
+               "ParityGain", "T1Cavity")
 DEFAULT = Path(__file__).resolve().parent.parent / ".trust_cache"
 
 
@@ -78,14 +80,21 @@ def _store(client, row, cache, experiment):
     arrays = {k: np.asarray(v) for k, v in d.items() if not k.startswith("_")}
     np.savez_compressed(cache / f"{row['code']}.npz", **arrays)
     mismatch = data_mismatch(row.get("datasets") or {}, arrays)
-    dev = ((row.get("device") or {}).get("mm") or {}).get("hardware", {}).get("device", {})
+    device = row.get("device") or {}
+    dev = (device.get("mm") or {}).get("hardware", {}).get("device", {})
+    native_q = ((device.get("targets") or {}).get("q") or {})       # a native config (mmlab-native-1): q:qubit.*, q:readout.*
     print(row["code"], row["experiment"], sorted(arrays)[:6], mismatch or "")
     return dict(code=row["code"], job=row["job"], run_id=int(row["id"]), experiment=experiment,
                 started_at=str(row["started_at"]), data_path=row.get("data_path"),
                 data_mismatch=mismatch, expt=_plain((row["cfg"] or {}).get("expt", {})),
+                params=_plain((row["cfg"] or {}).get("params", {})),
                 result={k: v for k, v in (row["result"] or {}).items() if isinstance(v, (int, float, str))},
-                readout=_plain(dev.get("readout", {})), qubit_f_ge=_plain(dev.get("qubit", {}).get("f_ge")),
-                manipulate=_plain({k: dev.get("manipulate", {}).get(k) for k in ("gain_to_alpha", "kerr", "f_ge")}))
+                readout=_plain(native_q.get("readout") or dev.get("readout", {})),
+                qubit_f_ge=_plain(dev.get("qubit", {}).get("f_ge")),
+                qubit_T1=_plain((native_q.get("qubit") or {}).get("T1", (dev.get("qubit") or {}).get("T1"))),
+                manipulate=_plain({k: dev.get("manipulate", {}).get(k)
+                                   for k in ("gain_to_alpha", "alpha_scale", "kerr", "f_ge", "revival_time",
+                                             "revival_time_fast")}))
 
 
 def fetch(cache=DEFAULT):
@@ -122,8 +131,52 @@ def fetch_autocal(cache=DEFAULT / "autocal"):
     return cache
 
 
+# M1 (phase 2): autocal node (regex) -> family of the M1 estimator that answers it (tools/m1_fixture.py)
+M1 = (
+    (r"^autocal\.ladder\.f\d-g\d\.chevron$", "Chevron"),
+    (r"^autocal\.ladder\.f\d-g\d\.n1_map$", "N1Map"),
+    (r"^autocal\.ladder\.f\d-g\d\.lenrabi(_final)?$", "LengthRabiGeneralF0g1"),
+    (r"^autocal\.manipulate\.revival_time$", "ParityRevival"),
+    (r"^autocal\.manipulate\.parity_freq$", "ParityFreq"),
+    (r"^autocal\.manipulate\.cavity_ramsey$", "CavityRamsey"),
+    (r"^autocal\.manipulate\.gain_to_alpha$", "ParityGain"),
+)
+# the ef T1 runs of 12-17 (stream D: one exponential gives 55-252 us depending on the readout axis)
+T1_EF = ("c3ay2.11", "c76xj.11", "c6by4", "c2jw2")
+
+
+def fetch_m1(cache=DEFAULT / "m1"):
+    """The M1 autocal runs of the nodes in M1 and the ef T1 runs T1_EF, for tools/m1_fixture.py. Per autocal run also
+    node and autocal_ok (runs.ok); experiment is the family (T1ef for the T1_EF runs)."""
+    import re
+    from labdev import client
+    cache = Path(cache)
+    cache.mkdir(parents=True, exist_ok=True)
+    rows = client.sql(f"select {COLS} from runs r join jobs j on j.id = r.job_id "
+                      "where r.setup = 'bf5' and j.entry = 'mmlab.autocal:autocal' and r.experiment like 'autocal.%' "
+                      "order by r.id")
+    meta = []
+    for row in rows:
+        fam = next((f for pat, f in M1 if re.match(pat, row["experiment"])), None)
+        if fam is None:
+            continue
+        m = _store(client, row, cache, fam)
+        m.update(node=row["experiment"], autocal_ok=bool(row["ok"]))
+        meta.append(m)
+    codes = ", ".join(f"'{c}'" for c in T1_EF)
+    for row in client.sql(f"select {COLS} from runs r join jobs j on j.id = r.job_id where r.code in ({codes}) "
+                          "order by r.id"):
+        m = _store(client, row, cache, "T1ef")
+        m.update(node=row["experiment"], autocal_ok=bool(row["ok"]))
+        meta.append(m)
+    (cache / "runs.json").write_text(json.dumps(meta, indent=1))
+    return cache
+
+
 if __name__ == "__main__":
     if sys.argv[1:2] == ["autocal"]:
         print(fetch_autocal(*sys.argv[2:3]))
+    elif sys.argv[1:2] == ["m1"]:
+        print(fetch_m1(*sys.argv[2:3]))
     else:
         print(fetch(sys.argv[1] if len(sys.argv) > 1 else DEFAULT))

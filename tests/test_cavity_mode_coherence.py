@@ -147,14 +147,16 @@ def test_cavity_ramsey_storage_rejects_fock_2(mock_station):
 # --- sweep='phase' and mid_pulse (10-21: swap round trips on |0>+|2>) -------------------------------------
 
 def test_fit_fringe_recovers_amplitude_and_phase():
-    from fitting.ramsey import fit_fringe, fringe
+    from fitting.models import cos_fringe
+    from fitting.ramsey import fit_phase_fringe
     rng = np.random.default_rng(3)
     phase = np.arange(12) * 30.0
-    y = fringe(phase, -4.0, 9.0, 72.0) + rng.normal(0, 0.5, phase.size)
-    d = fit_fringe(phase, y)
-    assert d['fringe_amp'] == pytest.approx(9.0, abs=4 * d['fringe_amp_err'])
-    assert d['fringe_phase_deg'] == pytest.approx(72.0, abs=4 * d['fringe_phase_err_deg'])
-    assert 0 < d['fringe_amp_err'] < 1 and 0 < d['fringe_phase_err_deg'] < 10
+    y = cos_fringe(phase, -4.0, 9.0, 72.0) + rng.normal(0, 0.5, phase.size)
+    d = fit_phase_fringe(phase, y)
+    assert d['ok'] and d['model'] == 'cos_fringe'
+    assert d['amp'] == pytest.approx(9.0, abs=4 * d['amp_err'])
+    assert d['phase0_deg'] == pytest.approx(72.0, abs=4 * d['phase0_deg_err'])
+    assert 0 < d['amp_err'] < 1 and 0 < d['phase0_deg_err'] < 10
 
 
 ROUND_TRIP = [['storage', 'M1-S4', 'pi', 0], ['storage', 'M1-S4', 'pi', 180]]
@@ -170,7 +172,7 @@ def test_cavity_ramsey_phase_sweep_with_swap_round_trips(mock_station):
     assert len(prog.mid_pulse[0]) == 4                                           # two round trips
     assert prog.creator.pulse[4][0] not in prog.mid_pulse[4]                     # not on the Ramsey channel
     d = expt.analyze()
-    assert {'fringe_amp', 'fringe_amp_err', 'fringe_phase_deg'} <= set(d)
+    assert {'fringe_amp', 'fringe_amp_err', 'fringe_phase0_deg', 'fringe_ok'} <= set(d)
 
 
 def test_cavity_ramsey_mid_pulse_compiled_array(mock_station):

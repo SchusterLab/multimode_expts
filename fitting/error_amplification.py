@@ -31,7 +31,7 @@ from __future__ import annotations
 import numpy as np
 
 from fitting import quality as Q
-from fitting.contract import Estimate, failed, finite_xy, fit_model, from_fit
+from fitting.contract import Estimate, checks, failed, finite_xy, fit_model, from_fit
 from fitting.quality import inside
 
 
@@ -121,5 +121,82 @@ def ea_baseline(prod, max_median=0.5) -> tuple[bool, float]:
     """(ok, median of the product): module doc."""
     med = float(np.median(np.asarray(prod, float)))
     return med < max_median, med
+
+
+# ------------------------------------------------------------------------------------- the N = 1 map of a sideband
+class N1MapFit(Estimate, total=False):
+    center: float
+    center_err: float
+    spread: float
+    rows: int
+    rows_fit: int
+    lo: float
+    hi: float
+
+
+N1_AUTOCAL = dict(min_rows=3, max_spread=0.05)
+N1_TRUST = N1_AUTOCAL
+
+
+def ea_success(avgi, levels, n_pulses, start_e):
+    """success[N, y, x] of a 2D error amplification (``ErrorAmplification2DExperiment``): the probability that N
+    pulses did what a perfect pulse does (odd N: the state moved, even N: it came back), from the readout scaled with
+    the single-shot levels (Ig, Ie), clipped to [0, 1]. start_e: the start state reads as e."""
+    ig, ie = (float(v) for v in levels)
+    pe = (np.asarray(avgi, float) - ig) / (ie - ig)
+    succ = np.empty_like(pe)
+    for i, n in enumerate(np.atleast_1d(n_pulses)):
+        moved = int(n) % 2 == 1
+        succ[i] = (1 - pe[i]) if (start_e == moved) else pe[i]
+    return np.clip(succ, 0, 1)
+
+
+def fit_n1_map(x, success, *, min_height=0.15) -> N1MapFit:
+    """The single-pulse (N = 1) optimum of a sideband from a map success[row, x] (one row per pulse length or gain;
+    autocal's ``n1_map``, losssplit ``run_n1``): per row a Gaussian (``fitting.models.gaussian``, the start of
+    losssplit: height the range, centre at the maximum, width 0.4 MHz in its exp(-d^2 / 2 s^2) form); a row counts
+    when its centre lies inside the scan and its height exceeds ``min_height`` (0.15). center = the median of the row
+    centres, spread = 1.4826 x their median absolute deviation (NaN with one row), center_err = spread / sqrt(rows)
+    (the rows are different lengths, so their scatter, not the fit errors, is the error). The row centres are in
+    ``_centres`` (NaN for a row that does not count)."""
+    rule = "N = 1 map"
+    try:
+        xx = np.asarray(x, float).ravel()
+        s = np.atleast_2d(np.asarray(success, float))
+    except (TypeError, ValueError):
+        return failed(N1MapFit, rule, "x or success is not numeric")
+    if s.ndim != 2 or s.shape[1] != xx.size:
+        return failed(N1MapFit, rule, f"success has shape {s.shape}, need (rows, {xx.size})")
+    lo, hi = float(xx.min()), float(xx.max())
+    cs = np.full(s.shape[0], np.nan)
+    for k, row in enumerate(s):
+        x1, y1, why = finite_xy(xx, row, min_points=5)
+        if why:
+            continue
+        start = dict(offset=float(y1.min()), height=float(np.ptp(y1)), center=float(x1[np.argmax(y1)]),
+                     sigma=0.4 * np.sqrt(2))
+        fit, _ = fit_model("gaussian", x1, y1, [start])
+        if fit is not None and x1[0] < fit.values["center"] < x1[-1] and fit.values["height"] > min_height:
+            cs[k] = fit.values["center"]
+    good = cs[np.isfinite(cs)]
+    base = dict(rows=int(s.shape[0]), rows_fit=int(good.size), lo=lo, hi=hi, _centres=cs)
+    if good.size == 0:
+        return failed(N1MapFit, rule, f"no row of the map has a peak inside the scan (height > {min_height})", **base)
+    c = float(np.median(good))
+    spread = float(1.4826 * np.median(np.abs(good - c))) if good.size > 1 else np.nan
+    out = failed(N1MapFit, rule, "", **base)
+    out.update(ok=True, center=c, spread=spread, center_err=spread / np.sqrt(good.size), n_points=int(s.size),
+               snr=np.nan, chi2_red=np.nan)
+    return out
+
+
+def check_n1_map(fit: dict, *, min_rows=3, max_spread=0.05) -> str:
+    """The check of an N = 1 map (autocal ``_n1_eval``): at least ``min_rows`` (3) rows with a peak, and the rows
+    agree: spread < ``max_spread`` (50 kHz)."""
+    n, s = fit["rows_fit"], fit["spread"]
+    return checks([
+        (n >= min_rows, f"only {n} of {fit['rows']} length rows fit", Q.NOISE),
+        (s < max_spread, f"rows disagree (spread {1e3 * s:.0f} kHz)", Q.SHAPE),
+    ])
 
 

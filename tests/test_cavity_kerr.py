@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from scipy.optimize import curve_fit
 
-from fitting.cavity_kerr import fit_kerr_ramsey, ramsey_trace_model
+from fitting.cavity_kerr import assess_kerr_ramsey, ramsey_trace_model
 from theory.cavity_kerr import kerr_ramsey_p0, kerr_ramsey_p0_dephased, poisson_cutoff, rigid_ramsey_p0
 
 FIXTURE = Path(__file__).parent / "data" / "cavity_kerr" / "cavity_ramsey_runs.json"
@@ -93,7 +93,7 @@ def synthetic(kerr_khz, scale, seed, *, gains=GAINS, noise=0.22, detuning_khz=1.
 
 @pytest.mark.parametrize("kerr_khz,scale", [(-50.0, 1.0), (-2.0, 0.9), (10.0, 1.1)])
 def test_synthetic_truth_is_recovered(kerr_khz, scale):
-    r = fit_kerr_ramsey(synthetic(kerr_khz, scale, seed=7), RF, G2A)
+    r = assess_kerr_ramsey(synthetic(kerr_khz, scale, seed=7), RF, G2A)
     assert r["ok"], r.get("reason")
     assert abs(r["kerr_khz"] - kerr_khz) < 3 * r["kerr_khz_err"]
     assert abs(r["alpha_scale"] - scale) < 3 * r["alpha_scale_err"]
@@ -105,7 +105,7 @@ def test_kerr_error_bars_are_calibrated():
     """Pull (K_fit - K_true) / K_err over 20 noise seeds: mean ~0, spread ~1 (about a 3 sigma band for 20 samples)."""
     pulls = []
     for seed in range(20):
-        r = fit_kerr_ramsey(synthetic(-20.0, 1.0, seed=100 + seed), RF, G2A)
+        r = assess_kerr_ramsey(synthetic(-20.0, 1.0, seed=100 + seed), RF, G2A)
         assert r["ok"], r.get("reason")
         pulls.append((r["kerr_khz"] + 20.0) / r["kerr_khz_err"])
     pulls = np.asarray(pulls)
@@ -138,7 +138,7 @@ def test_old_rigid_blob_method_gives_about_half_the_kerr():
     f = [_rigid_blob_frequency(t, y, RF - 0.001, x) for (t, y, _, _), x in zip(traces, a2)]
     k_old = -np.polyfit(a2, f, 1)[0] * 1e3            # f_osc = rf - D - K |alpha|^2 in the rigid picture
     assert 0.3 < k_old / -50.0 < 0.75, k_old
-    r = fit_kerr_ramsey(traces, RF, G2A)
+    r = assess_kerr_ramsey(traces, RF, G2A)
     assert r["ok"] and abs(r["kerr_khz"] + 50.0) < 0.5
 
 
@@ -149,7 +149,7 @@ def test_e_traces_give_chi_and_chi_prime():
     """g and e traces of one sweep: K, chi = D_e - D and chi' = K_e - K come back within 3 sigma; the g-only
     numbers stay those of the g traces alone within their errors."""
     tr = synthetic(-20.0, 1.0, seed=11, e=E_TRUTH)
-    r = fit_kerr_ramsey(tr, RF, G2A)
+    r = assess_kerr_ramsey(tr, RF, G2A)
     assert r["ok"], r.get("reason")
     assert r["n_traces_e"] == len(GAINS) and r["n_traces"] == len(tr)
     assert abs(r["kerr_khz"] + 20.0) < 3 * r["kerr_khz_err"]
@@ -159,7 +159,7 @@ def test_e_traces_give_chi_and_chi_prime():
     assert abs(r["detuning_e_khz"] - (1.0 + E_TRUTH["chi_khz"])) < 3 * r["detuning_e_khz_err"]
     assert 0.5 < r["chi2_red"] < 2
     assert list(r["_per_trace"]["state"]).count("e") == len(GAINS)
-    g_only = fit_kerr_ramsey([t[:4] for t in tr if t[4] == "g"], RF, G2A)
+    g_only = assess_kerr_ramsey([t[:4] for t in tr if t[4] == "g"], RF, G2A)
     assert np.isnan(g_only["chi_khz"]) and g_only["n_traces_e"] == 0
     assert abs(g_only["kerr_khz"] - r["kerr_khz"]) < 2 * g_only["kerr_khz_err"]
 
@@ -167,9 +167,9 @@ def test_e_traces_give_chi_and_chi_prime():
 def test_e_traces_need_two_gains_and_a_known_state():
     tr = synthetic(-20.0, 1.0, seed=12, e=E_TRUTH, sign_check=False)
     one_e = [t for t in tr if t[4] == "g"] + [next(t for t in tr if t[4] == "e")]
-    assert _bad(fit_kerr_ramsey(one_e, RF, G2A))
-    assert _bad(fit_kerr_ramsey([t for t in tr if t[4] == "e"], RF, G2A))          # no g traces
-    assert _bad(fit_kerr_ramsey([t[:4] + ("f",) for t in tr], RF, G2A))
+    assert _bad(assess_kerr_ramsey(one_e, RF, G2A))
+    assert _bad(assess_kerr_ramsey([t for t in tr if t[4] == "e"], RF, G2A))          # no g traces
+    assert _bad(assess_kerr_ramsey([t[:4] + ("f",) for t in tr], RF, G2A))
 
 
 # ---- failures: ok=False with a reason, never an exception -----------------------------------------------------------
@@ -178,38 +178,38 @@ def _bad(r):
 
 
 def test_no_traces_or_not_a_list():
-    assert _bad(fit_kerr_ramsey([], RF, G2A))
-    assert _bad(fit_kerr_ramsey(None, RF, G2A))
-    assert _bad(fit_kerr_ramsey([(T, T, 300)], RF, G2A))
+    assert _bad(assess_kerr_ramsey([], RF, G2A))
+    assert _bad(assess_kerr_ramsey(None, RF, G2A))
+    assert _bad(assess_kerr_ramsey([(T, T, 300)], RF, G2A))
 
 
 def test_one_trace_or_one_gain():
     tr = synthetic(-50.0, 1.0, seed=1, sign_check=False)
-    assert _bad(fit_kerr_ramsey(tr[:1], RF, G2A))
-    assert _bad(fit_kerr_ramsey([tr[2], (tr[3][0], tr[3][1], tr[2][2], tr[3][3])], RF, G2A))
+    assert _bad(assess_kerr_ramsey(tr[:1], RF, G2A))
+    assert _bad(assess_kerr_ramsey([tr[2], (tr[3][0], tr[3][1], tr[2][2], tr[3][3])], RF, G2A))
 
 
 def test_nan_and_mismatched_lengths():
     tr = synthetic(-50.0, 1.0, seed=1)
     y = tr[0][1].copy()
     y[5] = np.nan
-    assert _bad(fit_kerr_ramsey([(T, y, 224, 4992.559)] + tr[1:], RF, G2A))
-    assert _bad(fit_kerr_ramsey([(T, tr[0][1][:-1], 224, 4992.559)] + tr[1:], RF, G2A))
-    assert _bad(fit_kerr_ramsey(tr, float("nan"), G2A))
-    assert _bad(fit_kerr_ramsey(tr, RF, -1.0))
+    assert _bad(assess_kerr_ramsey([(T, y, 224, 4992.559)] + tr[1:], RF, G2A))
+    assert _bad(assess_kerr_ramsey([(T, tr[0][1][:-1], 224, 4992.559)] + tr[1:], RF, G2A))
+    assert _bad(assess_kerr_ramsey(tr, float("nan"), G2A))
+    assert _bad(assess_kerr_ramsey(tr, RF, -1.0))
 
 
 def test_noise_only_has_no_fringe():
     rng = np.random.default_rng(5)
     tr = [(T, -2 + 0.22 * rng.standard_normal(T.size), g, 4992.559) for g in GAINS]
-    assert _bad(fit_kerr_ramsey(tr, RF, G2A))
+    assert _bad(assess_kerr_ramsey(tr, RF, G2A))
 
 
 def test_alpha_too_small_to_see_kerr():
     """|alpha|^2 <= 0.05: a clear fringe (SNR ~ 10), but K enters only through the weak n = 2 terms, so it is not
     resolved (or a second K fits as well)."""
     gains = np.sqrt(np.linspace(0.01, 0.05, 5)) / G2A
-    r = fit_kerr_ramsey(synthetic(-50.0, 1.0, seed=2, gains=gains, noise=0.05, sign_check=False), RF, G2A)
+    r = assess_kerr_ramsey(synthetic(-50.0, 1.0, seed=2, gains=gains, noise=0.05, sign_check=False), RF, G2A)
     assert _bad(r) and r["snr"] > 5 and r["reason"].startswith("K ")
 
 
@@ -242,7 +242,7 @@ def test_real_data_reproduces_the_reference_fit(name):
     left_out, k, k_err, s, s_err = REFERENCE[name]
     traces, st = _real(name)
     keep = [tr for tr, x in zip(traces, st["traces"]) if x["code"] not in left_out]
-    r = fit_kerr_ramsey(keep, st["rf_mhz"], st["gain_to_alpha"], weights="std", phase_per_drive=False)
+    r = assess_kerr_ramsey(keep, st["rf_mhz"], st["gain_to_alpha"], weights="std", phase_per_drive=False)
     assert r["ok"], r.get("reason")
     assert abs(r["kerr_khz"] - k) <= 0.1 * k_err
     assert abs(r["kerr_khz_err"] - k_err) <= 0.1 * k_err
@@ -256,7 +256,7 @@ def test_real_data_default_fit(name):
     phase offset for the moved drive)."""
     k, k_err, s, s_err = DEFAULT[name]
     traces, st = _real(name)
-    r = fit_kerr_ramsey(traces, st["rf_mhz"], st["gain_to_alpha"])
+    r = assess_kerr_ramsey(traces, st["rf_mhz"], st["gain_to_alpha"])
     assert r["ok"], r.get("reason")
     assert r["n_traces"] == len(traces)
     assert abs(r["kerr_khz"] - k) <= 0.1 * k_err and abs(r["kerr_khz_err"] - k_err) <= 0.1 * k_err

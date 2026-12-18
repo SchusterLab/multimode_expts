@@ -23,16 +23,22 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from fitting.chevron import assess_chevron  # noqa: E402
 from fitting.contract import curve  # noqa: E402
 from fitting.decay import assess_t1  # noqa: E402
+from fitting.parity import assess_parity_revival, assess_vacuum_width  # noqa: E402
 from fitting.rabi import assess_amplitude_rabi, assess_length_rabi  # noqa: E402
-from fitting.ramsey import DISPLACEMENT_RAMSEY_TRUST, assess_ramsey, fit_phase_fringe, fringe  # noqa: E402
+from fitting.ramsey import (  # noqa: E402
+    DISPLACEMENT_RAMSEY_TRUST,
+    assess_phase_fringe,
+    assess_ramsey,
+)
 from fitting.single_shot import assess_single_shot  # noqa: E402
 from fitting.spectroscopy import assess_lorentzian, assess_resonator  # noqa: E402
 
 CACHE = ROOT / ".trust_cache"
 OUT = ROOT / "docs" / "log" / "2026-12-13_trust-rules"
-RAMSEYS = ("Ramsey", "CavityModeRamsey", "CavityDisplacementRamsey")
+RAMSEYS = ("Ramsey", "CavityModeRamsey", "CavityDisplacementRamsey", "CavityRamsey")
 
 
 def ramsey_time(arrays, expt):
@@ -63,7 +69,7 @@ def estimate(experiment, arrays, expt, levels=None):
         return assess_amplitude_rabi(a["xpts"], a["avgi"])
     if experiment in RAMSEYS:
         if expt.get("sweep", "wait") == "phase":
-            return fit_phase_fringe(a["xpts"], a["avgi"])
+            return assess_phase_fringe(a["xpts"], a["avgi"])
         kw = DISPLACEMENT_RAMSEY_TRUST if experiment == "CavityDisplacementRamsey" else {}
         return assess_ramsey(ramsey_time(a, expt), a["avgi"], expt["ramsey_freq"], **kw)
     if experiment == "T1":
@@ -77,7 +83,18 @@ def estimate(experiment, arrays, expt, levels=None):
     if experiment == "ResonatorSpectroscopy":
         return assess_resonator(a["xpts"], a["amps"])
     if experiment == "LengthRabiGeneralF0g1":
+        if np.ndim(a["avgi"]) == 2 and "freq_sweep" in a:          # the 2D chevron
+            t = a["xpts"][0] if np.ndim(a["xpts"]) > 1 else a["xpts"]
+            return assess_chevron(a["freq_sweep"], t, a["avgi"])
         return assess_length_rabi(a["xpts"], a["avgi"], levels=levels)
+    if experiment == "ParityDelay":
+        return assess_parity_revival(a["xpts"], a["avgi"])
+    if experiment == "T1Cavity":
+        return assess_t1(a["xpts"], a["avgi"], drop_last=True)
+    if experiment == "ParityFreq":
+        return assess_lorentzian(a["xpts"], a["avgi"], drop_ends=False)
+    if experiment == "ParityGain":
+        return assess_vacuum_width(a["xpts"][:len(a["parity"])], a["parity"], g2a_start=expt.get("gain_to_alpha"))
     return None
 
 
@@ -88,6 +105,8 @@ KEYVALS = {
     "PulseProbeSpectroscopy": ("f0", "width", "snr"), "PulseProbeF0g1Spectroscopy": ("f0", "width", "snr"),
     "ResonatorSpectroscopy": ("f0", "width", "snr"),
     "LengthRabiGeneralF0g1": ("pi_length", "snr", "pts_per_period", "depth"),
+    "ParityDelay": ("revival_time", "chi", "snr"), "T1Cavity": ("T1", "T1_err", "snr"),
+    "ParityFreq": ("f0", "width", "snr"), "ParityGain": ("gain_to_alpha", "gain_to_alpha_err", "contrast"),
 }
 for _e in RAMSEYS:
     KEYVALS[_e] = ("freq", "freq_err", "decay", "snr")
@@ -128,7 +147,7 @@ def plot_run(ax, experiment, a, expt, r):
         x, y = np.asarray(a["xpts"], float), np.asarray(a["avgi"], float)
         ax.plot(x, y, "o", ms=3)
         xx = np.linspace(x.min(), x.max(), 400)
-        ax.plot(xx, fringe(xx, r["fringe_offset"], r["fringe_amp"], r["fringe_phase_deg"]), "-", lw=1)
+        ax.plot(xx, curve(r, xx), "-", lw=1)
         return
     y = np.asarray(a["avgi"], float)
     x = ramsey_time(a, expt) if experiment in RAMSEYS else np.asarray(a["xpts"], float)

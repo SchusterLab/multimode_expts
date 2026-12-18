@@ -1,7 +1,8 @@
 """Shared analyze() and display() of the Experiments that fit a cavity Kerr from displacement cavity Ramsey traces.
 
 Each Experiment says how its data become traces (``kerr_ramsey_inputs``); the fit is
-``fitting.cavity_kerr.fit_kerr_ramsey`` (one global fit of all gains, exact Fock-basis model; read its module doc),
+``fitting.cavity_kerr.assess_kerr_ramsey`` (one global fit of all gains, exact Fock-basis model, and its check; read
+the module doc),
 the figure ``fitting.cavity_kerr.plot_kerr_ramsey``.
 
 analyze() keeps the full result dict on ``self.kerr_fit`` and the traces on ``self.kerr_traces``, and writes the
@@ -18,14 +19,14 @@ import numpy as np
 import yaml
 from slab import AttrDict
 
-from fitting.cavity_kerr import fit_kerr_ramsey, plot_kerr_ramsey, result_scalars, summary_text
+from fitting.cavity_kerr import assess_kerr_ramsey, plot_kerr_ramsey, result_scalars, summary_text
 
 
 class CavityKerrRamseyAnalysis:
     """Mixin: put it before the Experiment base class (QsimExperiment has its own display)."""
 
     def kerr_ramsey_inputs(self, data):
-        """-> (traces, rf_mhz, gain_to_alpha) for ``fit_kerr_ramsey``. Each Experiment defines it."""
+        """-> (traces, rf_mhz, gain_to_alpha) for ``assess_kerr_ramsey``. Each Experiment defines it."""
         raise NotImplementedError
 
     def kerr_cfg(self, data):
@@ -44,14 +45,15 @@ class CavityKerrRamseyAnalysis:
         return float(g2a[int(cfg.expt.get("man_mode_no", 1)) - 1] if np.ndim(g2a) else g2a)
 
     def analyze(self, data=None, fit=True, **fit_kwargs):
-        """Fit K (and chi with e traces) to all traces at once. fit_kwargs go to ``fit_kerr_ramsey``. -> data."""
+        """Fit K (and chi with e traces) to all traces at once and check the fit. fit_kwargs go to
+        ``assess_kerr_ramsey`` (fit options and check limits). -> data."""
         if data is None:
             data = self.data
         if not fit:
             return data
         traces, rf, g2a = self.kerr_ramsey_inputs(data)
         self.kerr_traces = traces
-        self.kerr_fit = fit_kerr_ramsey(traces, rf, g2a, **fit_kwargs)
+        self.kerr_fit = assess_kerr_ramsey(traces, rf, g2a, **fit_kwargs)
         self._kerr_fit_data = data
         data.update(result_scalars(self.kerr_fit))
         return data
