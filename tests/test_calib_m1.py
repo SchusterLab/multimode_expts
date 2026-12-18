@@ -63,8 +63,9 @@ def test_ladder_order_and_names():
     assert names[:5] == ["g0-e0.seed", "g0-e0.ramsey", "g0-e0.amprabi", "g0-e0.ea_pi_gain", "g0-e0.ea_hpi_gain"]
     assert names[5:9] == ["e0-f0.seed", "e0-f0.ramsey", "e0-f0.amprabi", "e0-f0.ea_pi_gain"]
     assert names[9:15] == [f"f0-g1.{s}" for s in ("qspec", "chevron", "lenrabi", "ea_freq", "n1_map", "lenrabi_final")]
-    assert names[15] == "g1-e1.seed" and names[-7] == "f1-g2.seed" and names[-1] == "f1-g2.lenrabi_final"
-    assert len(names) == 30                  # g1-e1 has no pi/2 node; f1-g2 has a seed, f0-g1 not
+    assert names[15] == "g1-e1.seed" and names[-6] == "f1-g2.seed" and names[-1] == "f1-g2.lenrabi_final"
+    assert len(names) == 29                  # g1-e1 has no pi/2 node; f1-g2 has a seed and no spectroscopy
+    assert "f1-g2.qspec" not in names and "f1-g2.chevron" in calib.graphs()["ladder"].edges["f1-g2.seed"]
     assert [n.name for n in calib.graphs()["manipulate"]] == ["revival_time", "parity_freq", "cavity_ramsey",
                                                              "single_shot_ar", "gain_to_alpha"]
 

@@ -142,12 +142,12 @@ labdev submit bf5 mmlab.calib:run phase=ladder rerun=M1:chi_ef        # only the
 | ladder | `<tr>.ea_pi_gain` | +- 500 DAC, 25 gains, N = 1 .. 10 | `pi.gain` |
 | ladder | `g0-e0.ea_hpi_gain` | +- 2000 DAC, 25 gains, N = 1 .. 10 | `hpi.gain` |
 | ladder | `f<n>-g<n+1>.seed` (n >= 1, no scan) | energy conservation (below) | `pi.freq` |
-| ladder | `<sb>.qspec` | 1965 .. 2010 MHz, 1500 points, 20 us probe at 1000 DAC, relax 200 us; width <= 5 %, snr >= 5 (n = 0) or 3.5 | `pi.freq` |
+| ladder | `f0-g1.qspec` | 1965 .. 2010 MHz, 1500 points, 20 us probe at 1000 DAC, relax 200 us; width <= 5 %, snr >= 5 (n >= 1: no spectroscopy since 12-18, see "Phase 2 follow-ups") | `pi.freq` |
 | ladder | `<sb>.chevron` | f - 5 .. f MHz (11) x plateau 2.0 .. 4.4 us (25), 100 reps; f0 of the rate fit (AUTOCAL_LADDER) | `pi.freq` (+ `M1:swap.freq` for f0-g1) |
 | ladder | `<sb>.lenrabi` | plateau 0.0075 + 0.045 k us (50) | `pi.length` (+ `M1:swap.pi`) |
 | ladder | `<sb>.ea_freq` | +- 0.2 MHz (50), N = 1, 4, .. 22, final state e | `pi.freq` (+ `M1:swap.freq`) |
 | ladder | `<sb>.n1_map` | +- 0.6 MHz (49) x 0.85 .. 1.15 pi (5), 250 reps; change <= 0.3 MHz | `pi.freq` (+ `M1:swap.freq`) |
-| ladder | `<sb>.lenrabi_final` | 100 points over 1.5 pi | `pi.length` (+ `M1:swap.pi`) |
+| ladder | `<sb>.lenrabi_final` | 100 points over 3 pi (1.5 pi until 12-18) | `pi.length` (+ `M1:swap.pi`) |
 | manipulate | `revival_time` | one photon, wait 0.01 + 0.02 k us (200), 200 reps; change <= 30 % | `M1:revival_time` |
 | manipulate | `parity_freq` | M1:freq +- 30 MHz in 0.6 MHz steps (100), 0.1 us Gaussian at 1000 DAC, 500 reps; change <= 10 MHz | `M1:freq` |
 | manipulate | `cavity_ramsey` | alpha 0.38, 3 MHz, 100 x 0.01 us, 500 reps, slow qubit pi | `M1:freq` |
@@ -221,7 +221,7 @@ Findings on the device:
 
 ### Findings (sim)
 
-- The final length Rabi at the old setting (100 points over 1.5 pi, 0.75 of a period) reads the pi length 3-5 % short in `fitting.rabi.fit_length_rabi`, with errors 5-10x too small; on 3 pi it is unbiased. Pinned as a strict xfail (`tests/labdev/test_calib_m1_sim.py`). The node keeps the old 1.5 pi. On the device the graph's final length is 1.5 % longer than the old one (above), not shorter, so the sim bias does not explain that gap. `span_pi=3` is still the recommended change (a separate step, with its own device check).
+- The final length Rabi at the old setting (100 points over 1.5 pi, 0.75 of a period) reads the pi length 3-5 % short in `fitting.rabi.fit_length_rabi`, with errors 5-10x too small; on 3 pi it is unbiased. Pinned as a strict xfail (`tests/labdev/test_calib_m1_sim.py`). The node keeps the old 1.5 pi. On the device the graph's final length is 1.5 % longer than the old one (above), not shorter, so the sim bias does not explain that gap. `span_pi=3` is still the recommended change (a separate step, with its own device check). **Correction (12-18, stream J):** the cause was the simulator (unsnapped length steps), not the estimator; see "Fix in passing" in the storage section.
 
 ### Tests
 
@@ -279,10 +279,12 @@ Groups: the four EA nodes of a mode (`floquet.M1-S<k>`, skippable); each phase-m
 ### Phase 2 follow-ups (in `mmlab/calib/m1.py`)
 
 - **f<n>-g<n+1> spectroscopy for n >= 1 removed.** The energy-conservation seed centres the chevron (offset 0, the same 5 MHz window). Reason: at the old settings the line has SNR 2.0-3.0 on bf5 in both codes, it reads 3.5-3.8 MHz above the resonance, and the seed is within 35 kHz of the N = 1 map result. 3x reps would cost 3 x 15 min for a number that only places a 5 MHz window. Sim: `tests/labdev/test_calib_m1_sim.py` (f1-g2 spoiled by 0.7 MHz: the seed and the chevron find it).
-- **`lenrabi_final` over 3 pi** (was 1.5 pi: 3-5 % short in the sim). The strict xfail is now a passing test.
+- **`lenrabi_final` over 3 pi** (was 1.5 pi). 1.5 periods fix the frequency better than 0.75. The 3-5 % short pi on 1.5 pi in the sim was a simulator defect (next section), not the estimator; with the fix both spans are unbiased. The strict xfail is now a passing test (3 pi and 1.5 pi).
 - **Kerr node** `kerr` (manipulate, with `kerr=true`): `mmlab.m1.cavity_kerr` at 5 displacements 0.5-1.7, 161 waits over 8 us, 1 MHz virtual detuning, 300 reps; `assess_kerr_ramsey` (TRUST); UNRESOLVED widens the window; |K| > 0.1 MHz is CHANGE_TOO_LARGE. Writes `M1:kerr`.
 
 ### Fix in passing
+
+**The simulator played unsnapped swept pulse lengths (49ebc25).** The compiler plays a swept pulse length with its start and step rounded to whole generator fabric cycles, and reports those values as the data's x. The simulator played the requested steps. On the f0-g1 sideband (399.36 MHz fabric clock) the requested / played step ratio is 1.052, 1.052 and 0.956 for the three length Rabi spans: exactly the fitted / true Rabi frequency of the old strict xfail (0.4999 / 0.5016 / 0.548 against 0.5268). Now `timeline.snap_pulse_steps` is the one rule; `compile._gen_snap` and `Responder.load` both call it (`tests/labdev/test_sim_played_lengths.py`). The storage and Floquet sim tolerances that the defect forced wider are tightened (full swap abs 0.01, Floquet swap fraction rel 0.01, locate gain rel 0.03).
 
 `fitting.oscillation.max_freq` capped the fitted frequency at 50 periods of the scan when that was above the Nyquist frequency (scans under ~100 points). A sampled sine above the Nyquist frequency has the same residual as its alias below it: a 24-point Floquet chevron row fitted 3.85 MHz instead of 0.26 MHz in the sim. The bound is now the Nyquist frequency of the smallest step. Effect on the pinned runs: one stored swap Rabi (cbj9d) moves by 3e-9 relative.
 

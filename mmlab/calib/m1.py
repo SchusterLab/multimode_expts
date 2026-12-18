@@ -3,9 +3,9 @@ mmlab/m1.py and the fitting contract with autocal's limits (stream G of docs/lab
 
 Ladder, up to |top> (default 2): for n < top, the qubit rungs g<n>-e<n>, e<n>-f<n> and the sideband f<n>-g<n+1>.
   rung:     <tr>.seed (no scan) -> <tr>.ramsey -> <tr>.amprabi -> <tr>.ea_pi_gain [-> <tr>.ea_hpi_gain on g0-e0]
-  sideband: <sb>.seed (n >= 1) -> <sb>.qspec -> <sb>.chevron -> <sb>.lenrabi -> <sb>.ea_freq -> <sb>.n1_map
-            -> <sb>.lenrabi_final
-Manipulate: revival_time -> parity_freq -> cavity_ramsey -> single_shot_ar -> gain_to_alpha [-> kerr, on request].
+  sideband: f0-g1.qspec | f<n>-g<n+1>.seed (n >= 1) -> <sb>.chevron -> <sb>.lenrabi -> <sb>.ea_freq -> <sb>.n1_map
+            -> <sb>.lenrabi_final (3 pi)
+Manipulate: revival_time -> parity_freq -> cavity_ramsey -> single_shot_ar -> gain_to_alpha [-> kerr, with kerr=true].
 
 The settings are the old autocal's (experiments/autocal/_ladder.py and _manipulate.py, from
 multiphoton_calibration_v2.ipynb, frame 'rest'), in v2 units: gains as fractions of full scale (v1 DAC / 32766), times
@@ -379,9 +379,14 @@ def _sb_seed_reads(n):
 
 
 def sb_qspec_node(dev, n, center=1987.5, span=45.0, npts=1500, gain=1000 * DAC, length=20.0, reps=500, relax=200.0):
-    """f<n>-g<n+1> spectroscopy (old ladder.<sb>.qspec, cells 44-46): 1965 .. 2010 MHz in 1500 points, a 20 us probe
-    at 1000 DAC, relax 200 us. Only places the chevron window. Line check: width <= 5 % of the scan, snr >= 5 (n = 0)
-    or 3.5 (n >= 1: less contrast, the lower sideband line beside it)."""
+    """f0-g1 spectroscopy (old ladder.<sb>.qspec, cells 44-46): 1965 .. 2010 MHz in 1500 points, a 20 us probe at
+    1000 DAC, relax 200 us. Only places the chevron window. Line check: width <= 5 % of the scan, snr >= 5 (n = 0;
+    3.5 for n >= 1).
+    Only f0-g1 has this node since 12-18 (stream J). For n >= 1 the line is too weak at these settings in both codes
+    (bf5 0.40 mA 12-17/18: SNR 2.0-3.0 in all four first tries, the graph passed only with 3x reps), it reads 3.5-3.8
+    MHz above the resonance (the strong long probe shifts it), and the energy-conservation seed is within 35 kHz of
+    the N = 1 map result (G1/G2). So for n >= 1 the seed centres the chevron (offset 0, the same 5 MHz window) and the
+    15-minute spectroscopy is not run: more reps would only buy a worse number."""
     scan = E.sideband_spectroscopy(dev, n, Sweep(center - span / 2, center + span / 2, int(npts)), gain=gain,
                                    length=length, reps=reps, relax=relax)
     fit = fit_line_node(max_width_frac=0.05, min_snr=5.0 if n == 0 else 3.5)
@@ -409,11 +414,11 @@ def sb_chevron_node(dev, n, center=None, offset=-2.5, width=5.0, nf=11, start=2.
 
 def sb_lenrabi_node(dev, n, start=0.0075, step=0.045, npts=50, span_pi=None, reps=100, relax=RELAX):
     """Sideband length Rabi at the stored frequency and gain (old ladder.<sb>.lenrabi, cells 53-55): plateau from 3
-    generator cycles in 50 steps of 0.045 us. The final one (lenrabi_final, cells 63-64): 100 steps over 1.5 pi
-    (`span_pi`: step = span_pi x pi / npts). Writes the pi length.
-    Finding (sim, tests/labdev/test_calib_m1_sim.py): a 1.5 pi scan is 0.75 of a period, and fit_length_rabi reads the
-    pi length 3-5 % short there, with errors 5-10x too small; a 3 pi scan is unbiased. The default stays the old 1.5 pi
-    until the device comparison is done."""
+    generator cycles in 50 steps of 0.045 us. The final one (lenrabi_final): 100 steps over 3 pi (`span_pi`: step =
+    span_pi x pi / npts). Writes the pi length.
+    Since 12-18 (stream J) the final scan covers 3 pi, not the old 1.5 pi (cells 63-64): 1.5 periods fix the
+    frequency better than 0.75. (The 3-5 % short pi on 1.5 pi seen in the sim before 12-18 was the simulator, which
+    played unsnapped length steps; with that fixed both spans are unbiased, tests/labdev/test_calib_m1_sim.py.)"""
     tr = dev.mode(MODE).sideband(n)
     if span_pi:
         step = float(span_pi) * float(dev.get(MODE, f"ladder.{tr.name}.pi.length")) / float(npts)
@@ -457,19 +462,23 @@ def sideband_nodes(n: int) -> list:
     swap_f = [f"{MODE}:swap.freq"] if n == 0 else []
     swap_pi = [f"{MODE}:swap.pi"] if n == 0 else []
     base = READOUT + prep(sb)
-    nodes = []
-    if n >= 1:
-        nodes.append(_mk(f"{sb}.seed", _sb_seed, _sb_seed_reads(n), [key(sb, "freq")], reps=None, n=n))
+    if n == 0:
+        # f0-g1: the spectroscopy places the chevron window (it reads ~3.5 MHz above the chevron: offset -2.5 MHz)
+        nodes = [_mk(f"{sb}.qspec", sb_qspec_node, base, [key(sb, "freq")], span="span", n=n)]
+        offset = -2.5
+    else:
+        # n >= 1: the energy-conservation seed is the chevron's centre (no spectroscopy; see sb_qspec_node)
+        nodes = [_mk(f"{sb}.seed", _sb_seed, _sb_seed_reads(n), [key(sb, "freq")], reps=None, n=n)]
+        offset = 0.0
     nodes += [
-        _mk(f"{sb}.qspec", sb_qspec_node, base, [key(sb, "freq")], span="span", n=n),
         _mk(f"{sb}.chevron", sb_chevron_node, base + pk(sb, skip=("length",)), [key(sb, "freq")] + swap_f,
-            span="width", n=n),
+            span="width", n=n, offset=offset),
         _mk(f"{sb}.lenrabi", sb_lenrabi_node, base + pk(sb, skip=("length",)), [key(sb, "length")] + swap_pi,
             span="step", n=n),
         _mk(f"{sb}.ea_freq", sb_ea_freq_node, base + pk(sb), [key(sb, "freq")] + swap_f, span="band", n=n),
         _mk(f"{sb}.n1_map", sb_n1_node, base + pk(sb), [key(sb, "freq")] + swap_f, n=n),
         _mk(f"{sb}.lenrabi_final", sb_lenrabi_node, base + pk(sb), [key(sb, "length")] + swap_pi, span="step", n=n,
-            npts=100, span_pi=1.5),
+            npts=100, span_pi=3.0),
     ]
     return nodes
 
@@ -589,7 +598,7 @@ def fit_kerr_node(detuning: float, f_drive: float, g2a: float):
     return fit
 
 
-@node(reads=_u(READOUT, DISPLACE, SLOW_PI), writes=[f"{MODE}:kerr"], span="span")
+@node(reads=_u(READOUT, DISPLACE, SLOW_PI), writes=[f"{MODE}:kerr"], name="kerr", span="span")
 def kerr_node(dev, alpha_lo=0.5, alpha_hi=1.7, n_alpha=5, start=0.01, span=8.0, n=161, detuning=1.0, max_abs=0.1,
               reps=300, relax=RELAX):
     """The M1 self-Kerr (on request; manipulate phase with kerr=true): the cavity Ramsey at n_alpha displacements
