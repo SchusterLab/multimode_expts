@@ -1,4 +1,5 @@
-"""Automated calibration: readout -> qubit -> manipulate photon ladder -> M1 properties -> storage swap.
+"""Automated calibration: manipulate photon ladder -> M1 properties -> storage swap (the readout and qubit phases are
+node graphs on the new core since 2026-12-17: mmlab/calib, docs/labdev/nodes.md; mmlab.autocal runs them first).
 
 The steps reproduce measurement_notebooks/QEC/single_qubit_autocalibrate_v2.ipynb and
 multiphoton_calibration_v2.ipynb (settings and order), with a fit-quality check before every config change and a
@@ -16,16 +17,16 @@ copies its classes into the ``experiments`` namespace; it skips names that start
 """
 import yaml
 
-from experiments.autocal import _ladder, _manipulate, _qubit, _storage
+from experiments.autocal import _ladder, _manipulate, _storage
 from experiments.autocal._core import AutocalRun, AutocalStop, Change, Outcome, Override, Phase, Step, supervise
 
 
-def default_phases(station, ladder_top=2, storage_mode=4, ladder_frame='rest', ladder_reference=None, res_spec=False):
-    """readout, qubit, ladder (up to |ladder_top>), manipulate, storage (M1-S<storage_mode> swap; an int or a list).
+def default_phases(station, ladder_top=2, storage_mode=4, ladder_frame='rest', ladder_reference=None):
+    """ladder (up to |ladder_top>), manipulate, storage (M1-S<storage_mode> swap; an int or a list).
     ladder_frame: 'rest' (Ramsey) or 'driven' (frequency error amplification) for the qubit rungs (see _ladder).
     ladder_reference: device.multiphoton table for the seed offsets of the upper rungs (driven frame, see _ladder.phases).
-    res_spec: include the resonator spectroscopy (off: not routine, see _qubit.phases)."""
-    return (_qubit.phases(res_spec=res_spec) + _ladder.phases(station, top=ladder_top, frame=ladder_frame, reference=ladder_reference)
+    The readout and qubit phases are mmlab/calib node graphs (docs/labdev/nodes.md)."""
+    return (_ladder.phases(station, top=ladder_top, frame=ladder_frame, reference=ladder_reference)
             + _manipulate.phases()
             + _storage.phases(mode=storage_mode))
 

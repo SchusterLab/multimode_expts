@@ -66,12 +66,12 @@ labdev stores a configuration version when a job ends (also when it fails or ret
 | qubit | `ge_amprabi` (gain 0 .. 18000 DAC) | `q:qubit.{pi_gain, hpi_gain}` | `qubit.ge_amprabi` |
 | qubit | `ge_ramsey_fine` (0.1 MHz, 100 us, active reset) | `q:qubit.f_ge`, `q:qubit.T2r` (when resolved) | `qubit.ge_ramsey_fine` |
 | qubit | `t1_ge` (0 .. 1980 us) | `q:qubit.T1` | `qubit.t1_ge` |
-| qubit | `echo` (0 .. 300 us) | `q:qubit.T2e` | new |
+| qubit | `echo` (0 .. 600 us, 4 fringe periods) | `q:qubit.T2e` | new |
 | qubit | `ef_spec` (25 MHz around f_ef; limit 10 MHz) | `q:qubit.f_ef` | `qubit.ef_spec` |
 | qubit | `ef_ramsey` (0.1 MHz, 80 us, active reset) | `q:qubit.f_ef` | `qubit.ef_ramsey` |
 | qubit | `ef_amprabi` (gain 0 .. 17880 DAC) | `q:qubit.{pi_ef_gain, hpi_ef_gain}` | `qubit.ef_amprabi` |
 | qubit | `ef_ramsey_fine` (0.1 MHz, 100 us) | `q:qubit.f_ef` | `qubit.ef_ramsey_fine` |
-| qubit | `t1_ef` (0 .. 495 us) | `q:qubit.T1_ef` | `qubit.t1_ef` |
+| qubit | `t1_ef` (0 .. 495 us) | `q:qubit.T1_ef` (indicative, see Findings) | `qubit.t1_ef` |
 | qubit | `single_shot_final` (F >= 0.85) | `q:readout.{phase, threshold, Ig, Ie, confusion.plain}` | `qubit.single_shot_final` |
 | qubit | `active_reset` (heralded; F >= 0.85, herald keeps >= 50 %) | `q:readout.confusion.active_reset` | new |
 
@@ -83,11 +83,23 @@ Differences from the old autocal, on purpose:
 - Echo and the active-reset check are new; the old autocal has no error amplification for the bare qubit, so neither has the graph.
 - Ramsey frequency from the timeline frame convention (`delta = detuning - fringe frequency`), the same candidate as the old `f_adjust` (the smaller of the two) whenever the fringe frequency is positive.
 
+## What the graph replaced
+
+- `mmlab.autocal:autocal` runs the readout and qubit phases as these graphs, first in the same job (`mmlab.calib.run` per phase, values with `ctx.set_param`); the v1 phases after them (ladder, manipulate, storage, Floquet, acceptance) are built from the configuration the graph wrote. A stopped graph phase stops the job (ok false) before any v1 phase. `steps`, `start_at`, `stop_at` and `overrides` apply to the v1 phases; the graph takes `only`, `rerun` and `params` through `mmlab.calib:run`.
+- The graph needs a configuration with native keys. The calibrated bias branches `flux-0.15mA`, `flux-0.40mA`, `flux-0.45mA` are still in the v1 form: migrate each (`mmlab.migrate:native`) before an autocal with readout or qubit runs on it. On a v1-form branch `mmlab.autocal` refuses those phases with that message; the v1 phases still run there.
+- Deleted from `experiments/autocal/_qubit.py`: `phases()` and the steps only it used (resonator spectroscopy, ge/ef spectroscopy, the Ramsey and T1 evaluations, the ef Rabi settings); `default_phases` no longer has readout and qubit. Kept, because other code uses them: the single-shot settings and check (`SINGLESHOT`, `SS_RESET`, `_ss_eval`: manipulate.single_shot_ar), the Ramsey and Rabi fits of a job (`ramsey_fit`, `rabi_fit`: ladder, manipulate), and the ge/ef Ramsey and Rabi step settings that guan's notebooks import (`GERAMSEY`, `EFRAMSEY`, `ramsey_pre`, `AMPRABI`, `amprabi_pre`, `_amprabi_eval`; `measurement_notebooks/guan/20261210_*.py`).
+
 ## Tests
 
 - `tests/test_core_node.py` (pure, a fake backend with scripted results): edges and re-run sets, read and write enforcement (also inside the check), the audit, the rule per reason and its budget, the 3-try cap, a change too large stops and keeps the passed values, a skip puts back its group, a restart, a job error retried once, reason codes from the real fitting checks.
 - `tests/test_calib_nodes.py`: every node reads exactly what it declares on the bf5 0.40 mA configuration; the qubit graph's edges; SCAN_TOO_SHORT on synthetic data and on the stored run c5g5v.
 - `tests/labdev/test_calib_sim.py` (labdev env, the core's mock board and simulator, known truth): the readout and qubit phases through `mmlab.calib.run` end with the true f_ge, f_ef, pi gains, T1, T1_ef, T2E and an aligned readout; t1_ge passes through SCAN_TOO_SHORT -> lengthen; a forced failure (the ef line 15 MHz away) stops at ef_spec with CHANGE_TOO_LARGE and keeps the ge values; a noisy Ramsey gets more reps and passes; `only=` runs only the named nodes.
+
+## Findings on the device
+
+- **T1_ef is an indicative value.** The ef T1 sequence (pi_ge, pi_ef, wait, pi_ge, read) does not give one exponential: the e population that f decays into, and its slow decay to g (T1 ~ 350 us), have their own readout blobs, so a one-exponential fit on any IQ axis mixes the fast and the slow part, with weights set by the axis. Refits of the same runs (bf5 12-17, 0..495 us, 50 reps): c3ay2.11 principal axis 156 / I 67 / Q 252 us; c6by4 103 / 55 / 148; c2jw2 94 / 123 / 25; the old autocal's c28m5.11 (Q) 187 us. A two-exponential fit with T1 fixed gives 90-110 us for c3ay2.11 and c2jw2, with 40-130 us errors at 50 reps. This limits the old autocal, the timeline experiment and the node alike. Until a fixed-T1 two-exponential estimator (with more reps) replaces it, `q:qubit.T1_ef` is indicative only; no node reads it (`tests/test_calib_nodes.py`).
+- **Echo with a fringe.** A zero-detuning echo (decay of I, T1 model, 0..300 us) gave T2E 141(18) us (c3ay2.6); the fringe method (virtual detuning, exponential envelope) gave 188-246 us on 0..400 us (stream C, chdr9 / cer44). The fringe separates the decay from the drift of the offset. The echo node uses the fringe (4 periods over 600 us) since c1748c4.
+- **Relax.** T1, T1_ef and echo run with 2500 us relax (7 x T1), so the qubit starts in g.
 
 ## On the device (bf5, coupler 0.4 mA)
 

@@ -319,15 +319,16 @@ def test_default_plan_builds_every_step_on_a_mock_station(mock_station, tmp_path
     run = AutocalRun(mock_station, None, default_phases(mock_station), out_dir=tmp_path)
     rows = run.budget(verbose=False)
     names = [r[1] for r in rows]
-    assert names[0] == 'readout.single_shot' and names[-1].startswith('storage.M1-S4')   # res_spec: opt-in (12-10)
-    assert 'readout.res_spec' in [st.name for ph in default_phases(mock_station, res_spec=True) for st in ph.steps]
+    # the readout and qubit phases are mmlab/calib node graphs (12-17): the v1 plan starts at the ladder
+    assert names[0].startswith('ladder.') and names[-1].startswith('storage.M1-S4')
+    assert not [n for n in names if n.startswith(('readout.', 'qubit.'))]
     assert {'ladder.f0-g1.chevron', 'ladder.f1-g2.ea_freq', 'manipulate.gain_to_alpha'} <= set(names)
-    assert 0.5 < sum(r[2] for r in rows) / 3600 < 4
+    assert 0.3 < sum(r[2] for r in rows) / 3600 < 4
     for ph, st in run.steps():                               # every acquisition step keeps the coupler yoko ramp on
         assert st.expt is None or st.defaults.get('avoid_yoko') is False, st.name
 
 
-@pytest.mark.parametrize('name', ['qubit.t1_ge', 'ladder.f0-g1.lenrabi', 'ladder.f1-g2.n1_map', 'manipulate.single_shot_ar',
+@pytest.mark.parametrize('name', ['ladder.f0-g1.lenrabi', 'ladder.f1-g2.n1_map', 'manipulate.single_shot_ar',
                                   'storage.M1-S4.ea_freq_coarse'])
 def test_mock_acquisition_is_rejected_and_nothing_applied(mock_station, tmp_path, name):
     """Mock data is flat: the step runs end to end (compile, acquire, evaluate) and its check must reject it."""
