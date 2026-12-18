@@ -41,15 +41,32 @@ Rules the compiler holds in one place:
 | `resonator_spectroscopy` | `single_qubit/resonator_spectroscopy.py` | `spectroscopy.fit_resonator` on abs(z) |
 | `qubit_spectroscopy` (ge, ef) | `pulse_probe_spectroscopy.py`, `pulse_probe_ef_spectroscopy.py` | `spectroscopy.fit_lorentzian` |
 | `amplitude_rabi` (ge, ef) | `amplitude_rabi.py` | `rabi.fit_amplitude_rabi` |
-| `length_rabi` (gauss: one timeline per length; const: hardware sweep) | `length_rabi.py` | `rabi.fit_length_rabi` |
+| `length_rabi` (gauss: one timeline per length; const: hardware sweep) | `length_rabi.py` (deleted) | `rabi.fit_length_rabi` |
 | `ramsey` (ge, ef; optional active reset) | `t2_ramsey.py` | `ramsey.fit_ramsey`; `delta` = f_qubit - f_pulse |
 | `t1` (ge, ef) | `t1.py` | `decay.fit_t1` |
-| `echo` (CP, CPMG, num_pi) | `t2_echo.py` | `decay.fit_t1` (detuning 0) or `ramsey.fit_echo` |
+| `echo` (CP, CPMG, num_pi) | `t2_echo.py` (deleted) | `decay.fit_t1` (detuning 0) or `ramsey.fit_echo` |
 | `single_shot` (optional active reset, heralded) | `single_shot.py` | `single_shot.assess_single_shot` |
 | `active_reset` (composite on `branch`) | `MMProgramV2.active_reset` (qubit part) | - |
 | `error_amplification` (pi, hpi; gain or frequency) | `error_amplification.py` | `error_amplification.ea_product` + `fit_error_amplification` |
 
 The 1D estimators get the trace projected on its principal axis in the IQ plane, so a fit does not depend on the readout phase (the ef T1 moves along Q).
+
+## Ports: deleted or kept
+
+Deleted: `mmlab/experiments/single_qubit/length_rabi.py` and `t2_echo.py`. Only their tests used them. Their schedules on the pinned config are frozen in `tests/data/sequencer_port_frozen.json`, and the equivalence tests compare the timelines with those rows.
+
+Kept until stream D (autocal on timelines), because autocal or other ports still import them:
+
+| Port | Used by |
+|---|---|
+| `single_shot.py` | autocal (readout steps), other ports (`active_reset_single_shot`, the cavity experiments) |
+| `pulse_probe_spectroscopy.py`, `pulse_probe_ef_spectroscopy.py` | autocal qubit and ladder steps |
+| `t2_ramsey.py` | autocal Ramsey steps |
+| `amplitude_rabi.py` | autocal amplitude Rabi steps |
+| `t1.py` | autocal T1 steps |
+| `error_amplification.py` | autocal ladder and storage steps |
+| `resonator_spectroscopy.py` | `flux_sweep`, `sequential_experiment` |
+| `active_reset_single_shot.py` | not replaced: a different experiment (reset fidelity per stage, man and storage reset) |
 
 ## Deviations from the ports (each checked exactly in `tests/labdev/test_sequencer_equivalence.py`)
 
@@ -71,6 +88,6 @@ DEVICE_TABLE
 ## Tests
 
 - `tests/test_core_timeline.py`, `tests/test_core_readout.py`, `tests/test_core_imports.py`: pure (frames against hand-worked numbers, sweeps, JSON, shot layout; only `compile.py` and `mock.py` import qick).
-- `tests/labdev/test_sequencer_equivalence.py`: every experiment against its port, pulse by pulse, with the deviations above checked exactly.
+- `tests/labdev/test_sequencer_equivalence.py`: every experiment against its port (or the port's frozen schedule), pulse by pulse, with the deviations above checked exactly.
 - `tests/labdev/test_sequencer_sim.py`: known truth through the whole path (timeline -> compile -> mock board -> sim -> estimator), the no-signal failure case, and the job entry on a fake ctx.
 - `tests/labdev/test_sequencer_golden.py`: compiled pulse lists pinned in `tests/data/sequencer_golden.json` (regenerate with `tests/labdev/sequencer_golden.py`, review the diff).

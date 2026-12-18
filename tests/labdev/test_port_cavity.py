@@ -402,42 +402,6 @@ def test_sideband_t1_general(cfg):
     x.analyze()
 
 
-# ---- length_rabi --------------------------------------------------------------------------------------------------
-LENRABI = dict(start=0.01, step=0.01, expts=5, pulse_type="gauss", checkZZ=False, checkEF=False, pulse_ge=True,
-               repeat_time=1, pre_pulse=False)
-
-
-@pytest.mark.parametrize("ptype, check_ef, gain", [("gauss", False, None), ("const", False, 3000),
-                                                   ("gauss", True, None)])
-def test_length_rabi(cfg, ptype, check_ef, gain):
-    from mmlab.experiments.single_qubit.length_rabi import LengthRabiExperiment
-    e = dict(LENRABI, pulse_type=ptype, checkEF=check_ef, repeat_time=2)
-    if gain is not None:
-        e["gain"] = gain
-    x = make(LengthRabiExperiment, cfg, respond=noisy, **e)
-    d = x.acquire()
-    for k in ("xpts", "avgi", "avgq", "amps", "phases"):
-        assert d[k].shape == (5,), k
-    p, last, q = x.prog, 0.05, 0
-    pp = cfg.device.qubit.pulses
-    f = cfg.device.qubit.f_ef[q] if check_ef else cfg.device.qubit.f_ge[q]
-    g = gain if gain is not None else (pp.pi_ef.gain[q] if check_ef else pp.pi_ge.gain[q])
-    assert p.get_pulse_param("pi_test", "freq") == pytest.approx(f, abs=1e-3)
-    assert p.get_pulse_param("pi_test", "gain") == pytest.approx(g * G, abs=1e-6)
-    want = 4 * last if ptype == "gauss" else last                    # Gaussian: sigma = length, 4 sigma long
-    assert p.get_pulse_param("pi_test", "total_length") == pytest.approx(want, abs=3e-3)
-    names = pulses_on(p, p._ch(p.qubit_chs))
-    assert names == (["pi_qubit_ge", "pi_test", "pi_test", "pi_qubit_ge"] if check_ef else ["pi_test", "pi_test"])
-    x.analyze()
-
-
-@pytest.mark.parametrize("bad", [dict(checkZZ=True), dict(pre_pulse=True), dict(pulse_type="flat_top")])
-def test_length_rabi_unported(cfg, bad):
-    from mmlab.experiments.single_qubit.length_rabi import LengthRabiExperiment
-    with pytest.raises((NotImplementedError, ValueError)):
-        make(LengthRabiExperiment, cfg, **dict(LENRABI, **bad)).acquire()
-
-
 # ---- length_rabi_general -----------------------------------------------------------------------------------------
 LRG = dict(start=0.007, step=0.025, expts=5, gain=4000, ramp_sigma=0.005, freq=3425.5564, use_arb_waveform=False,
            pi_ge_before=True, pi_ef_before=True, pi_ge_after=True, prepulse=False, pre_sweep_pulse=PREP)
