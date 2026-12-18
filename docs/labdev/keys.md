@@ -70,7 +70,7 @@ The map, v1 to native (all of it is in `mmlab/legacy.py`, as tables):
 | swap table `dr_jp_phase` `{pair: deg}` | `R:swap.dr_jp_phase.<pair>` |
 | Floquet table row `R`: `pi_frac`, `freq (MHz)`, `gain (DAC units)`, `len (mus)`, `ramp_sigma (mus)`, `phase_from_<R2> (deg)`, `gauss_n_sigma`, `waveform`, `gauss_sigma (mus)` | `R:floquet.{pi_frac, freq, gain, length, ramp_sigma, phase_from.<R2>, gauss_n_sigma, waveform, gauss_sigma}` |
 
-Not carried over: `mm.multiphoton.*` (the multiphoton YAML: `MMProgramV2.multiphoton_cfg` and `LabdevStation.multimode_cfg` were set from it and read by nothing), the tables' `last_update` column (labdev's value history replaces it; read by nothing), empty cells.
+Not carried over: `mm.multiphoton.*` (the multiphoton YAML: `MMProgramV2.multiphoton_cfg` and `LabdevStation.multimode_cfg` were set from it and read by nothing; both are removed, and nothing on the labdev line reads the YAML), the tables' `last_update` column (labdev's value history replaces it; read by nothing), empty cells.
 
 Exactness. `tests/test_legacy.py` checks `to_v1(native(x)) == x` for every leaf and every table cell, on both pinned config sets and on the three bias branches (`flux-0.15mA`, `flux-0.40mA`, `flux-0.45mA`, stored in `tests/data/labdev_config`), and that each v1 value lands on exactly one key and comes back from it. Gains and trigger offsets go back by the exact inverse: a v1 integer comes back as that integer; a non-integer comes back as the float with the same native value (the original, except for float pairs that the division cannot tell apart, which the register cannot tell apart either).
 

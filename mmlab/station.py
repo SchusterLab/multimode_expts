@@ -167,7 +167,6 @@ class LabdevStation:
         self.native = native          # the configuration holds native keys (write back in native keys)
         self.ds_storage = cfg.device.storage._ds_storage
         self.ds_floquet = cfg.device.storage._ds_floquet
-        self.multimode_cfg = AttrDict(getattr(cfg, "_multiphoton", None) or {})
         self.im = {cfg.aliases.soc: soc}
         self.workdir = Path(workdir)
         self.experiment_name = "mmlab"

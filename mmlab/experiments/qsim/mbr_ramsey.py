@@ -147,8 +147,6 @@ def encoder_pads_us(cfg, soccfg, occupations, expt: dict, program=MBRRamseyProgr
         c = AttrDict(deepcopy({k: v for k, v in cfg.items() if not k.startswith("_")}))
         c.device.storage._ds_storage = cfg.device.storage._ds_storage
         c.device.storage._ds_floquet = cfg.device.storage._ds_floquet
-        if "_multiphoton" in cfg:
-            c._multiphoton = cfg._multiphoton
         e = dict(qubits=[0], reps=1, rounds=1)
         e.update(expt)
         e.update(spectroscopy_occupations=list(occ), spectroscopy_final_occupations=list(occ), floquet_cycle=0,

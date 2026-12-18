@@ -85,8 +85,6 @@ def job_experiment(cls, cfg, soccfg, expt: dict, soc=None):
     c = AttrDict(deepcopy({k: v for k, v in cfg.items() if not k.startswith("_")}))
     c.device.storage._ds_storage = cfg.device.storage._ds_storage
     c.device.storage._ds_floquet = cfg.device.storage._ds_floquet
-    if "_multiphoton" in cfg:
-        c._multiphoton = cfg._multiphoton
     c.expt = AttrDict(deepcopy(dict(expt)))
     if "relax_delay" in c.expt:
         c.device.readout.relax_delay = [c.expt.relax_delay]
@@ -121,8 +119,6 @@ def _program_cfg(cfg, expt: dict):
     c = AttrDict(deepcopy({k: v for k, v in cfg.items() if not k.startswith("_")}))
     c.device.storage._ds_storage = cfg.device.storage._ds_storage
     c.device.storage._ds_floquet = cfg.device.storage._ds_floquet
-    if "_multiphoton" in cfg:
-        c._multiphoton = cfg._multiphoton
     c.expt = AttrDict(dict(qubits=[0], reps=1, rounds=1, **{k: v for k, v in expt.items()
                                                              if k not in ("qubits", "reps", "rounds")}))
     return c

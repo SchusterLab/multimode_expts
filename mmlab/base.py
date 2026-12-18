@@ -247,11 +247,6 @@ class MMProgramV2(AveragerProgramV2, MM_base):
             raise ValueError("swap datasets not attached to cfg (mmlab.config attaches them)")
         self.dataset, self.dataset_floquet = dev.storage._ds_storage, dev.storage._ds_floquet
         self.ramp_sigma_us = dev.manipulate.ramp_sigma
-        mp = getattr(cfg, "_multiphoton", None)
-        if mp is None:
-            import yaml
-            mp = yaml.safe_load((HW.REPO / "configs" / dev.multiphoton_config.file).read_text())
-        self.multiphoton_cfg = AttrDict(mp)
 
     def MM_base_initialize(self):
         """Declare the lines, the readout, the standard qubit pulses and the readout pulse (v1 MM_base_initialize)."""

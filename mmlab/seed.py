@@ -4,9 +4,10 @@
 
 The physical part (backend, instruments, limits, wiring) comes from labdev's devices/bf5.yaml when given (--physical
 FILE), else a minimal one; `mm_hw` is the v2 wiring translated port by port from the config set's v1 indices.
-The config set's documents go under target "" as `mm.*` starting values: labdev stores one value per leaf
-(mm.hardware.device.qubit.f_ge, ...), each with its own history; `config import` only adds values the store lacks,
-so measured values are never overwritten by a seed.
+The config set becomes native keys (mmlab/core/keys.py, docs/labdev/keys.md) under their targets (`q`, `M1`, `S4`,
+`M1-S4`, ...; "" for the whole setup), nested by the dots of each key as a setup file holds them: labdev stores one
+value per leaf, each with its own history; `config import` only adds values the store lacks, so measured values are
+never overwritten by a seed.
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ import sys
 
 import yaml
 
-from . import config
+from . import config, legacy
 
 
 def setup_doc(config_set: str = "preload_current", physical: dict | None = None, sim: bool = False) -> dict:
@@ -29,7 +30,15 @@ def setup_doc(config_set: str = "preload_current", physical: dict | None = None,
     doc.setdefault("targets_key", "targets")
     doc["mm_hw"] = {"dacs": dict(v2.hw.soc.dacs), "adcs": dict(v2.hw.soc.adcs)}
     doc["mm_hw_report"] = v2._v2_report
-    doc.setdefault("targets", {})[""] = config.values_from_files(**files)
+    targets = doc.setdefault("targets", {})
+    for target, kv in legacy.native(v2).items():
+        node = targets.setdefault(target, {})
+        for key, value in kv.items():
+            *path, last = key.split(".")
+            n = node
+            for k in path:
+                n = n.setdefault(k, {})
+            n[last] = value
     return json.loads(json.dumps(doc))
 
 

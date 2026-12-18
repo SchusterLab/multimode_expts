@@ -1,10 +1,10 @@
 """The multimode cfg (`hw`, `device`, `aliases`, datasets attached) for v2 programs, built without MultimodeStation.
 
 Two sources, one shape:
-  * files: the four configs the station loads (hardware YAML, multiphoton YAML, M1-storage and Floquet swap CSVs),
-    e.g. a pinned set (`pinned()`, tests) or a config version from pippin's archive;
+  * files: the configs the v1 station loads (hardware YAML, M1-storage and Floquet swap CSVs; the multiphoton YAML is
+    not read: nothing on the labdev line uses it), e.g. a pinned set (`pinned()`, tests);
   * labdev, v1 form: the setup's values (`from_values`): `mm.hardware` (the hardware config document),
-    `mm.multiphoton`, `mm.storage_swap_csv` and `mm.floquet_swap_csv` (the CSV text, byte for byte), with `mm_hw` from
+    `mm.storage_swap_csv` and `mm.floquet_swap_csv` (the CSV text, byte for byte; `mm.multiphoton` is ignored), with `mm_hw` from
     the setup description as the v2 wiring. A job updates one field with ctx.set_param("mm.hardware.device...", [...]).
     A configuration with native keys is read by mmlab/legacy.py instead (docs/labdev/keys.md).
 
@@ -28,11 +28,9 @@ def _datasets(storage_path: Path, floquet_path: Path):
     return datasets_from_text(Path(storage_path).read_text(), Path(floquet_path).read_text())
 
 
-def attach(cfg: AttrDict, ds_storage, ds_floquet, multiphoton: dict | None = None) -> AttrDict:
+def attach(cfg: AttrDict, ds_storage, ds_floquet) -> AttrDict:
     cfg.device.storage._ds_storage = ds_storage
     cfg.device.storage._ds_floquet = ds_floquet
-    if multiphoton is not None:
-        cfg._multiphoton = AttrDict(multiphoton)
     return cfg
 
 
@@ -49,11 +47,11 @@ def to_v2(cfg: AttrDict, wiring: dict | None = None, v1_soccfg: dict | None = No
     return cfg, report
 
 
-def from_files(hardware_config, multiphoton_config, storage_man_file, floquet_file, **v2kw) -> AttrDict:
-    hw_path, mp_path = Path(hardware_config), Path(multiphoton_config)
-    cfg = AttrDict(yaml.safe_load(hw_path.read_text()))
+def from_files(hardware_config, storage_man_file, floquet_file, multiphoton_config=None, **v2kw) -> AttrDict:
+    """A config set's files; `multiphoton_config` (one of a v1 set's four files) is not read."""
+    cfg = AttrDict(yaml.safe_load(Path(hardware_config).read_text()))
     ds_s, ds_f = _datasets(Path(storage_man_file), Path(floquet_file))
-    cfg = attach(cfg, ds_s, ds_f, yaml.safe_load(mp_path.read_text()))
+    cfg = attach(cfg, ds_s, ds_f)
     cfg, report = to_v2(cfg, **v2kw)
     cfg._v2_report = report
     return cfg
@@ -73,17 +71,16 @@ def from_values(values: dict, wiring: dict | None) -> AttrDict:
     mm = values["mm"]
     cfg = AttrDict(copy.deepcopy(mm["hardware"]))
     ds_s, ds_f = datasets_from_text(mm["storage_swap_csv"], mm["floquet_swap_csv"])
-    cfg = attach(cfg, ds_s, ds_f, mm.get("multiphoton"))
+    cfg = attach(cfg, ds_s, ds_f)
     cfg, report = to_v2(cfg, wiring=wiring)
     cfg._v2_report = report
     return cfg
 
 
-def values_from_files(hardware_config, multiphoton_config, storage_man_file, floquet_file) -> dict:
-    """The labdev values for a config set (the seed of a setup's `mm` values): the documents as they are."""
+def values_from_files(hardware_config, storage_man_file, floquet_file, multiphoton_config=None) -> dict:
+    """A config set as labdev values in the v1 form (`mm.*`, tests of that form): the documents as they are."""
     return {"mm": {
         "hardware": yaml.safe_load(Path(hardware_config).read_text()),
-        "multiphoton": yaml.safe_load(Path(multiphoton_config).read_text()),
         "storage_swap_csv": Path(storage_man_file).read_text(),
         "floquet_swap_csv": Path(floquet_file).read_text(),
     }}

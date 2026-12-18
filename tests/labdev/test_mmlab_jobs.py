@@ -126,19 +126,18 @@ def test_sources_go_through_labdev_drivers(tmp_path, monkeypatch):
 
 
 def test_seed_survives_labdev_store():
-    """labdev stores one value per leaf and rebuilds the tree in Worker.device(): the calibration must come back exact."""
+    """labdev stores one value per leaf (config import) and rebuilds the tree in Worker.device(): the seed's native
+    keys must come back exact, and the ports must get the pinned set's cfg from them."""
     pytest.importorskip("labdev")
     from labdev.config import _leaves
-    from mmlab import seed
-    vals = seed.setup_doc(sim=True)["targets"][""]
-    back: dict = {}
-    for key, value in _leaves(vals):
-        node = back
-        *path, last = key.split(".")
-        for k in path:
-            node = node.setdefault(k, {})
-        node[last] = value
-    assert back == vals
+    from mmlab import legacy, seed
+    from mmlab.core.device import is_native, values_of
+    doc = seed.setup_doc(sim=True)
+    flat = {t: dict(_leaves(sub)) for t, sub in doc["targets"].items()}
+    assert flat == legacy.native(config.pinned())
+    dev = labdev_device({k: v for k, v in doc.items() if k != "targets"}, flat)
+    assert is_native(dev) and values_of(dev) == flat
+    assert legacy.mismatches(config.pinned(), legacy.to_v1(values_of(dev), doc["mm_hw"])) == []
 
 
 def test_coupler_set_before_each_job_as_the_worker(tmp_path, monkeypatch):

@@ -48,7 +48,6 @@ def make(station: LabdevStation, cls, expt: dict) -> object:
     e.cfg = AttrDict(deepcopy(station.plain_cfg()))
     e.cfg.device.storage._ds_storage = station.ds_storage
     e.cfg.device.storage._ds_floquet = station.ds_floquet
-    e.cfg._multiphoton = station.hardware_cfg.get("_multiphoton")
     e.cfg.expt = AttrDict(expt)
     for path, value in dict(expt.get("device_overrides") or {}).items():
         _set_path(e.cfg.device, path, value)       # e.g. {"readout.gain": [600]}: this job only, config untouched
