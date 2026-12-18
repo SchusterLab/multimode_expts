@@ -10,7 +10,6 @@ import numpy as np
 import pytest
 
 from mmlab.core.device import Device
-from mmlab.core.pulse import Sweep
 from mmlab.core.sim import CavityModel, CavityShots, Model, simulate
 from mmlab.core.timeline import Timeline, delay, lower, measure, play
 
