@@ -132,6 +132,16 @@ def _frames_of(ops) -> dict:
     return fr
 
 
+def _keys_of(ops) -> tuple:
+    out: list = []
+    for o in ops:
+        if isinstance(o, Timeline):
+            out += o.keys
+        elif isinstance(o, (list, tuple)):
+            out += _keys_of(o)
+    return tuple(out)
+
+
 def play(pulse: Pulse, frame: str = "") -> Play:
     if not isinstance(pulse, Pulse):
         raise TypeError(f"play() takes a Pulse, got {type(pulse).__name__}")
@@ -184,12 +194,32 @@ def raw(fn: Callable, name: str = "") -> Raw:
 
 
 class Timeline:
-    """A sequence of operations with the frames' detunings (MHz). Nested timelines and lists are spliced in."""
+    """A sequence of operations with the frames' detunings (MHz). Nested timelines and lists are spliced in.
+    `keys`: configuration keys the timeline was built from that no pulse or readout carries (a wait such as
+    M1:revival_time); `reads()` gives them with the keys of every pulse and readout."""
 
-    def __init__(self, *ops, frames: dict | None = None, name: str = ""):
+    def __init__(self, *ops, frames: dict | None = None, name: str = "", keys=()):
         self.ops = _flat(ops)
         self.frames = {**_frames_of(ops), **{k: float(v) for k, v in (frames or {}).items()}}
         self.name = name
+        self.keys = tuple(dict.fromkeys((*_keys_of(ops), *keys)))
+
+    def reads(self) -> tuple:
+        """Every configuration key this timeline was built from (pulses, readouts, `keys`), in first-use order."""
+        out: list = []
+
+        def walk(ops):
+            for o in ops:
+                if isinstance(o, Play):
+                    out.extend(o.pulse.reads)
+                elif isinstance(o, (Measure, Branch)):
+                    out.extend(o.readout.reads)
+                    if isinstance(o, Branch):
+                        walk(o.ops)
+                elif isinstance(o, (Parallel, Repeat)):
+                    walk(o.items if isinstance(o, Parallel) else o.ops)
+        walk(self.ops)
+        return tuple(dict.fromkeys((*out, *self.keys)))
 
     def __iter__(self):
         return iter(self.ops)
@@ -205,14 +235,18 @@ class Timeline:
 
     # ---- JSON ----------------------------------------------------------------------------------------------------
     def to_dict(self) -> dict:
-        return dict(name=self.name, frames=self.frames, ops=[_op_to(o) for o in self.ops])
+        d = dict(name=self.name, frames=self.frames, ops=[_op_to(o) for o in self.ops])
+        if self.keys:
+            d["keys"] = list(self.keys)
+        return d
 
     def to_json(self, **kw) -> str:
         return json.dumps(self.to_dict(), **kw)
 
     @classmethod
     def from_dict(cls, d: dict) -> Timeline:
-        return cls(*[_op_from(o) for o in d["ops"]], frames=d.get("frames") or {}, name=d.get("name", ""))
+        return cls(*[_op_from(o) for o in d["ops"]], frames=d.get("frames") or {}, name=d.get("name", ""),
+                   keys=tuple(d.get("keys", ())))
 
     @classmethod
     def from_json(cls, s: str) -> Timeline:

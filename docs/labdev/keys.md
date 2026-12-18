@@ -38,7 +38,13 @@ dev.q.ge.hpi(phase=90); dev.q.ef.pi(gain=Sweep(0, 0.5, 51))
 dev.q.readout.pulse(); dev.q.readout.threshold
 dev.q.active_reset                    # readout, threshold, pi_ge, pi_ef, settle/margin/wait (us)
 dev.get("M1-S4", "swap.freq")         # any other target, validated
+dev.M1.ladder("e1-f1").pi()           # an M1 photon-ladder rung (qubit line); dev.M1.sideband(0).pi() (sideband line)
+dev.M1.displace(0.5, phase=90)        # alpha -> gain = alpha / M1:gain_to_alpha
+dev.prep_fock("M1", 2); dev.parity("M1", second_phase=180)    # composites: Timelines
+dev.qubit_freq("ge", n=2); dev.M1.freq_at(2)                   # the chi and Kerr frames as data
 ```
+
+The M1 keys (phase 2, 2026-12-17): the ladder, chi, Kerr, parity timing and displacement keys are native (MHz, us, gain fractions; `gain_to_alpha` is |alpha| per unit gain). The key shape did not change in phase 2, so no branch needed a new migration. Two meanings are now fixed by the device model: `M1:revival_time` is the wait from the end of the first qubit pi/2 to the start of the second (the v1 ParityDelay and ParityFreq programs added 30 ns of table gaps around it; v1 play_parity_pulse did not), and a ladder frequency of 0 means "not calibrated" (`NotCalibrated`). The f0-g1 pulse is still stored twice: `M1:ladder.f0-g1.pi.*` (read by `dev.M1.sideband(0)`) and the M1 row of the v1 swap table, `M1:swap.*` (read by the ports' `man` gate). The two differ on old config sets, so merging them would break the exact round trip; the M1 row goes when the storage phase replaces the `man` gate.
 
 `Device.from_values` checks every value against the schema (a bad value is an error; an unknown key is listed in `dev.unknown`, or refused with `strict=True`). A factory records the keys it read; an overridden field is not read and not recorded. `line` is a wiring role (`mm_hw`: qubit, readout, sideband, manipulate_in, storage_in, flux_low, flux_high), never a generator number.
 
@@ -164,21 +170,21 @@ The job converts, checks that the ports would get exactly the same cfg (it refus
 
 | key | unit | type | notes |
 |---|---|---|---|
-| `freq` | MHz | number | mode frequency (v1 device.manipulate.f_ge) |
-| `chi_ge` | MHz | number | dispersive shift with the qubit g-e |
-| `chi_ef` | MHz | number | dispersive shift with the qubit e-f |
-| `kerr` | MHz | number | self-Kerr |
-| `alpha_scale` | 1 | number | v1 device.manipulate.alpha_scale |
-| `displace_sigma` | us | number | displacement pulse sigma; range [0.0, ] |
-| `freq_to_alpha` | v1 | number | v1 device.manipulate.freq_to_alpha; **v1 pass-through** |
-| `gain_to_alpha` | alpha/fs | number | displacement amplitude per unit gain (v1 per DAC unit x 32766) |
-| `revival_stark_shift` | MHz | number | Stark shift during the parity revival wait |
-| `revival_time` | us | number | parity revival time; range [0.0, ] |
-| `revival_time_fast` | us | number | parity revival time of the fast parity; range [0.0, ] |
-| `ladder.<transition>.<pi|hpi>.freq` | MHz | number | M1 photon ladder: frequency (transition g<n>-e<n>, e<n>-f<n>, f<n>-g<n+1>; v1 device.multiphoton) |
+| `freq` | MHz | number | mode frequency, empty mode, qubit in g (v1 device.manipulate.f_ge); the displacement drive |
+| `chi_ge` | MHz | number | shift of the qubit g-e frequency per photon in this mode (g<n>-e<n> = g0-e0 + n chi_ge) |
+| `chi_ef` | MHz | number | shift of the qubit e-f frequency per photon in this mode |
+| `kerr` | MHz | number | self-Kerr: shift of the mode's n -> n+1 frequency per photon (f_n = freq + n kerr) |
+| `alpha_scale` | 1 | number | parity contrast: vacuum parity at zero displacement (fit of the gain-to-alpha scan; Wigner parity is divided by it) |
+| `displace_sigma` | us | number | displacement pulse: Gaussian sigma (4 sigma long); range [0.0, ] |
+| `freq_to_alpha` | v1 | number | v1 device.manipulate.freq_to_alpha (read only by the out_and_back port); **v1 pass-through** |
+| `gain_to_alpha` | alpha/fs | number | displacement |alpha| per unit gain of the displace_sigma Gaussian at freq (v1 per DAC unit x 32766); range [0.0, ] |
+| `revival_stark_shift` | MHz | number | qubit Stark shift during the fast parity wait (phase of its second pi/2) |
+| `revival_time` | us | number | parity wait: from the end of the first qubit pi/2 to the start of the second (q:qubit.hpi_*); range [0.0, ] |
+| `revival_time_fast` | us | number | fast parity wait (pi/2 pulses: M1 ladder g0-e0 hpi); range [0.0, ] |
+| `ladder.<transition>.<pi|hpi>.freq` | MHz | number | M1 photon ladder: drive frequency of the pulse (transition g<n>-e<n>, e<n>-f<n> on the qubit line, f<n>-g<n+1> on the sideband line; v1 device.multiphoton); 0: not calibrated; range [0.0, ] |
 | `ladder.<transition>.<pi|hpi>.gain` | fs | number | M1 photon ladder: gain; range [-1.0, 1.0] |
-| `ladder.<transition>.<pi|hpi>.length` | us | number | M1 photon ladder: length (flat part of a flat_top); range [0.0, ] |
-| `ladder.<transition>.<pi|hpi>.sigma` | us | number | M1 photon ladder: sigma; range [0.0, ] |
+| `ladder.<transition>.<pi|hpi>.length` | us | number | M1 photon ladder: flat part of a flat_top (0 for gauss: the pulse is 4 sigma long); range [0.0, ] |
+| `ladder.<transition>.<pi|hpi>.sigma` | us | number | M1 photon ladder: Gaussian sigma (flat_top: the ramp sigma); range [0.0, ] |
 | `ladder.<transition>.<pi|hpi>.shape` | - | str | M1 photon ladder: envelope; one of gauss, flat_top, const |
 | `swap.*`, `joint_parity.*`, `floquet.*` | | | the keys of a swap-dataset row (below) |
 

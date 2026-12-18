@@ -87,12 +87,18 @@ class Key(BaseModel):
         return value
 
 
+# named placeholders with their own syntax (any other <name> is one dotted segment)
+PLACEHOLDERS = {"transition": r"(?:g\d+-e\d+|e\d+-f\d+|f\d+-g\d+)"}     # the M1 photon ladder
+
+
 @cache
 def _regex(pattern: str) -> re.Pattern:
     def part(p: str) -> str:
         if not (p.startswith("<") and p.endswith(">")):
             return re.escape(p)
         alts = p[1:-1].split("|")
+        if len(alts) == 1 and alts[0] in PLACEHOLDERS:
+            return PLACEHOLDERS[alts[0]]
         return "(?:" + "|".join(map(re.escape, alts)) + ")" if len(alts) > 1 else r"[^.]+"
     return re.compile(r"\.".join(part(p) for p in pattern.split(".")) + r"\Z")
 
@@ -165,11 +171,13 @@ QUBIT = [
 ]
 
 LADDER_FIELDS = [
-    K("ladder.<transition>.<pi|hpi>.freq", "MHz", "M1 photon ladder: frequency (transition g<n>-e<n>, e<n>-f<n>, "
-      "f<n>-g<n+1>; v1 device.multiphoton)"),
+    K("ladder.<transition>.<pi|hpi>.freq", "MHz", "M1 photon ladder: drive frequency of the pulse (transition g<n>-e<n>, "
+      "e<n>-f<n> on the qubit line, f<n>-g<n+1> on the sideband line; v1 device.multiphoton); 0: not calibrated",
+      lo=0.0),
     _gain("ladder.<transition>.<pi|hpi>.gain", "M1 photon ladder: gain"),
-    K("ladder.<transition>.<pi|hpi>.length", "us", "M1 photon ladder: length (flat part of a flat_top)", lo=0.0),
-    K("ladder.<transition>.<pi|hpi>.sigma", "us", "M1 photon ladder: sigma", lo=0.0),
+    K("ladder.<transition>.<pi|hpi>.length", "us", "M1 photon ladder: flat part of a flat_top (0 for gauss: the pulse "
+      "is 4 sigma long)", lo=0.0),
+    K("ladder.<transition>.<pi|hpi>.sigma", "us", "M1 photon ladder: Gaussian sigma (flat_top: the ramp sigma)", lo=0.0),
     _shape("ladder.<transition>.<pi|hpi>.shape", "M1 photon ladder: envelope"),
 ]
 
@@ -204,17 +212,20 @@ SWAP_ROW = [
 ]
 
 MODE = [
-    K("freq", "MHz", "mode frequency (v1 device.manipulate.f_ge)"),
-    K("chi_ge", "MHz", "dispersive shift with the qubit g-e"),
-    K("chi_ef", "MHz", "dispersive shift with the qubit e-f"),
-    K("kerr", "MHz", "self-Kerr"),
-    K("alpha_scale", "1", "v1 device.manipulate.alpha_scale"),
-    K("displace_sigma", "us", "displacement pulse sigma", lo=0.0),
-    K("freq_to_alpha", "v1", "v1 device.manipulate.freq_to_alpha", v1=True),
-    K("gain_to_alpha", "alpha/fs", "displacement amplitude per unit gain (v1 per DAC unit x 32766)"),
-    K("revival_stark_shift", "MHz", "Stark shift during the parity revival wait"),
-    K("revival_time", "us", "parity revival time", lo=0.0),
-    K("revival_time_fast", "us", "parity revival time of the fast parity", lo=0.0),
+    K("freq", "MHz", "mode frequency, empty mode, qubit in g (v1 device.manipulate.f_ge); the displacement drive"),
+    K("chi_ge", "MHz", "shift of the qubit g-e frequency per photon in this mode (g<n>-e<n> = g0-e0 + n chi_ge)"),
+    K("chi_ef", "MHz", "shift of the qubit e-f frequency per photon in this mode"),
+    K("kerr", "MHz", "self-Kerr: shift of the mode's n -> n+1 frequency per photon (f_n = freq + n kerr)"),
+    K("alpha_scale", "1", "parity contrast: vacuum parity at zero displacement (fit of the gain-to-alpha scan; Wigner "
+      "parity is divided by it)"),
+    K("displace_sigma", "us", "displacement pulse: Gaussian sigma (4 sigma long)", lo=0.0),
+    K("freq_to_alpha", "v1", "v1 device.manipulate.freq_to_alpha (read only by the out_and_back port)", v1=True),
+    K("gain_to_alpha", "alpha/fs", "displacement |alpha| per unit gain of the displace_sigma Gaussian at freq (v1 per "
+      "DAC unit x 32766)", lo=0.0),
+    K("revival_stark_shift", "MHz", "qubit Stark shift during the fast parity wait (phase of its second pi/2)"),
+    K("revival_time", "us", "parity wait: from the end of the first qubit pi/2 to the start of the second (q:qubit.hpi_*)",
+      lo=0.0),
+    K("revival_time_fast", "us", "fast parity wait (pi/2 pulses: M1 ladder g0-e0 hpi)", lo=0.0),
     *LADDER_FIELDS,
     *SWAP_ROW,
 ]
