@@ -32,8 +32,8 @@ fit before it changes the config, stops at the first doubtful fit, and leaves on
 
 | Phase | Steps | Source |
 | --- | --- | --- |
-| readout | resonator spectroscopy (report only, as the notebook), single shot | autocalibrate cells 14-20 |
-| qubit | ge spec (100 MHz) -> Ramsey -> amplitude Rabi -> fine Ramsey -> T1; ef spec -> Ramsey -> Rabi -> fine Ramsey -> T1_ef | autocalibrate cells 23-56 |
+| readout | resonator spectroscopy (report only, as the notebook), single shot | autocalibrate cells 14-20. Since 2026-12-17 a node graph on the new core: `mmlab/calib/qubit.py`, `docs/labdev/nodes.md` |
+| qubit | ge spec (100 MHz) -> Ramsey -> amplitude Rabi -> fine Ramsey -> T1; ef spec -> Ramsey -> Rabi -> fine Ramsey -> T1_ef | autocalibrate cells 23-56. Since 2026-12-17 a node graph (as readout) |
 | ladder | per rung g_n-e_n, e_n-f_n: seed -> Ramsey -> Rabi -> error amp. pi (freq, gain) [-> pi/2 (freq, gain) on g0-e0]; per sideband f_n-g_n+1: seed -> spec (1965-2010 MHz) -> chevron -> length Rabi -> error amp. freq -> N = 1 map -> length Rabi; up to \|2> | multiphoton cells 7-65; N = 1 map from transduction losssplit |
 | manipulate | parity revival time -> parity spectroscopy -> cavity Ramsey -> active-reset single shot -> gain to alpha (41 gains 0-4480, 2000 reps, width fit with the offset fixed) | multiphoton cells 81-108 |
 | storage | M1-S4 spectroscopy -> full-swap error amplification at fixed pi length: freq coarse -> gain -> freq fine -> gain fine -> freq fine -> convergence check | autocalibrate cell 110; transduction losssplit `calibrate_swap_conv` |

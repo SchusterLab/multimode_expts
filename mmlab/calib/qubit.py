@@ -3,8 +3,8 @@ mmlab/qubit.py and the fitting contract with autocal's limits.
 
 The settings are the old autocal's (experiments/autocal/_qubit.py, from single_qubit_autocalibrate_v2.ipynb), in v2
 units: gains as fractions of full scale (v1 DAC / 32766), times in us. Differences, on purpose:
-  * the relax time is the configuration's q:readout.relax_delay for every node (the old steps set 250-2500 us per
-    step); a node parameter once mmlab/qubit.py takes one (stream C, part 2);
+  * relax times as the old steps (us): ge_spec and the fine ge Ramsey 250, ef_spec 500, the others 2500; echo and
+    the active-reset check (new) use the configuration's q:readout.relax_delay;
   * a decay (T1, T1_ef, echo) is accepted only when its time is at most half the scan and its error at most 30 %
     (SCAN_TOO_SHORT; the old check passed c5g5v, T1 215 +- 110 us on a 200 us scan); the rule then makes the scan
     3x longer;
@@ -24,7 +24,8 @@ from fitting.decay import check_t1, fit_t1
 from fitting.rabi import AUTOCAL as RABI_AUTOCAL
 from fitting.rabi import check_rabi, fit_amplitude_rabi
 from fitting.ramsey import AUTOCAL as RAMSEY_AUTOCAL
-from fitting.ramsey import check_ramsey, fit_ramsey
+from fitting.ramsey import check_ramsey, fit_echo, fit_ramsey
+from fitting import quality as FQ
 from fitting.single_shot import AUTOCAL_FINAL, AUTOCAL_FIRST, check_single_shot, fit_single_shot
 from fitting.spectroscopy import AUTOCAL as LINE_AUTOCAL
 from fitting.spectroscopy import check_line, fit_lorentzian
@@ -109,6 +110,21 @@ def fit_decay_node(d: Data) -> dict:
     return _curve(_judged(r, check_t1(r, min_snr=4.0, **DECAY) if r["ok"] else ""), x)
 
 
+def fit_echo_node(detuning: float):
+    """The echo fringe (virtual detuning) with an exponential envelope (fitting.ramsey.fit_echo, decay = T2E), the
+    Ramsey check with autocal's limits, and SCAN_TOO_SHORT for the decay (at most half the scan, error <= 30 %)."""
+    def fit(d: Data) -> dict:
+        x = np.asarray(d.x["wait"], float)
+        r = fit_echo(x, signal(d), detuning)
+        why = check_ramsey(r, **RAMSEY_AUTOCAL) if r["ok"] else ""
+        tau, err, span = r.get("decay", np.nan), r.get("decay_err", np.nan), float(np.ptp(x))
+        if r["ok"] and not why and not (abs(tau) <= DECAY["span_frac"][1] * span and err <= DECAY["max_rel_err"] * abs(tau)):
+            why = FQ.Why(f"T2E = {tau:.3g} +- {err:.2g} us on a {span:.3g} us scan: longer than half the scan or error "
+                         f"above {DECAY['max_rel_err']:.0%}", FQ.SCAN_TOO_SHORT)
+        return _curve(_judged(r, why), x)
+    return fit
+
+
 def fit_shots_node(limits: dict, herald: bool = False, threshold: float | None = None):
     """g and e shots (mmlab.qubit.single_shot): blob statistics, the AUTOCAL single-shot check, the rotated blob
     centres; with a herald read, only the shots whose herald read g."""
@@ -152,11 +168,11 @@ def _readout_writes(r: dict, old_phase: float) -> dict:
 
 
 @node(reads=_u(READOUT, GE_PI), writes=["q:readout.phase", "q:readout.threshold", "q:readout.Ig", "q:readout.Ie"])
-def readout(dev, reps=5000):
+def readout(dev, reps=5000, relax=2500.0):
     """Single shot g / e (pi pulse not yet recalibrated): blob separation and assignment (AUTOCAL_FIRST); writes the
     readout rotation (new phase = old - fitted angle, so g -> e lies along +I), the threshold and the blob centres."""
     old = float(dev.q.readout.phase)
-    scan = Q.single_shot(dev.q, reps=reps)
+    scan = Q.single_shot(dev.q, reps=reps, relax=relax)
     return Measure(_with_fit(scan, fit_shots_node(AUTOCAL_FIRST)), check=_ok, propose=lambda r: _readout_writes(r, old))
 
 
@@ -171,12 +187,12 @@ def _recentre_line(r: dict):
     return {"center": float(f)} if np.isfinite(f) else None
 
 
-def _spec(dev, transition: str, center, span, n, gain, length, sigma, reps, max_jump):
+def _spec(dev, transition: str, center, span, n, gain, length, sigma, reps, max_jump, relax):
     q = dev.q
     old = q.f_ge if transition == "ge" else q.f_ef
     c = old if center is None else float(center)
     scan = Q.qubit_spectroscopy(q, Sweep(c - span / 2, c + span / 2, n), gain=gain, length=length,
-                                transition=transition, sigma=sigma, reps=reps)
+                                transition=transition, sigma=sigma, reps=reps, relax=relax)
     key = f"q:qubit.f_{transition}"
     return Measure(_with_fit(scan, fit_line),
                    check=lambda r: first(_ok(r), within(f"f_{transition}", old, r.get("f0"), max_abs=max_jump)),
@@ -184,24 +200,24 @@ def _spec(dev, transition: str, center, span, n, gain, length, sigma, reps, max_
 
 
 @node(reads=_u(READOUT, ["q:qubit.f_ge"]), writes=["q:qubit.f_ge"], span="span")
-def ge_spec(dev, center=None, span=100.0, n=1000, gain=100 * DAC, length=1.0, sigma=0.1, reps=200):
+def ge_spec(dev, center=None, span=100.0, n=1000, gain=100 * DAC, length=1.0, sigma=0.1, reps=200, relax=250.0):
     """ge pulse-probe spectroscopy, 100 MHz around f_ge (cells 23-24); a change above 40 MHz is refused."""
-    return _spec(dev, "ge", center, span, n, gain, length, sigma, reps, max_jump=40.0)
+    return _spec(dev, "ge", center, span, n, gain, length, sigma, reps, max_jump=40.0, relax=relax)
 
 
 @node(reads=_u(READOUT, GE_PI, ["q:qubit.f_ef"]), writes=["q:qubit.f_ef"], span="span")
-def ef_spec(dev, center=None, span=25.0, n=500, gain=100 * DAC, length=1.0, sigma=None, reps=200):
+def ef_spec(dev, center=None, span=25.0, n=500, gain=100 * DAC, length=1.0, sigma=None, reps=200, relax=500.0):
     """ef pulse-probe spectroscopy, 25 MHz around f_ef (cells 41-42, window centred on f_ef); limit 10 MHz."""
-    return _spec(dev, "ef", center, span, n, gain, length, sigma, reps, max_jump=10.0)
+    return _spec(dev, "ef", center, span, n, gain, length, sigma, reps, max_jump=10.0, relax=relax)
 
 
-def _ramsey(dev, transition, detuning, step, n, scale, active_reset, reps, t2_key=None):
+def _ramsey(dev, transition, detuning, step, n, scale, active_reset, reps, relax, t2_key=None):
     q = dev.q
     det = float(detuning) * scale
     stop = 0.01 + float(step) / scale * (n - 1)
     old = q.f_ge if transition == "ge" else q.f_ef
     scan = Q.ramsey(q, Sweep(0.01, stop, n), detuning=det, transition=transition, active_reset_first=active_reset,
-                    reps=reps)
+                    reps=reps, relax=relax)
     key = f"q:qubit.f_{transition}"
 
     def propose(r):
@@ -214,32 +230,32 @@ def _ramsey(dev, transition, detuning, step, n, scale, active_reset, reps, t2_ke
 
 
 @node(reads=_u(READOUT, GE_HPI), writes=["q:qubit.f_ge"], span="scale")
-def ge_ramsey(dev, detuning=1.0, step=0.1, n=101, scale=1.0, active_reset=False, reps=200):
+def ge_ramsey(dev, detuning=1.0, step=0.1, n=101, scale=1.0, active_reset=False, reps=200, relax=2500.0):
     """ge Ramsey, 1 MHz virtual detuning, 10 us (cells 27-28). widen: `scale` x the detuning, step / scale."""
-    return _ramsey(dev, "ge", detuning, step, n, scale, active_reset, reps)
+    return _ramsey(dev, "ge", detuning, step, n, scale, active_reset, reps, relax)
 
 
 @node(reads=_u(READOUT, GE_HPI, RESET), writes=["q:qubit.f_ge", "q:qubit.T2r"], span="scale")
-def ge_ramsey_fine(dev, detuning=0.1, step=1.0, n=101, scale=1.0, active_reset=True, reps=200):
+def ge_ramsey_fine(dev, detuning=0.1, step=1.0, n=101, scale=1.0, active_reset=True, reps=200, relax=250.0):
     """Fine ge Ramsey after the Rabi: 0.1 MHz, 100 us, with active reset (cell 33); also writes T2r when the decay is
     resolved."""
-    return _ramsey(dev, "ge", detuning, step, n, scale, active_reset, reps, t2_key="q:qubit.T2r")
+    return _ramsey(dev, "ge", detuning, step, n, scale, active_reset, reps, relax, t2_key="q:qubit.T2r")
 
 
 @node(reads=_u(READOUT, GE_PI, EF_HPI, RESET), writes=["q:qubit.f_ef"], span="scale")
-def ef_ramsey(dev, detuning=0.1, step=0.8, n=101, scale=1.0, active_reset=True, reps=200):
+def ef_ramsey(dev, detuning=0.1, step=0.8, n=101, scale=1.0, active_reset=True, reps=200, relax=2500.0):
     """ef Ramsey, 0.1 MHz, 80 us, with active reset (cells 44-45)."""
-    return _ramsey(dev, "ef", detuning, step, n, scale, active_reset, reps)
+    return _ramsey(dev, "ef", detuning, step, n, scale, active_reset, reps, relax)
 
 
 ef_ramsey_fine = ef_ramsey.variant("ef_ramsey_fine", reads=_u(READOUT, GE_PI, EF_HPI), detuning=0.1, step=1.0,
                                    active_reset=False)      # cell 50, after the ef Rabi (no active reset)
 
 
-def _amprabi(dev, transition, gain_max, n, reps):
+def _amprabi(dev, transition, gain_max, n, reps, relax):
     q = dev.q
     top = min(float(gain_max), Q.GAIN_MAX)
-    scan = Q.amplitude_rabi(q, Sweep(0.0, top, n), transition=transition, reps=reps)
+    scan = Q.amplitude_rabi(q, Sweep(0.0, top, n), transition=transition, reps=reps, relax=relax)
     stem = "pi" if transition == "ge" else "pi_ef"
     hstem = "hpi" if transition == "ge" else "hpi_ef"
     return Measure(_with_fit(scan, fit_rabi_node), check=_ok,
@@ -249,17 +265,17 @@ def _amprabi(dev, transition, gain_max, n, reps):
 
 @node(reads=_u(READOUT, [k for k in GE_PI if k != "q:qubit.pi_gain"]), writes=["q:qubit.pi_gain", "q:qubit.hpi_gain"],
       span="gain_max")
-def ge_amprabi(dev, gain_max=18000 * DAC, n=151, reps=200):
+def ge_amprabi(dev, gain_max=18000 * DAC, n=151, reps=200, relax=2500.0):
     """ge amplitude Rabi, gain 0 .. 18000 DAC (cells 32-33); writes the pi gain and the pi/2 gain of the fit. The test
     pulse's gain is swept, so the node does not read the old pi gain (and does not declare it)."""
-    return _amprabi(dev, "ge", gain_max, n, reps)
+    return _amprabi(dev, "ge", gain_max, n, reps, relax)
 
 
 @node(reads=_u(READOUT, GE_PI, [k for k in EF_PI if k != "q:qubit.pi_ef_gain"]),
       writes=["q:qubit.pi_ef_gain", "q:qubit.hpi_ef_gain"], span="gain_max")
-def ef_amprabi(dev, gain_max=17880 * DAC, n=150, reps=200):
+def ef_amprabi(dev, gain_max=17880 * DAC, n=150, reps=200, relax=2500.0):
     """ef amplitude Rabi (pi_ge before and after), gain 0 .. 17880 DAC (cells 49-50)."""
-    return _amprabi(dev, "ef", gain_max, n, reps)
+    return _amprabi(dev, "ef", gain_max, n, reps, relax)
 
 
 def _decay(scan, key):
@@ -267,31 +283,35 @@ def _decay(scan, key):
 
 
 @node(reads=_u(READOUT, GE_PI), writes=["q:qubit.T1"], span="span")
-def t1_ge(dev, span=1980.0, n=100, reps=100):
+def t1_ge(dev, span=1980.0, n=100, reps=100, relax=2500.0):
     """T1, 0 .. 1980 us (cells 36-37)."""
-    return _decay(Q.t1(dev.q, Sweep(0.0, span, n), reps=reps), "q:qubit.T1")
+    return _decay(Q.t1(dev.q, Sweep(0.0, span, n), reps=reps, relax=relax), "q:qubit.T1")
 
 
 @node(reads=_u(READOUT, GE_PI, EF_PI), writes=["q:qubit.T1_ef"], span="span")
-def t1_ef(dev, span=495.0, n=100, reps=50):
+def t1_ef(dev, span=495.0, n=100, reps=50, relax=2500.0):
     """T1 of e-f, 0 .. 495 us (cells 53-54)."""
-    return _decay(Q.t1(dev.q, Sweep(0.0, span, n), transition="ef", reps=reps), "q:qubit.T1_ef")
+    return _decay(Q.t1(dev.q, Sweep(0.0, span, n), transition="ef", reps=reps, relax=relax), "q:qubit.T1_ef")
 
 
 @node(reads=_u(READOUT, GE_PI), writes=["q:qubit.T2e"], span="span")
-def echo(dev, span=300.0, n=101, reps=200):
-    """Hahn echo (one pi), total wait 0 .. 300 us, the decay of I with the T1 model: T2E (new; not in the old
-    autocal)."""
-    return _decay(Q.echo(dev.q, Sweep(0.0, span, n), reps=reps), "q:qubit.T2e")
+def echo(dev, span=600.0, n=101, fringes=4.0, reps=200, relax=None):
+    """Hahn echo (one pi), total wait 0 .. 600 us, with a virtual detuning of `fringes` periods over the scan; the
+    fringe's exponential envelope is T2E (new; not in the old autocal). The fringe separates the decay from the
+    drift of the offset: on bf5 12-17 a zero-detuning decay of I gave 141(18) us on a 300 us scan (c3ay2.6), the
+    fringe 188-246 us on 400 us (stream C, cer44 / chdr9)."""
+    det = float(fringes) / float(span)
+    scan = Q.echo(dev.q, Sweep(0.0, span, n), detuning=det, reps=reps, relax=relax)
+    return Measure(_with_fit(scan, fit_echo_node(det)), check=_ok, propose=lambda r: {"q:qubit.T2e": float(r["decay"])})
 
 
 @node(reads=_u(READOUT, GE_PI), writes=["q:readout.phase", "q:readout.threshold", "q:readout.Ig", "q:readout.Ie",
                                         "q:readout.confusion.plain"])
-def single_shot_final(dev, reps=5000):
+def single_shot_final(dev, reps=5000, relax=2500.0):
     """Single shot after the pi pulse calibration: fidelity >= 0.85 (AUTOCAL_FINAL); writes the rotation, threshold,
     blob centres and the confusion matrix [P(g|g), P(e|g), P(g|e), P(e|e)]."""
     old = float(dev.q.readout.phase)
-    scan = Q.single_shot(dev.q, reps=reps)
+    scan = Q.single_shot(dev.q, reps=reps, relax=relax)
 
     def propose(r):
         out = _readout_writes(r, old)
@@ -302,11 +322,11 @@ def single_shot_final(dev, reps=5000):
 
 
 @node(reads=_u(READOUT, RESET), writes=["q:readout.confusion.active_reset"])
-def active_reset(dev, reps=5000, min_kept=0.5):
+def active_reset(dev, reps=5000, min_kept=0.5, relax=None):
     """Single shot after an active reset (ge and ef, heralded): fidelity >= 0.85 on the kept shots and at least
     `min_kept` of the shots kept by the herald; writes the confusion matrix with active reset."""
     q = dev.q
-    scan = Q.single_shot(q, reps=reps, active_reset_first=True)
+    scan = Q.single_shot(q, reps=reps, active_reset_first=True, relax=relax)
 
     def check(r):
         kept = r.get("herald_kept", np.nan)

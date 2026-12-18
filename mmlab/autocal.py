@@ -1,9 +1,13 @@
 """The autocal ladder (experiments/autocal) as a labdev job, on the tProc v2 ports.
 
-    bin/labdev submit bf5 mmlab.autocal:autocal --wait ladder=readout,qubit
-    bin/labdev submit bf5 mmlab.autocal:autocal --wait steps=qubit.ge_spec,qubit.ge_ramsey
-    bin/labdev submit bf5 mmlab.autocal:autocal --wait ladder=qubit start_at=qubit.ge_amprabi stop_at=qubit.t1_ge \
+    bin/labdev submit bf5 mmlab.autocal:autocal --wait ladder=readout,qubit,ladder
+    bin/labdev submit bf5 mmlab.autocal:autocal --wait ladder=ladder steps='ladder.g0-e0.*'
+    bin/labdev submit bf5 mmlab.autocal:autocal --wait ladder=manipulate start_at=manipulate.parity_freq \
         overrides='{"*": {"reps": 50}}'
+
+The readout and qubit phases are node graphs on the new core (mmlab.calib, docs/labdev/nodes.md, 2026-12-17): they
+run first in the job through mmlab.calib.run and need a native configuration; `steps`, `start_at`, `stop_at` and
+`overrides` apply to the v1 phases after them (mmlab.calib:run takes only=, rerun=, params= for the graph).
 
 (`mmlab.jobs:autocal` is the same function.) Parameters:
   ladder     phases to run, comma separated, in ladder order: readout, qubit, ladder, manipulate, storage, floquet,
@@ -71,6 +75,7 @@ from .station import LabdevStation  # noqa: E402
 
 PORTS = "mmlab.experiments"
 PHASES = ("readout", "qubit", "ladder", "manipulate", "storage", "floquet", "acceptance")
+GRAPH = ("readout", "qubit")            # node graphs on the new core (mmlab.calib), run first, in this job
 ON_REQUEST = ("storage_rabi",)          # phases run only when named in `ladder`, never by `all`
 
 
@@ -345,7 +350,33 @@ def autocal(ctx, ladder: str = "readout,qubit", steps: str = "", start_at: str =
             station: LabdevStation | None = None) -> dict:
     """Run the autocal ladder (or the named phases / steps) on the setup; see the module docstring.
     Returns {ok, steps: [{step, ok, run, reason, updated}], updated, error (when stopped), unported, recoveries,
-    skipped}."""
+    skipped, graph: [the mmlab.calib report of each graph phase]}.
+
+    The readout and qubit phases are node graphs on the new core (mmlab/calib, docs/labdev/nodes.md): they run first,
+    in this job, through mmlab.calib.run (one run per node, values with ctx.set_param), and need a configuration with
+    native keys (mmlab.migrate:native). The v1 phases after them read the values the graph wrote."""
+    want = _names(ladder) or ["all"]
+    graph_phases = [p for p in GRAPH if "all" in want or p in want]
+    rest = ["all"] if "all" in want else [p for p in want if p not in GRAPH]
+    graph: list[dict] = []
+    if graph_phases:
+        from mmlab import calib
+        from mmlab.core.device import is_native
+        if not is_native(ctx.device()):
+            raise RuntimeError(f"readout/qubit phases need a native configuration: run mmlab.migrate:native first "
+                               f"(asked for {', '.join(graph_phases)}; they are node graphs, mmlab.calib; nothing ran)")
+        for ph in graph_phases:
+            rep = calib.run(ctx, phase=ph, coupler_A=coupler_A)
+            graph.append(rep)
+            if not rep["ok"]:
+                return dict(ok=False, error=f"graph phase {ph}: {rep.get('error')}", graph=_plain(graph), steps=[],
+                            n_steps=0, n_planned=0, updated=sorted({k for g in graph for k in g["written"]}),
+                            unported=[], recoveries=[], skipped=[])
+        if not rest:
+            return dict(ok=True, graph=_plain(graph), steps=[], n_steps=0, n_planned=0,
+                        updated=sorted({k for g in graph for k in g["written"]}), unported=[], recoveries=[],
+                        skipped=[])
+        ladder = ",".join(rest)
     station = station or LabdevStation.from_ctx(ctx)
     phases = build_phases(station, ladder_top=ladder_top, storage_mode=storage_mode, ladder_frame=ladder_frame,
                           walk_n=walk_n)
@@ -375,6 +406,9 @@ def autocal(ctx, ladder: str = "readout,qubit", steps: str = "", start_at: str =
                updated=run.updated, seconds=round(time.time() - t0, 1),
                unported=[p["expt"] for p in unported], record=str(run.dir),
                recoveries=_plain(run.record.get("recoveries", [])), skipped=_plain(run.record.get("skipped", [])))
+    if graph:
+        out["graph"] = _plain(graph)
+        out["updated"] = sorted({k for g in graph for k in g["written"]}) + list(run.updated)
     if error:
         out["error"] = error
     return out

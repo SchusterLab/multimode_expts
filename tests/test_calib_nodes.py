@@ -106,3 +106,9 @@ def test_c5g5v_is_scan_too_short():
     from experiments.autocal import _checks
     from fitting.decay import fit_t1
     assert _checks.decay(fit_t1(x, y, drop_last=True))[0]
+
+
+def test_no_node_takes_a_timing_from_t1_ef():
+    """q:qubit.T1_ef is an indicative value (docs/labdev/nodes.md: the one-exponential ef T1 mixes the slow e decay
+    in): no node reads it."""
+    assert not [n.name for n in ALL if n.reads_key("q:qubit.T1_ef")]

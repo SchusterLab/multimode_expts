@@ -8,7 +8,7 @@ Records: physics and job results go to the labdev notebook `bf5` (night run: ses
 
 ## Code state
 
-- `mmlab/autocal.py`: the v1 autocal graph on the v2 ports. Phases readout, qubit, ladder, manipulate, storage, storage_rabi (on request), floquet, acceptance. `storage_mode` takes a list. Runs through `experiments.autocal.supervise` (recoveries, skip a mode, max 3 tries per step).
+- `mmlab/autocal.py`: the v1 autocal graph on the v2 ports. Phases readout, qubit, ladder, manipulate, storage, storage_rabi (on request), floquet, acceptance. Since 2026-12-17 the readout and qubit phases are node graphs on the new core (`mmlab/calib`, `docs/labdev/nodes.md`): `mmlab.autocal` runs them first in the job through `mmlab.calib.run`, on a configuration with native keys only. `storage_mode` takes a list. Runs through `experiments.autocal.supervise` (recoveries, skip a mode, max 3 tries per step).
 - **Storage graph (e308d05, c1492cc, 25bfb5e):** spec (seed only) → coarse chevron at the stored gain (11 freqs × 50 lengths, rate fit to the generalized Rabi hyperbola) → length Rabi at f0 → EA freq coarse / gain / freq fine / gain fine (24 pulses) / freq fine2 → convergence (gain 1 %, freq 1.5 kHz). `phases(chevron=False)` keeps the old graph.
 - Write checks: `swap_rabi` (starts high, ≥ 6 points per period), `ea_baseline` (product median < 0.5) on the coarse frequency and the coarse gain scans, chevron fit checks. `widen()` keeps a gain scan inside [0, GAIN_MAX] (5613313).
 - Step figures can have several panels; EA figures show the raw row heat map above the product fit.

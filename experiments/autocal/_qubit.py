@@ -1,43 +1,25 @@
-"""Readout and qubit steps, from measurement_notebooks/QEC/single_qubit_autocalibrate_v2.ipynb (cells 14-56).
+"""Shared pieces of the former readout and qubit steps (single_qubit_autocalibrate_v2.ipynb cells 14-56).
 
-Settings are the notebook's (defaults + the execute(...) overrides of each cell). Differences, on purpose:
-- every fitted value passes a check (``_checks``) before it is applied;
-- the EF spectroscopy window is centred on the current f_ef (the notebook starts at a fixed 3415 MHz);
+The readout and qubit phases are node graphs on the new core since 2026-12-17 (mmlab/calib/qubit.py,
+docs/labdev/nodes.md). What stays here is used elsewhere: the single shot settings and check (``SINGLESHOT``,
+``SS_RESET``, ``_ss_eval``: manipulate.single_shot_ar), the Ramsey and Rabi fits of a job (``ramsey_fit``, ``rabi_fit``:
+ladder and manipulate steps), and the ge/ef Ramsey and amplitude Rabi step settings that guan's notebooks import
+(``GERAMSEY``, ``EFRAMSEY``, ``ramsey_pre``, ``AMPRABI``, ``amprabi_pre``, ``_amprabi_eval``).
 - the Ramsey preprocessor sets prepulse / postpulse to booleans (the notebook's trailing commas made 1-tuples).
 """
 import numpy as np
 
 from fitting.rabi import AUTOCAL as RABI_AUTOCAL
 
-from fitting.decay import fit_t1
 from fitting.fit_display_classes import RamseyFitting
 from fitting.single_shot import AUTOCAL_FINAL, AUTOCAL_FIRST, check_single_shot, fit_single_shot
-from fitting.spectroscopy import fit_lorentzian
 from experiments.autocal import _checks as chk
-from experiments.autocal._core import Outcome, Phase, Step, default_pre
+from experiments.autocal._core import Outcome, default_pre
 from experiments.autocal._util import item, plot_fit
 
 AVOID_YOKO = False
 
 # --------------------------------------------------------------------------------------------- readout
-RESSPEC = dict(expts=250, reps=500, relax_delay=50, pulse_e=False, pulse_f=False, pulse_cavity=False,
-               cavity_pulse=[4984.373226159381, 800, 2, 0], qubit=0, avoid_yoko=AVOID_YOKO)
-
-
-def _resspec_kw(station):
-    span, center = 1.5, float(station.hardware_cfg.device.readout.frequency[0])
-    return dict(start=center - span / 2, step=span / RESSPEC['expts'])
-
-
-def _resspec_eval(station, expt, kw):
-    """Report only: the notebook does not apply the readout frequency (hanger fit, postprocessor off)."""
-    d = expt.data; old = float(station.hardware_cfg.device.readout.frequency[0])
-    r = getattr(expt, 'trust_result', None) or {}
-    f = float(r.get('f0', float('nan')))
-    return Outcome(ok=True, info=dict(fit_freq=f, config_freq=old, shift=f - old, note='not applied (as the notebook)'),
-                   plot=plot_fit(d['xpts'], d['amps'], vline=f, xlabel='readout frequency (MHz)', ylabel='amplitude'))
-
-
 SINGLESHOT = dict(reps=5000, relax_delay=500, check_f=False, active_reset=False, man_reset=False, storage_reset=False, qubit=0,
                   pulse_manipulate=False, cavity_freq=4984.373226159381, cavity_gain=400, cavity_length=2, prepulse=False,
                   pre_sweep_pulse=None, gate_based=True, qubits=[0], avoid_yoko=AVOID_YOKO)
@@ -70,23 +52,6 @@ def _ss_eval(station, expt, kw, final=False):
 
 
 # --------------------------------------------------------------------------------------------- qubit ge / ef
-GESPEC = dict(expts=200, reps=100, rounds=1, length=1, gain=100, sigma=0.1, qubit=[0], qubits=[0], prepulse=False,
-              pre_sweep_pulse=[], gate_based=False, relax_delay=250, avoid_yoko=AVOID_YOKO)
-EFSPEC = dict(start=3415, step=0.05, expts=500, reps=200, rounds=1, length=1, gain=100, qubit_f=False, qubit=0,
-              cavity_drive=False, wait_qubit=False, relax_delay=500, avoid_yoko=AVOID_YOKO)
-
-
-def _spec_eval(key, max_jump):
-    def _eval(station, expt, kw):
-        d = expt.data; q = station.hardware_cfg.device.qubit
-        x, y = np.asarray(d['xpts'], float)[1:-1], np.asarray(d['avgi'], float)[1:-1]
-        r = fit_lorentzian(x, y, drop_ends=False)
-        ok, info = chk.both(chk.line(r, x, y), chk.jump(r['f0'], q[key][0], max_abs=max_jump))
-        return Outcome(ok=ok, info=info, changes=[item(q[key], 0, r['f0'], f'qubit {key}')],
-                       plot=plot_fit(x, y, r, vline=r['f0'], xlabel='frequency (MHz)'))
-    return _eval
-
-
 def ramsey_pre(station, defaults, **kw):
     cfg = default_pre(station, defaults, **kw)
     ef = bool(cfg.if_ef)
@@ -112,18 +77,6 @@ def ramsey_fit(expt):
     return an.estimates['avgi']
 
 
-def _ramsey_eval(key):
-    def _eval(station, expt, kw):
-        q = station.hardware_cfg.device.qubit
-        r = ramsey_fit(expt); d = expt.data
-        ok, info = chk.ramsey(r)
-        dlt = r['f_adjust']
-        info['delta'] = dlt
-        return Outcome(ok=ok, info=info, changes=[item(q[key], 0, float(q[key][0]) + dlt, f'qubit {key}')],
-                       plot=plot_fit(d['xpts'], d['avgi'], r, xlabel='time (us)'))
-    return _eval
-
-
 def amprabi_pre(station, defaults, **kw):
     cfg = default_pre(station, defaults, **kw)
     if cfg.sigma_test is None:
@@ -136,9 +89,6 @@ AMPRABI = dict(start=0, step=60, expts=151, reps=200, rounds=1, sigma_test=None,
                pulse_ge_init=False, pulse_ge_after=False, checkZZ=False, checkEF=False, qubits=[0], flat_length=0,
                normalize=False, single_shot=False, singleshot_reps=10000, span=50, user_defined_freq=[False, 3568.203829046816],
                prepulse=False, postpulse=False, if_ef=False, avoid_yoko=AVOID_YOKO)
-EFAMPRABI = dict(AMPRABI, if_ef=True, step=120, expts=150)
-
-
 def rabi_fit(expt):
     """The amplitude Rabi fit of the I channel of a job (``fitting.rabi.fit_amplitude_rabi`` through the
     Experiment's analyze)."""
@@ -158,65 +108,3 @@ def _amprabi_eval(leg):
                                 item(pu[f'hpi_{leg}'].gain, 0, hpi, f'hpi_{leg} gain', cast=int)],
                        plot=plot_fit(d['xpts'], d['avgi'], r, vline=pi, xlabel='gain'))
     return _eval
-
-
-T1GE = dict(start=0, step=20, expts=100, reps=100, rounds=1, qubit=0, qubit_ef=False, normalize=False, relax_delay=2500,
-            avoid_yoko=AVOID_YOKO)
-T1EF = dict(T1GE, step=5, reps=50, qubit_ef=True)
-
-
-def _t1_eval(key, ch):
-    def _eval(station, expt, kw):
-        d = expt.data; q = station.hardware_cfg.device.qubit
-        x, y = np.asarray(d['xpts'], float), np.asarray(d[ch], float)
-        r = fit_t1(x, y, drop_last=True)          # the one T1 model (fitting.decay), as the T1 Experiment
-        ok, info = chk.decay(r)
-        old = q[key][0] if key in q else float('nan')
-        c = item(q[key], 0, r['T1'], f'qubit {key}') if key in q else None
-        return Outcome(ok=ok, info=dict(info, old=old), changes=[c] if c else [],
-                       plot=plot_fit(x[:-1], y[:-1], r, xlabel='time (us)', ylabel=ch))
-    return _eval
-
-
-def phases(res_spec=False):
-    """res_spec: also the resonator spectroscopy (12-10, guan: not routine; the readout is shared, so it is for a
-    diagnosis or a deliberate readout change that every user then takes)."""
-    q = lambda s: s.hardware_cfg.device.qubit
-    src = 'single_qubit_autocalibrate_v2'
-    readout = Phase('readout', ([
-        Step('readout.res_spec', 'ResonatorSpectroscopyExperiment', RESSPEC, _resspec_kw, _resspec_eval, source=f'{src} cells 14-15')]
-        if res_spec else []) + [
-        Step('readout.single_shot', 'HistogramExperiment', SINGLESHOT, lambda s: dict(check_f=False, relax_delay=2500, reps=5000, **SS_RESET),
-             _ss_eval, source=f'{src} cells 18-20'),
-    ])
-    qubit = Phase('qubit', [
-        Step('qubit.ge_spec', 'PulseProbeSpectroscopyExperiment', GESPEC,
-             lambda s: dict(start=q(s).f_ge[0] - 50, step=100 / 1000, expts=1000, reps=200, span=100, center=q(s).f_ge[0]),
-             _spec_eval('f_ge', max_jump=40), source=f'{src} cells 23-24'),
-        Step('qubit.ge_ramsey', 'RamseyExperiment', GERAMSEY,
-             lambda s: dict(ramsey_freq=1.0, step=0.1, active_reset=False, relax_delay=2500, if_ef=False, echoes=[False, 10]),
-             _ramsey_eval('f_ge'), preprocessor=ramsey_pre, source=f'{src} cells 27-28'),
-        Step('qubit.ge_amprabi', 'AmplitudeRabiExperiment', AMPRABI, lambda s: dict(relax_delay=2500, step=120),
-             _amprabi_eval('ge'), preprocessor=amprabi_pre, source=f'{src} cells 32-33'),
-        Step('qubit.ge_ramsey_fine', 'RamseyExperiment', GERAMSEY,
-             lambda s: dict(ramsey_freq=0.1, step=1, active_reset=True, relax_delay=250),
-             _ramsey_eval('f_ge'), preprocessor=ramsey_pre, source=f'{src} cell 33 (after the amplitude Rabi)'),
-        Step('qubit.t1_ge', 'T1Experiment', T1GE, lambda s: {}, _t1_eval('T1', 'avgi'), source=f'{src} cells 36-37'),
-        Step('qubit.ef_spec', 'PulseProbeEFSpectroscopyExperiment', EFSPEC,
-             lambda s: dict(start=q(s).f_ef[0] - 0.5 * EFSPEC['step'] * EFSPEC['expts']),
-             _spec_eval('f_ef', max_jump=10), source=f'{src} cells 41-42 (window centred on f_ef)'),
-        Step('qubit.ef_ramsey', 'RamseyExperiment', EFRAMSEY,
-             lambda s: dict(ramsey_freq=0.1, step=0.8, relax_delay=2500, active_reset=True),
-             _ramsey_eval('f_ef'), preprocessor=ramsey_pre, source=f'{src} cells 44-45'),
-        Step('qubit.ef_amprabi', 'AmplitudeRabiExperiment', EFAMPRABI, lambda s: dict(relax_delay=2500),
-             _amprabi_eval('ef'), preprocessor=amprabi_pre, source=f'{src} cells 49-50'),
-        Step('qubit.ef_ramsey_fine', 'RamseyExperiment', EFRAMSEY,
-             lambda s: dict(ramsey_freq=0.1, step=1, relax_delay=2500),
-             _ramsey_eval('f_ef'), preprocessor=ramsey_pre, source=f'{src} cell 50 (after the EF amplitude Rabi)'),
-        Step('qubit.t1_ef', 'T1Experiment', T1EF, lambda s: {}, _t1_eval('T1_ef', 'avgq'), source=f'{src} cells 53-54'),
-        Step('qubit.single_shot_final', 'HistogramExperiment', SINGLESHOT,
-             lambda s: dict(check_f=False, relax_delay=2500, reps=5000, **SS_RESET),
-             lambda s, e, kw: _ss_eval(s, e, kw, final=True),
-             source=f'{src} cells 18-20, repeated after the pi pulse calibration (autocal)'),
-    ])
-    return [readout, qubit]
